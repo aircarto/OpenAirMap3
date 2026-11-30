@@ -48,6 +48,9 @@ import {
 } from "./utils/appUrlParams";
 import { useAppUrlSync } from "./hooks/useAppUrlSync";
 import InformationModal from "./components/modals/InformationModal";
+import WhatsNewModal from "./components/modals/WhatsNewModal";
+import { useWhatsNew } from "./hooks/useWhatsNew";
+import { useFeatureTourContext } from "./components/tour/featureTourContext";
 import { ModelingLayerType } from "./constants/mapLayers";
 import {
   getModelingLayerHour,
@@ -214,6 +217,12 @@ const AppContent: React.FC = () => {
     busy?: boolean;
   } | null>(null);
   const [isInfoModalOpen, setIsInfoModalOpen] = useState(false);
+  const { isTourActive } = useFeatureTourContext();
+  const whatsNew = useWhatsNew({
+    isTourActive,
+    isBlocked: isInfoModalOpen,
+  });
+  const hasUnseenNews = whatsNew.unseenCount > 0;
 
   // États pour gérer SignalAir et MobileAir indépendamment du système de sources
   const [isSignalAirEnabled, setIsSignalAirEnabled] = useState(false);
@@ -1689,10 +1698,11 @@ const AppContent: React.FC = () => {
     () => ({
       controlsLocked: headerDisabled,
       onOpenInfoModal: handleOpenInfoModal,
+      hasUnseenNews,
       onToast: addToast,
       notices: appNotices,
     }),
-    [headerDisabled, handleOpenInfoModal, addToast, appNotices],
+    [headerDisabled, handleOpenInfoModal, hasUnseenNews, addToast, appNotices],
   );
 
   const mapControlsValue = useMemo<MapControlsValue>(
@@ -1798,6 +1808,15 @@ const AppContent: React.FC = () => {
         isOpen={isInfoModalOpen}
         onClose={() => setIsInfoModalOpen(false)}
         domainConfig={domainConfig}
+        onOpenWhatsNew={whatsNew.open}
+        unseenNewsCount={whatsNew.unseenCount}
+      />
+
+      <WhatsNewModal
+        isOpen={whatsNew.isOpen}
+        onClose={whatsNew.close}
+        groups={whatsNew.groups}
+        unseenIds={whatsNew.unseenIds}
       />
 
       {/* Conteneur de notifications toast */}

@@ -9,6 +9,13 @@ export const featureFlags = {
   historicalModeLogs: parseBooleanEnv(env.historicalModeLogs, false),
 
   /**
+   * « Quoi de neuf » : affiche aussi les entrées pas encore publiées
+   * (`version: null`) pour les relire avant la prod. À activer en préprod.
+   * Toujours actif en dev (voir useWhatsNew).
+   */
+  whatsNewShowUnreleased: parseBooleanEnv(env.whatsNewShowUnreleased, false),
+
+  /**
    * Sert les microcapteurs AtmoSud depuis la nouvelle API microspot
    * (api-export-prod.uspot.probesys.net/microspot) au lieu de l'ancienne
    * (api.atmosud.org/observations/capteurs).

@@ -655,7 +655,11 @@
       "privacyPolicyLink": "Política de privacidad de AtmoSud"
     },
     "tourTitle": "Primeros pasos",
-    "tourText": "Vuelva a lanzar el tutorial guiado para descubrir los controles del mapa, las fuentes de datos y el modo histórico."
+    "tourText": "Vuelva a lanzar el tutorial guiado para descubrir los controles del mapa, las fuentes de datos y el modo histórico.",
+    "newsTitle": "¿Qué hay de nuevo?",
+    "newsText": "Descubra las últimas novedades de OpenAirMap.",
+    "newsButton": "Ver las novedades",
+    "newsUnseen": "Novedades sin leer: {{count}}"
   },
   "tooltip": {
     "model": "Modelo:",
@@ -1010,6 +1014,36 @@
       "undeclared": "undeclared position",
       "discovered": "seen in measurements",
       "resolving": "looking up address…"
+    }
+  },
+  "whatsNew": {
+    "title": "¿Qué hay de nuevo?",
+    "intro": "Las últimas novedades de OpenAirMap.",
+    "version": "Versión {{version}}",
+    "upcoming": "Próxima versión",
+    "upcomingNote": "Visible solo en preproducción, antes de la publicación.",
+    "newBadge": "Nuevo",
+    "empty": "Por ahora no hay novedades.",
+    "close": "Cerrar las novedades",
+    "gotIt": "Entendido",
+    "categories": {
+      "feature": "Novedad",
+      "improvement": "Mejora",
+      "fix": "Corrección"
+    },
+    "entries": {
+      "atmomicro-moyenne-journaliere": {
+        "title": "Medias diarias de los microsensores AtmoSud",
+        "body": "Elija el paso de tiempo «Día» para mostrar la media del día anterior medida por los microsensores AtmoSud."
+      },
+      "capteurs-deplaces": {
+        "title": "Historial de los sensores reubicados",
+        "body": "Cuando un microsensor ha cambiado de ubicación durante el periodo, sus distintos emplazamientos aparecen en el panel de detalle y se marcan en el gráfico."
+      },
+      "signalair-durees": {
+        "title": "Avisos SignalAir mejor situados en el tiempo",
+        "body": "Una molestia notificada permanece visible durante toda su duración declarada (menos de una hora, unas horas, varios días)."
+      }
     }
   }
 }

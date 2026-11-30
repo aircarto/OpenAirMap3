@@ -1,5 +1,6 @@
 import type { NextConfig } from 'next';
 import createNextIntlPlugin from 'next-intl/plugin';
+import { readFileSync } from 'node:fs';
 
 const withNextIntl = createNextIntlPlugin('./src/i18n/request.ts');
 
@@ -9,8 +10,16 @@ const microspotProxyTarget = (
   'http://172.16.13.183:3032/microspot'
 ).replace(/\/+$/, '');
 
+/** Version de l'app (mise à jour par `npm run release`), affichée dans l'UI. */
+const appVersion = (
+  JSON.parse(readFileSync('./package.json', 'utf8')) as { version: string }
+).version;
+
 const nextConfig: NextConfig = {
   output: 'standalone',
+  env: {
+    NEXT_PUBLIC_APP_VERSION: appVersion,
+  },
   reactStrictMode: true,
   // Le dépôt historiquement typecheck via scripts/typecheck.sh (erreurs connues).
   // Next ne doit pas bloquer le build sur ces dettes.

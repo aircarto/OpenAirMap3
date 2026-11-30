@@ -89,6 +89,7 @@ export const RailFooter: React.FC<RailFooterProps> = ({
         onFocus={onItemFocus}
         label={t("app.infoButton")}
         icon={<IconInfo />}
+        dot={ui.hasUnseenNews ? "new" : "none"}
       />
 
       <Link

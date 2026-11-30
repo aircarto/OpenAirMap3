@@ -82,6 +82,9 @@ export const env = {
   get historicalModeLogs() {
     return process.env.NEXT_PUBLIC_HISTORICAL_MODE_LOGS;
   },
+  get whatsNewShowUnreleased() {
+    return process.env.NEXT_PUBLIC_WHATS_NEW_SHOW_UNRELEASED;
+  },
   get noIndex() {
     return process.env.NOINDEX ?? process.env.NEXT_PUBLIC_NOINDEX;
   },

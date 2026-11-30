@@ -656,7 +656,11 @@
       "privacyPolicyLink": "Politique de confidentialité AtmoSud"
     },
     "tourTitle": "Prise en main",
-    "tourText": "Relancez le tutoriel guidé pour découvrir les contrôles de la carte, les sources de données et le mode historique."
+    "tourText": "Relancez le tutoriel guidé pour découvrir les contrôles de la carte, les sources de données et le mode historique.",
+    "newsTitle": "Quoi de neuf ?",
+    "newsText": "Retrouvez les dernières évolutions d'OpenAirMap.",
+    "newsButton": "Voir les nouveautés",
+    "newsUnseen": "Nouveautés non lues : {{count}}"
   },
   "tooltip": {
     "model": "Modèle :",
@@ -1011,6 +1015,36 @@
       "undeclared": "position non déclarée",
       "discovered": "vue dans les mesures",
       "resolving": "recherche de l'adresse…"
+    }
+  },
+  "whatsNew": {
+    "title": "Quoi de neuf ?",
+    "intro": "Les dernières évolutions d'OpenAirMap.",
+    "version": "Version {{version}}",
+    "upcoming": "Prochaine version",
+    "upcomingNote": "Visible uniquement en préproduction, avant la mise en ligne.",
+    "newBadge": "Nouveau",
+    "empty": "Aucune nouveauté pour le moment.",
+    "close": "Fermer les nouveautés",
+    "gotIt": "J'ai compris",
+    "categories": {
+      "feature": "Nouveauté",
+      "improvement": "Amélioration",
+      "fix": "Correction"
+    },
+    "entries": {
+      "atmomicro-moyenne-journaliere": {
+        "title": "Moyennes journalières des microcapteurs AtmoSud",
+        "body": "Choisissez le pas de temps « Jour » pour afficher la moyenne de la veille mesurée par les microcapteurs AtmoSud."
+      },
+      "capteurs-deplaces": {
+        "title": "Historique des capteurs déplacés",
+        "body": "Quand un microcapteur a changé d'emplacement pendant la période, ses différents sites sont listés dans le panneau de détail et marqués sur le graphique."
+      },
+      "signalair-durees": {
+        "title": "Signalements SignalAir mieux placés dans le temps",
+        "body": "Une nuisance signalée reste affichée pendant toute sa durée déclarée (moins d'une heure, quelques heures, plusieurs jours)."
+      }
     }
   }
 }

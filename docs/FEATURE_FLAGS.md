@@ -44,6 +44,7 @@ flowchart LR
 | `useAdvertising` | `NEXT_PUBLIC_USE_ADVERTISING` | `src/components/map/AirQualityMap.tsx` (+ `SensorPromoCard`) |
 | — | `NEXT_PUBLIC_SENSOR_SHOP_URL` | `src/config/advertisingConfig.ts` (via `env`) |
 | `historicalModeLogs` | `NEXT_PUBLIC_HISTORICAL_MODE_LOGS` | `src/hooks/useTemporalVisualization.ts` |
+| `whatsNewShowUnreleased` | `NEXT_PUBLIC_WHATS_NEW_SHOW_UNRELEASED` | `src/hooks/useWhatsNew.ts` (préprod : `true`) |
 | `useMicrospotApi` | `NEXT_PUBLIC_USE_MICROSPOT_API` | `src/services/DataServiceFactory.ts` → `AtmoMicroV2Service` |
 | (domaine forcé) | `NEXT_PUBLIC_FORCE_DOMAIN_CONFIG` | `src/lib/domain.ts` |
 | (preprod) | `NOINDEX` | `app/robots.ts`, `generateMetadata` |
