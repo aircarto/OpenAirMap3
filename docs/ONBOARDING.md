@@ -568,6 +568,7 @@ Reponse attendue : `SourceDropdown` → `handleSourceChange` → `App state` →
 | [`audit-qualite-progressif.md`](./audit-qualite-progressif.md) | Dette technique detaillee |
 | [`.cursorrules`](../.cursorrules) | Conventions projet |
 | [`commitlint.config.mjs`](../commitlint.config.mjs) | Avant le 1er commit : format `<emoji> <type>(<scope>): <résumé>`, types et scopes autorisés. Le hook `commit-msg` (husky, installé par `npm install`) refuse les messages hors format. Les PR sont fusionnées en squash : le titre de PR devient le commit et doit suivre ce format. |
+| [`CHANGELOG_ET_RELEASES.md`](./CHANGELOG_ET_RELEASES.md) | Comment les commits deviennent le changelog, et procédure `npm run release` avant une mise en prod |
 
 ---
 

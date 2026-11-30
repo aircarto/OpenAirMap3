@@ -664,6 +664,11 @@ const InformationModal: React.FC<InformationModalProps> = ({
                   >
                     {t('pages.about.metaTitle')}
                   </Link>
+                  {process.env.NEXT_PUBLIC_APP_VERSION && (
+                    <span className="sm:border-l sm:border-slate-200 sm:pl-3">
+                      v{process.env.NEXT_PUBLIC_APP_VERSION}
+                    </span>
+                  )}
                 </>
               ) : (
                 <>
