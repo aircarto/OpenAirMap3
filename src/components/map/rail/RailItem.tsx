@@ -15,8 +15,11 @@ export interface RailItemProps
   active?: boolean;
   /** État vide signifiant, ex. aucune source sélectionnée */
   warning?: boolean;
-  /** Pastille d'alerte (données disponibles sur une source spéciale) */
-  dot?: "ok" | "none";
+  /**
+   * Pastille : "ok" = données disponibles sur une source spéciale,
+   * "new" = nouveautés non vues (bouton Infos).
+   */
+  dot?: "ok" | "new" | "none";
 }
 
 /**
@@ -106,13 +109,18 @@ export const RailItem = React.forwardRef<HTMLButtonElement, RailItemProps>(
         </span>
       )}
 
-      {dot === "ok" && (
+      {dot !== "none" && (
         <span
           aria-hidden="true"
           // Dans les limites du bouton, et non en débord type -top-1 -right-1 :
           // la pastille resterait lisible mais mordrait sur l'item voisin dans
           // la colonne étroite (60 px quand un panneau comprime la carte).
-          className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-[color:var(--fg-ok)] ring-2 ring-[rgb(var(--glass-tint))]"
+          className={cn(
+            "absolute right-1 top-1 h-1.5 w-1.5 rounded-full ring-2 ring-[rgb(var(--glass-tint))]",
+            dot === "new"
+              ? "bg-[hsl(var(--brand-500))]"
+              : "bg-[color:var(--fg-ok)]"
+          )}
         />
       )}
 

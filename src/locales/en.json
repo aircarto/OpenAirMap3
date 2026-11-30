@@ -656,7 +656,11 @@
       "privacyPolicyLink": "AtmoSud privacy policy"
     },
     "tourTitle": "Getting started",
-    "tourText": "Replay the guided tour to discover map controls, data sources and historical mode."
+    "tourText": "Replay the guided tour to discover map controls, data sources and historical mode.",
+    "newsTitle": "What's new?",
+    "newsText": "See the latest changes to OpenAirMap.",
+    "newsButton": "See what's new",
+    "newsUnseen": "Unread updates: {{count}}"
   },
   "tooltip": {
     "model": "Model:",
@@ -1011,6 +1015,36 @@
       "undeclared": "undeclared position",
       "discovered": "seen in measurements",
       "resolving": "looking up address…"
+    }
+  },
+  "whatsNew": {
+    "title": "What's new?",
+    "intro": "The latest changes to OpenAirMap.",
+    "version": "Version {{version}}",
+    "upcoming": "Next version",
+    "upcomingNote": "Only visible on pre-production, before release.",
+    "newBadge": "New",
+    "empty": "Nothing new for now.",
+    "close": "Close what's new",
+    "gotIt": "Got it",
+    "categories": {
+      "feature": "New feature",
+      "improvement": "Improvement",
+      "fix": "Fix"
+    },
+    "entries": {
+      "atmomicro-moyenne-journaliere": {
+        "title": "Daily averages for AtmoSud microsensors",
+        "body": "Select the \"Day\" time step to display the previous day's average measured by AtmoSud microsensors."
+      },
+      "capteurs-deplaces": {
+        "title": "History of relocated sensors",
+        "body": "When a microsensor changed location during the period, its successive sites are listed in the detail panel and marked on the chart."
+      },
+      "signalair-durees": {
+        "title": "SignalAir reports placed more accurately in time",
+        "body": "A reported nuisance now stays displayed for its whole declared duration (less than an hour, a few hours, several days)."
+      }
     }
   }
 }

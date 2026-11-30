@@ -123,12 +123,18 @@ interface InformationModalProps {
   isOpen: boolean;
   onClose: () => void;
   domainConfig: DomainConfig;
+  /** Ouvre la modale « Quoi de neuf » (section masquée si absent). */
+  onOpenWhatsNew?: () => void;
+  /** Nouveautés non vues, signalées sur le bouton. */
+  unseenNewsCount?: number;
 }
 
 const InformationModal: React.FC<InformationModalProps> = ({
   isOpen,
   onClose,
   domainConfig,
+  onOpenWhatsNew,
+  unseenNewsCount = 0,
 }) => {
   const { t } = useTranslation();
   const [view, setView] = useState<ModalView>('info');
@@ -268,6 +274,39 @@ const InformationModal: React.FC<InformationModalProps> = ({
           />
         </div>
       </section>
+
+      {onOpenWhatsNew && (
+        <section className="rounded-xl border border-slate-200 bg-white px-6 py-5 text-sm text-slate-600 shadow-sm">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <h3 className="text-base font-semibold text-slate-800">
+                {t('infoModal.newsTitle')}
+              </h3>
+              <p className="mt-1 leading-relaxed">{t('infoModal.newsText')}</p>
+            </div>
+            <button
+              type="button"
+              data-testid="info-modal-whats-new"
+              onClick={() => {
+                onClose();
+                // Laisser la modale se démonter avant d'ouvrir la suivante.
+                requestAnimationFrame(() => onOpenWhatsNew());
+              }}
+              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-md border border-[#4271B3]/40 bg-white px-3 py-2 text-sm font-semibold text-[#325A96] shadow-sm transition hover:bg-[#4271B3]/10"
+            >
+              {t('infoModal.newsButton')}
+              {unseenNewsCount > 0 && (
+                <span
+                  className="inline-flex min-w-5 items-center justify-center rounded-full bg-[#4271B3] px-1.5 text-xs font-semibold text-white"
+                  aria-label={t('infoModal.newsUnseen', { count: unseenNewsCount })}
+                >
+                  {unseenNewsCount}
+                </span>
+              )}
+            </button>
+          </div>
+        </section>
+      )}
 
       <section className="rounded-xl border border-slate-200 bg-white shadow-sm">
         <div className="px-6 pb-3 pt-5 sm:px-10">
