@@ -46,6 +46,7 @@ const SCOPES = [
   "deps",
   "ci",
   "release",
+  "whatsnew",
 ];
 
 /** Mentions d'IA refusées (trailers d'attribution, signatures d'outils). */
