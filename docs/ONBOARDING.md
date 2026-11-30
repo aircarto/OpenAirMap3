@@ -563,6 +563,7 @@ Reponse attendue : `SourceDropdown` → `handleSourceChange` → `App state` →
 | [`DOCUMENTATION_MODE_HISTORIQUE.md`](./features/DOCUMENTATION_MODE_HISTORIQUE.md) | Mode historique + playback |
 | [`FEATURE_FLAGS.md`](./FEATURE_FLAGS.md) | Activer/desactiver features |
 | [`INTERNATIONALISATION_I18N.md`](./INTERNATIONALISATION_I18N.md) | Traductions |
+| [`QUOI_DE_NEUF.md`](./QUOI_DE_NEUF.md) | Ajouter une nouveauté visible par les usagers (modale « Quoi de neuf ? », 6 langues) |
 | [`DOCUMENTATION_COUCHES_FEUX.md`](./features/DOCUMENTATION_COUCHES_FEUX.md) | Couches feux EFFIS/feuxdeforet.fr |
 | [`strategie-tests.md`](./strategie-tests.md) | Strategie qualite |
 | [`audit-qualite-progressif.md`](./audit-qualite-progressif.md) | Dette technique detaillee |

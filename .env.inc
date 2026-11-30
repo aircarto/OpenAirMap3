@@ -92,3 +92,10 @@ NEXT_PUBLIC_AUTH_ORIGIN=url
 # =====================================================
 
 NEXT_PUBLIC_HISTORICAL_MODE_LOGS=boolean
+
+# =====================================================
+# Quoi de neuf
+# =====================================================
+
+# Préprod : true pour relire les nouveautés pas encore publiées
+NEXT_PUBLIC_WHATS_NEW_SHOW_UNRELEASED=boolean

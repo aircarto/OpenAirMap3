@@ -179,6 +179,8 @@ export interface MapControlsUi {
   /** Ex-lecture historique : lecture TimeBar en cours */
   controlsLocked: boolean;
   onOpenInfoModal: () => void;
+  /** Nouveautés non vues : pastille sur le bouton Infos du rail. */
+  hasUnseenNews?: boolean;
   onToast: (toast: Omit<Toast, "id">) => void;
   /**
    * Notices de niveau application (maintenance, chargement, erreur de données).

@@ -655,7 +655,11 @@
       "privacyPolicyLink": "Datenschutzrichtlinie von AtmoSud"
     },
     "tourTitle": "Erste Schritte",
-    "tourText": "Starten Sie die Führung erneut, um die Kartensteuerung, Datenquellen und den historischen Modus kennenzulernen."
+    "tourText": "Starten Sie die Führung erneut, um die Kartensteuerung, Datenquellen und den historischen Modus kennenzulernen.",
+    "newsTitle": "Was ist neu?",
+    "newsText": "Entdecken Sie die neuesten Änderungen an OpenAirMap.",
+    "newsButton": "Neuigkeiten ansehen",
+    "newsUnseen": "Ungelesene Neuigkeiten: {{count}}"
   },
   "tooltip": {
     "model": "Modell:",
@@ -1010,6 +1014,36 @@
       "undeclared": "undeclared position",
       "discovered": "seen in measurements",
       "resolving": "looking up address…"
+    }
+  },
+  "whatsNew": {
+    "title": "Was ist neu?",
+    "intro": "Die neuesten Änderungen an OpenAirMap.",
+    "version": "Version {{version}}",
+    "upcoming": "Nächste Version",
+    "upcomingNote": "Nur in der Vorproduktion sichtbar, vor der Veröffentlichung.",
+    "newBadge": "Neu",
+    "empty": "Derzeit keine Neuigkeiten.",
+    "close": "Neuigkeiten schließen",
+    "gotIt": "Verstanden",
+    "categories": {
+      "feature": "Neue Funktion",
+      "improvement": "Verbesserung",
+      "fix": "Korrektur"
+    },
+    "entries": {
+      "atmomicro-moyenne-journaliere": {
+        "title": "Tagesmittelwerte der AtmoSud-Mikrosensoren",
+        "body": "Wählen Sie den Zeitschritt „Tag“, um den von den AtmoSud-Mikrosensoren gemessenen Mittelwert des Vortags anzuzeigen."
+      },
+      "capteurs-deplaces": {
+        "title": "Verlauf versetzter Sensoren",
+        "body": "Hat ein Mikrosensor im Zeitraum seinen Standort gewechselt, werden seine Standorte im Detailbereich aufgelistet und im Diagramm markiert."
+      },
+      "signalair-durees": {
+        "title": "SignalAir-Meldungen zeitlich genauer eingeordnet",
+        "body": "Eine gemeldete Belästigung bleibt während ihrer gesamten angegebenen Dauer sichtbar (weniger als eine Stunde, einige Stunden, mehrere Tage)."
+      }
     }
   }
 }

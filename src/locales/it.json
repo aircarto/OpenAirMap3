@@ -655,7 +655,11 @@
       "privacyPolicyLink": "Informativa sulla privacy di AtmoSud"
     },
     "tourTitle": "Per iniziare",
-    "tourText": "Rilancia il tutorial guidato per scoprire i controlli della mappa, le fonti di dati e la modalità storica."
+    "tourText": "Rilancia il tutorial guidato per scoprire i controlli della mappa, le fonti di dati e la modalità storica.",
+    "newsTitle": "Novità",
+    "newsText": "Scopri gli ultimi aggiornamenti di OpenAirMap.",
+    "newsButton": "Vedi le novità",
+    "newsUnseen": "Novità non lette: {{count}}"
   },
   "tooltip": {
     "model": "Modello:",
@@ -1010,6 +1014,36 @@
       "undeclared": "undeclared position",
       "discovered": "seen in measurements",
       "resolving": "looking up address…"
+    }
+  },
+  "whatsNew": {
+    "title": "Novità",
+    "intro": "Gli ultimi aggiornamenti di OpenAirMap.",
+    "version": "Versione {{version}}",
+    "upcoming": "Prossima versione",
+    "upcomingNote": "Visibile solo in preproduzione, prima della pubblicazione.",
+    "newBadge": "Nuovo",
+    "empty": "Nessuna novità per il momento.",
+    "close": "Chiudi le novità",
+    "gotIt": "Ho capito",
+    "categories": {
+      "feature": "Novità",
+      "improvement": "Miglioramento",
+      "fix": "Correzione"
+    },
+    "entries": {
+      "atmomicro-moyenne-journaliere": {
+        "title": "Medie giornaliere dei microsensori AtmoSud",
+        "body": "Scegli il passo temporale «Giorno» per visualizzare la media del giorno precedente misurata dai microsensori AtmoSud."
+      },
+      "capteurs-deplaces": {
+        "title": "Storico dei sensori spostati",
+        "body": "Quando un microsensore ha cambiato posizione durante il periodo, i suoi diversi siti sono elencati nel pannello di dettaglio e segnati sul grafico."
+      },
+      "signalair-durees": {
+        "title": "Segnalazioni SignalAir collocate meglio nel tempo",
+        "body": "Un disturbo segnalato resta visualizzato per tutta la durata dichiarata (meno di un'ora, qualche ora, più giorni)."
+      }
     }
   }
 }
