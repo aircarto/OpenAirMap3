@@ -2,21 +2,21 @@
   {
     "id": "atmomicro-moyenne-journaliere",
     "date": "2026-11-30",
-    "version": null,
+    "version": "4.0.0",
     "important": true,
     "category": "feature"
   },
   {
     "id": "capteurs-deplaces",
     "date": "2026-11-30",
-    "version": null,
+    "version": "4.0.0",
     "important": false,
     "category": "improvement"
   },
   {
     "id": "signalair-durees",
     "date": "2026-11-30",
-    "version": null,
+    "version": "4.0.0",
     "important": false,
     "category": "fix"
   }
