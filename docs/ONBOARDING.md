@@ -567,6 +567,7 @@ Reponse attendue : `SourceDropdown` → `handleSourceChange` → `App state` →
 | [`strategie-tests.md`](./strategie-tests.md) | Strategie qualite |
 | [`audit-qualite-progressif.md`](./audit-qualite-progressif.md) | Dette technique detaillee |
 | [`.cursorrules`](../.cursorrules) | Conventions projet |
+| [`commitlint.config.mjs`](../commitlint.config.mjs) | Avant le 1er commit : format `<emoji> <type>(<scope>): <résumé>`, types et scopes autorisés. Le hook `commit-msg` (husky, installé par `npm install`) refuse les messages hors format. Les PR sont fusionnées en squash : le titre de PR devient le commit et doit suivre ce format. |
 
 ---
 
