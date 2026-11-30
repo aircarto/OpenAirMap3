@@ -1,0 +1,72 @@
+# Configuration git-cliff — génère CHANGELOG.md à partir des commits.
+# Format des commits : `<emoji> <type>(<scope>): <résumé>` (voir commitlint.config.mjs).
+# Procédure : docs/CHANGELOG_ET_RELEASES.md
+
+[changelog]
+header = """
+# Changelog
+
+Toutes les évolutions notables d'OpenAirMap, générées depuis les messages de commit.
+Les nouveautés destinées aux utilisateurs sont présentées dans l'application.
+
+"""
+body = """
+{% if version -%}
+## [{{ version | trim_start_matches(pat="v") }}](https://github.com/aircarto/OpenAirMap3/releases/tag/{{ version }}) — {{ timestamp | date(format="%Y-%m-%d") }}
+{% else -%}
+## Non publié
+{% endif -%}
+{% for group, commits in commits | group_by(attribute="group") %}
+### {{ group | striptags | trim | upper_first }}
+{% for commit in commits %}
+- {% if commit.breaking %}**[CASSANT]** {% endif %}{% if commit.scope %}**{{ commit.scope }}** : {% endif %}{{ commit.message | upper_first }}\
+{% if commit.breaking and commit.breaking_description != commit.message %}
+  > {{ commit.breaking_description }}\
+{% endif %}
+{%- endfor %}
+{% endfor %}
+
+"""
+footer = """
+---
+
+`v3.0.0` (version en prod en novembre 2026) est le point de départ du changelog. Historique antérieur : `git log v3.0.0`.
+"""
+trim = true
+
+[git]
+conventional_commits = true
+# Les commits hors format (merges, anciens commits) sont ignorés.
+filter_unconventional = true
+split_commits = false
+commit_preprocessors = [
+  # Retire le gitmoji en tête (unicode ou :code:) pour que le parseur conventionnel lise `type(scope): …`.
+  { pattern = '^(?:\p{Extended_Pictographic}\x{FE0F}?|:[a-z0-9_+-]+:)\s*', replace = "" },
+  # Numéro de PR ajouté par le squash merge GitHub → lien.
+  { pattern = '\(#(\d+)\)', replace = "([#${1}](https://github.com/aircarto/OpenAirMap3/pull/${1}))" },
+]
+# L'ordre des groupes est fixé par le commentaire HTML (retiré à l'affichage).
+commit_parsers = [
+  { footer = "^changelog", skip = true },
+  { message = "^chore\\(release\\)", skip = true },
+  { message = "^feat", group = "<!-- 0 -->✨ Nouveautés" },
+  { message = "^fix", group = "<!-- 1 -->🐛 Corrections" },
+  { message = "^revert", group = "<!-- 1 -->🐛 Corrections" },
+  { message = "^perf", group = "<!-- 2 -->⚡ Performance" },
+  { message = "^(style|ui)", group = "<!-- 3 -->💄 Interface" },
+  { message = "^refactor", group = "<!-- 4 -->♻️ Refactoring" },
+  { message = "^docs", group = "<!-- 5 -->📝 Documentation" },
+  { message = "^test", skip = true },
+  { message = "^(build|ci|chore)", group = "<!-- 6 -->🔧 Outillage" },
+  # Types historiques hors liste (merge…) : ignorés. commitlint empêche les nouveaux.
+  { message = ".*", skip = true },
+]
+protect_breaking_commits = true
+tag_pattern = "^v[0-9]+\\.[0-9]+\\.[0-9]+$"
+sort_commits = "newest"
+
+[bump]
+# feat → mineure, fix/perf → patch, cassant → majeure.
+features_always_bump_minor = true
+breaking_always_bump_major = true
+initial_tag = "v3.0.0"
