@@ -7,6 +7,7 @@ import {
   ComparisonState,
   DeviceLocationStay,
   AtmoMicroLikeService,
+  CenterLocationRequest,
 } from "../../types";
 import { pollutants } from "../../constants/pollutants";
 import { MAX_COMPARISON_STATIONS } from "../../constants/comparison";
@@ -40,7 +41,7 @@ interface ComparisonSidePanelProps {
     timeStep: string
   ) => Promise<void>;
   panelSize: PanelSize;
-  onCenterLocation?: (coords: { latitude: number; longitude: number }) => void;
+  onCenterLocation?: (request: CenterLocationRequest) => void;
 }
 
 const COMPARISON_TIME_STEP_PRIORITY = ["heure", "quartHeure", "instantane", "jour"] as const;
@@ -437,7 +438,7 @@ const ComparisonSidePanel: React.FC<ComparisonSidePanelProps> = ({
 
   const handleCenterDeviceLocation = useCallback(
     (stay: DeviceLocationStay) => {
-      onCenterLocation?.({ latitude: stay.lat, longitude: stay.lon });
+      onCenterLocation?.({ latitude: stay.lat, longitude: stay.lon, stay });
     },
     [onCenterLocation]
   );

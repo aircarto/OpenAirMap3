@@ -1,5 +1,12 @@
 [
   {
+    "id": "ancien-emplacement-capteur",
+    "date": "2026-12-02",
+    "version": null,
+    "important": false,
+    "category": "improvement"
+  },
+  {
     "id": "atmomicro-moyenne-journaliere",
     "date": "2026-11-30",
     "version": "4.0.0",

@@ -59,8 +59,13 @@ import MapPanelsContainer from "./MapPanelsContainer";
 import MapDataMarkers from "./MapDataMarkers";
 import MapOverlays from "./MapOverlays";
 import MapViewSyncHandler from "./MapViewSyncHandler";
+import PastLocationMarker from "./PastLocationMarker";
 import { AtmoRefService } from "../../services/AtmoRefService";
-import type { AtmoMicroLikeService } from "../../types";
+import type {
+  AtmoMicroLikeService,
+  CenterLocationRequest,
+  DeviceLocationStay,
+} from "../../types";
 import { NebuleAirService } from "../../services/NebuleAirService";
 import { DataServiceFactory } from "../../services/DataServiceFactory";
 // Hooks personnalisés
@@ -908,6 +913,41 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
     [sidePanels, handleAddStationToComparison],
   );
 
+  // Repère temporaire d'un ancien site AtmoMicro (« Voir sur la carte »).
+  const [pastLocation, setPastLocation] = useState<DeviceLocationStay | null>(
+    null,
+  );
+
+  const handleCenterLocation = useCallback(
+    ({ latitude, longitude, stay }: CenterLocationRequest) => {
+      const map = mapView.mapRef.current;
+      if (map) {
+        map.panTo([latitude, longitude], { animate: true, duration: 0.5 });
+        if (map.getZoom() < 14) {
+          map.setZoom(14);
+        }
+      }
+      // Le site actuel a déjà son vrai marqueur : pas de repère.
+      setPastLocation(stay && !stay.isCurrent ? stay : null);
+    },
+    [mapView.mapRef],
+  );
+
+  // Le repère ne survit pas à un changement de contexte du panneau.
+  const selectedStationId = sidePanels.selectedStation?.id;
+  const isComparisonMode = sidePanels.comparisonState.isComparisonMode;
+  const comparedStationIds = sidePanels.comparisonState.comparedStations
+    .map((station) => station.id)
+    .join("|");
+  useEffect(() => {
+    setPastLocation(null);
+  }, [
+    selectedStationId,
+    sidePanels.isSidePanelOpen,
+    isComparisonMode,
+    comparedStationIds,
+  ]);
+
   // Callback pour la sélection d'un capteur depuis la recherche
   const handleSensorSelected = useCallback(
     (device: MeasurementDevice) => {
@@ -959,18 +999,7 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
         onMobileAirSensorRemove={onMobileAirSensorRemove}
         onMobileAirSensorPeriodChange={onMobileAirSensorPeriodChange}
         onMobileAirSensorVisibilityChange={onMobileAirSensorVisibilityChange}
-        onCenterLocation={({ latitude, longitude }) => {
-          if (mapView.mapRef.current) {
-            mapView.mapRef.current.panTo([latitude, longitude], {
-              animate: true,
-              duration: 0.5,
-            });
-            const currentZoom = mapView.mapRef.current.getZoom();
-            if (currentZoom < 14) {
-              mapView.mapRef.current.setZoom(14);
-            }
-          }
-        }}
+        onCenterLocation={handleCenterLocation}
       />
 
       {/* Conteneur de la carte */}
@@ -1081,6 +1110,15 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
               eventHandlers={{
                 click: () => setSearchPinPosition(null),
               }}
+            />
+          )}
+
+          {pastLocation && (
+            <PastLocationMarker
+              // Nouvelle clé par site : nouveau marqueur, animation rejouée.
+              key={pastLocation.locationId}
+              stay={pastLocation}
+              onDismiss={() => setPastLocation(null)}
             />
           )}
 

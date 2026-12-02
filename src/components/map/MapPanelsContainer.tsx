@@ -4,6 +4,7 @@ import {
   SignalAirReport,
   MobileAirRoute,
   MobileAirDataPoint,
+  CenterLocationRequest,
 } from "../../types";
 import StationSidePanel from "../panels/StationSidePanel";
 import MicroSidePanel from "../panels/MicroSidePanel";
@@ -58,7 +59,7 @@ interface MapPanelsContainerProps {
   ) => void;
   onMobileAirSensorVisibilityChange?: (sensorId: string, visible: boolean) => void;
   /** Centre la carte sur lat/lon (localisations historiques AtmoMicro). */
-  onCenterLocation?: (coords: { latitude: number; longitude: number }) => void;
+  onCenterLocation?: (request: CenterLocationRequest) => void;
 }
 
 const MapPanelsContainer: React.FC<MapPanelsContainerProps> = ({

@@ -263,7 +263,8 @@
       "currentBadge": "attuale",
       "influence": "Influenza: {{value}}",
       "centerOnMap": "Vedi sulla mappa",
-      "loadPeriod": "Carica questo periodo"
+      "loadPeriod": "Carica questo periodo",
+      "pastLocationMarker": "Posizione precedente · {{label}}"
     },
     "microSidePanel": {
       "correctionLevelsInfo": {
@@ -1035,6 +1036,10 @@
       "atmomicro-moyenne-journaliere": {
         "title": "Medie giornaliere dei microsensori AtmoSud",
         "body": "Scegli il passo temporale «Giorno» per visualizzare la media del giorno precedente misurata dai microsensori AtmoSud."
+      },
+      "ancien-emplacement-capteur": {
+        "title": "Posizioni precedenti sulla mappa",
+        "body": "Nella cronologia di un microsensore spostato, «Vedi sulla mappa» ora posiziona un indicatore nel punto esatto del sito precedente, con nome e date."
       },
       "capteurs-deplaces": {
         "title": "Storico dei sensori spostati",
