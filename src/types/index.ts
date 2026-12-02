@@ -308,6 +308,16 @@ export interface DeviceLocationStay {
   rawName?: string | null;
 }
 
+/**
+ * Demande de recentrage de la carte depuis l'historique des sites d'un capteur.
+ * `stay` permet à la carte de poser un repère sur un ancien emplacement.
+ */
+export interface CenterLocationRequest {
+  latitude: number;
+  longitude: number;
+  stay?: DeviceLocationStay;
+}
+
 export interface StationVariable {
   label: string;
   code_iso: string;
