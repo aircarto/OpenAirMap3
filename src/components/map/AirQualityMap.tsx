@@ -90,6 +90,7 @@ import {
   isDeviceSelected,
   sortDevicesByPriority,
   calculateZIndexOffset,
+  isValidLatLng,
 } from "./utils/mapIconUtils";
 import { getOptimalZoomLevel } from "./utils/mapMarkerUtils";
 import {
@@ -477,6 +478,16 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
   // Gestion de l'attribution Leaflet
   useMapAttribution({ shouldHide: isMapColumnSqueezed });
 
+  /**
+   * Position du dernier capteur cliqué (carte ou recherche). À l'ouverture du
+   * panneau, la colonne carte rétrécit par la gauche et `pan: false` garde le
+   * coin haut-gauche fixe : un capteur cliqué à droite sortait de l'écran.
+   */
+  const focusedDeviceLatLngRef = useRef<L.LatLngTuple | null>(null);
+  const isStationPanelShown =
+    (sidePanels.isSidePanelOpen || isComparisonPanelVisible) &&
+    sidePanels.panelSize !== "hidden";
+
   // Effet pour redimensionner la carte quand les panneaux latéraux changent de taille
   useEffect(() => {
     // Pour un développeur non familier React :
@@ -498,9 +509,20 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
       mapInstance.invalidateSize({ animate: false, pan: false });
     }, 350);
 
-    // Appel supplémentaire pour s'assurer que tout est bien redimensionné
+    // Appel supplémentaire pour s'assurer que tout est bien redimensionné,
+    // puis un unique déplacement minimal si le capteur cliqué est sorti de la
+    // zone visible (après la transition : pas de conflit avec le resize).
     const finalTimeout = setTimeout(() => {
       mapInstance.invalidateSize({ animate: false, pan: false });
+      const focused = focusedDeviceLatLngRef.current;
+      if (isStationPanelShown && focused) {
+        mapInstance.panInside(focused, {
+          // Marges : rail et période en haut à gauche, légende et TimeBar en bas.
+          paddingTopLeft: [128, 96],
+          paddingBottomRight: [72, 160],
+          animate: true,
+        });
+      }
     }, 500);
 
     return () => {
@@ -512,6 +534,7 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
     mapView.mapRef,
     sidePanels.panelSize,
     sidePanels.isSidePanelOpen,
+    isStationPanelShown,
     mobileAir.mobileAirDetailPanelSize,
     mobileAir.isMobileAirDetailPanelOpen,
     signalAir.signalAirDetailPanelSize,
@@ -705,6 +728,10 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
 
   const handleMarkerClick = useCallback(
     async (device: MeasurementDevice) => {
+      if (isValidLatLng(device.latitude, device.longitude)) {
+        focusedDeviceLatLngRef.current = [device.latitude, device.longitude];
+      }
+
       // Empêcher uniquement les clics multiples rapides sur le même device
       // Permettre les clics sur d'autres devices même si un traitement est en cours
       if (
