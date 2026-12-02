@@ -263,7 +263,8 @@
       "currentBadge": "الحالي",
       "influence": "التأثير: {{value}}",
       "centerOnMap": "عرض على الخريطة",
-      "loadPeriod": "تحميل هذه الفترة"
+      "loadPeriod": "تحميل هذه الفترة",
+      "pastLocationMarker": "الموقع السابق · {{label}}"
     },
     "microSidePanel": {
       "correctionLevelsInfo": {
@@ -1051,6 +1052,10 @@
       "atmomicro-moyenne-journaliere": {
         "title": "المتوسطات اليومية لأجهزة الاستشعار الدقيقة AtmoSud",
         "body": "اختر الخطوة الزمنية «يوم» لعرض متوسط اليوم السابق الذي قاسته أجهزة الاستشعار الدقيقة AtmoSud."
+      },
+      "ancien-emplacement-capteur": {
+        "title": "المواقع السابقة على الخريطة",
+        "body": "في سجل مستشعر دقيق تم نقله، يضع زر «عرض على الخريطة» الآن علامة في الموقع الدقيق للموقع السابق، مع اسمه وتواريخه."
       },
       "capteurs-deplaces": {
         "title": "سجل أجهزة الاستشعار التي نُقلت",

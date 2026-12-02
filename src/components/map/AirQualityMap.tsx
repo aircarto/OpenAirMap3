@@ -59,8 +59,13 @@ import MapPanelsContainer from "./MapPanelsContainer";
 import MapDataMarkers from "./MapDataMarkers";
 import MapOverlays from "./MapOverlays";
 import MapViewSyncHandler from "./MapViewSyncHandler";
+import PastLocationMarker from "./PastLocationMarker";
 import { AtmoRefService } from "../../services/AtmoRefService";
-import type { AtmoMicroLikeService } from "../../types";
+import type {
+  AtmoMicroLikeService,
+  CenterLocationRequest,
+  DeviceLocationStay,
+} from "../../types";
 import { NebuleAirService } from "../../services/NebuleAirService";
 import { DataServiceFactory } from "../../services/DataServiceFactory";
 // Hooks personnalisés
@@ -85,6 +90,7 @@ import {
   isDeviceSelected,
   sortDevicesByPriority,
   calculateZIndexOffset,
+  isValidLatLng,
 } from "./utils/mapIconUtils";
 import { getOptimalZoomLevel } from "./utils/mapMarkerUtils";
 import {
@@ -472,6 +478,16 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
   // Gestion de l'attribution Leaflet
   useMapAttribution({ shouldHide: isMapColumnSqueezed });
 
+  /**
+   * Position du dernier capteur cliqué (carte ou recherche). À l'ouverture du
+   * panneau, la colonne carte rétrécit par la gauche et `pan: false` garde le
+   * coin haut-gauche fixe : un capteur cliqué à droite sortait de l'écran.
+   */
+  const focusedDeviceLatLngRef = useRef<L.LatLngTuple | null>(null);
+  const isStationPanelShown =
+    (sidePanels.isSidePanelOpen || isComparisonPanelVisible) &&
+    sidePanels.panelSize !== "hidden";
+
   // Effet pour redimensionner la carte quand les panneaux latéraux changent de taille
   useEffect(() => {
     // Pour un développeur non familier React :
@@ -493,9 +509,20 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
       mapInstance.invalidateSize({ animate: false, pan: false });
     }, 350);
 
-    // Appel supplémentaire pour s'assurer que tout est bien redimensionné
+    // Appel supplémentaire pour s'assurer que tout est bien redimensionné,
+    // puis un unique déplacement minimal si le capteur cliqué est sorti de la
+    // zone visible (après la transition : pas de conflit avec le resize).
     const finalTimeout = setTimeout(() => {
       mapInstance.invalidateSize({ animate: false, pan: false });
+      const focused = focusedDeviceLatLngRef.current;
+      if (isStationPanelShown && focused) {
+        mapInstance.panInside(focused, {
+          // Marges : rail et période en haut à gauche, légende et TimeBar en bas.
+          paddingTopLeft: [128, 96],
+          paddingBottomRight: [72, 160],
+          animate: true,
+        });
+      }
     }, 500);
 
     return () => {
@@ -507,6 +534,7 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
     mapView.mapRef,
     sidePanels.panelSize,
     sidePanels.isSidePanelOpen,
+    isStationPanelShown,
     mobileAir.mobileAirDetailPanelSize,
     mobileAir.isMobileAirDetailPanelOpen,
     signalAir.signalAirDetailPanelSize,
@@ -700,6 +728,10 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
 
   const handleMarkerClick = useCallback(
     async (device: MeasurementDevice) => {
+      if (isValidLatLng(device.latitude, device.longitude)) {
+        focusedDeviceLatLngRef.current = [device.latitude, device.longitude];
+      }
+
       // Empêcher uniquement les clics multiples rapides sur le même device
       // Permettre les clics sur d'autres devices même si un traitement est en cours
       if (
@@ -908,6 +940,41 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
     [sidePanels, handleAddStationToComparison],
   );
 
+  // Repère temporaire d'un ancien site AtmoMicro (« Voir sur la carte »).
+  const [pastLocation, setPastLocation] = useState<DeviceLocationStay | null>(
+    null,
+  );
+
+  const handleCenterLocation = useCallback(
+    ({ latitude, longitude, stay }: CenterLocationRequest) => {
+      const map = mapView.mapRef.current;
+      if (map) {
+        map.panTo([latitude, longitude], { animate: true, duration: 0.5 });
+        if (map.getZoom() < 14) {
+          map.setZoom(14);
+        }
+      }
+      // Le site actuel a déjà son vrai marqueur : pas de repère.
+      setPastLocation(stay && !stay.isCurrent ? stay : null);
+    },
+    [mapView.mapRef],
+  );
+
+  // Le repère ne survit pas à un changement de contexte du panneau.
+  const selectedStationId = sidePanels.selectedStation?.id;
+  const isComparisonMode = sidePanels.comparisonState.isComparisonMode;
+  const comparedStationIds = sidePanels.comparisonState.comparedStations
+    .map((station) => station.id)
+    .join("|");
+  useEffect(() => {
+    setPastLocation(null);
+  }, [
+    selectedStationId,
+    sidePanels.isSidePanelOpen,
+    isComparisonMode,
+    comparedStationIds,
+  ]);
+
   // Callback pour la sélection d'un capteur depuis la recherche
   const handleSensorSelected = useCallback(
     (device: MeasurementDevice) => {
@@ -959,18 +1026,7 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
         onMobileAirSensorRemove={onMobileAirSensorRemove}
         onMobileAirSensorPeriodChange={onMobileAirSensorPeriodChange}
         onMobileAirSensorVisibilityChange={onMobileAirSensorVisibilityChange}
-        onCenterLocation={({ latitude, longitude }) => {
-          if (mapView.mapRef.current) {
-            mapView.mapRef.current.panTo([latitude, longitude], {
-              animate: true,
-              duration: 0.5,
-            });
-            const currentZoom = mapView.mapRef.current.getZoom();
-            if (currentZoom < 14) {
-              mapView.mapRef.current.setZoom(14);
-            }
-          }
-        }}
+        onCenterLocation={handleCenterLocation}
       />
 
       {/* Conteneur de la carte */}
@@ -1081,6 +1137,15 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
               eventHandlers={{
                 click: () => setSearchPinPosition(null),
               }}
+            />
+          )}
+
+          {pastLocation && (
+            <PastLocationMarker
+              // Nouvelle clé par site : nouveau marqueur, animation rejouée.
+              key={pastLocation.locationId}
+              stay={pastLocation}
+              onDismiss={() => setPastLocation(null)}
             />
           )}
 

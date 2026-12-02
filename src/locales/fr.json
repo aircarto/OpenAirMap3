@@ -268,7 +268,8 @@
       "currentBadge": "actuel",
       "influence": "Influence : {{value}}",
       "centerOnMap": "Voir sur la carte",
-      "loadPeriod": "Charger cette période"
+      "loadPeriod": "Charger cette période",
+      "pastLocationMarker": "Ancien emplacement · {{label}}"
     },
     "microSidePanel": {
       "correctionLevelsInfo": {
@@ -1036,6 +1037,10 @@
       "atmomicro-moyenne-journaliere": {
         "title": "Moyennes journalières des microcapteurs AtmoSud",
         "body": "Choisissez le pas de temps « Jour » pour afficher la moyenne de la veille mesurée par les microcapteurs AtmoSud."
+      },
+      "ancien-emplacement-capteur": {
+        "title": "Anciens emplacements visibles sur la carte",
+        "body": "Dans l'historique d'un microcapteur déplacé, « Voir sur la carte » pose désormais un repère à l'endroit exact de l'ancien site, avec son nom et ses dates."
       },
       "capteurs-deplaces": {
         "title": "Historique des capteurs déplacés",

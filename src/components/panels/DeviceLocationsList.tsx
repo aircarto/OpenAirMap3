@@ -2,6 +2,11 @@ import React from "react";
 import { useTranslation } from "react-i18next";
 import type { DeviceLocationStay } from "../../types";
 import { cn } from "../../lib/utils";
+import {
+  formatLocationInterval,
+  formatLocationIntervals,
+  resolveDateLocale,
+} from "../../utils/deviceLocationFormat";
 
 export interface DeviceLocationsListProps {
   stays: DeviceLocationStay[];
@@ -17,20 +22,6 @@ export interface DeviceLocationsListProps {
   variant?: "default" | "compact";
   className?: string;
 }
-
-const formatInterval = (start: string, end: string, locale: string): string => {
-  const opts: Intl.DateTimeFormatOptions = {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  };
-  const startLabel = new Date(start).toLocaleDateString(locale, opts);
-  const endLabel = new Date(end).toLocaleDateString(locale, opts);
-  if (startLabel === endLabel) {
-    return startLabel;
-  }
-  return `${startLabel} – ${endLabel}`;
-};
 
 const MapPinIcon = () => (
   <svg
@@ -92,11 +83,7 @@ const DeviceLocationsList: React.FC<DeviceLocationsListProps> = ({
   className,
 }) => {
   const { t, i18n } = useTranslation();
-  const locale = i18n.language?.startsWith("fr")
-    ? "fr-FR"
-    : i18n.language?.startsWith("en")
-      ? "en-GB"
-      : i18n.language || "fr-FR";
+  const locale = resolveDateLocale(i18n.language);
 
   if (variant === "compact") {
     return (
@@ -140,11 +127,7 @@ const DeviceLocationsList: React.FC<DeviceLocationsListProps> = ({
                   ) : null}
                 </div>
                 <p className="truncate text-[11px] text-[color:var(--fg-muted)]">
-                  {stay.intervals
-                    .map((interval) =>
-                      formatInterval(interval.start, interval.end, locale),
-                    )
-                    .join(" · ")}
+                  {formatLocationIntervals(stay.intervals, locale)}
                 </p>
               </div>
               <div className="flex shrink-0 gap-1">
@@ -213,7 +196,7 @@ const DeviceLocationsList: React.FC<DeviceLocationsListProps> = ({
                 <ul className="mt-1 space-y-0.5 text-xs text-[color:var(--fg-muted)]">
                   {stay.intervals.map((interval) => (
                     <li key={`${interval.start}-${interval.end}`}>
-                      {formatInterval(interval.start, interval.end, locale)}
+                      {formatLocationInterval(interval.start, interval.end, locale)}
                     </li>
                   ))}
                 </ul>

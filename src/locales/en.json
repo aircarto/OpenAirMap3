@@ -263,7 +263,8 @@
       "currentBadge": "current",
       "influence": "Influence: {{value}}",
       "centerOnMap": "Show on map",
-      "loadPeriod": "Load this period"
+      "loadPeriod": "Load this period",
+      "pastLocationMarker": "Former location · {{label}}"
     },
     "microSidePanel": {
       "correctionLevelsInfo": {
@@ -1036,6 +1037,10 @@
       "atmomicro-moyenne-journaliere": {
         "title": "Daily averages for AtmoSud microsensors",
         "body": "Select the \"Day\" time step to display the previous day's average measured by AtmoSud microsensors."
+      },
+      "ancien-emplacement-capteur": {
+        "title": "Former locations shown on the map",
+        "body": "In the history of a relocated microsensor, “Show on map” now drops a marker at the exact spot of the former site, with its name and dates."
       },
       "capteurs-deplaces": {
         "title": "History of relocated sensors",

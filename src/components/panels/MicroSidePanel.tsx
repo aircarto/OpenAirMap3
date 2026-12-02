@@ -7,6 +7,7 @@ import {
   SidePanelState,
   ATMOMICRO_POLLUTANT_MAPPING,
   DeviceLocationStay,
+  CenterLocationRequest,
 } from "../../types";
 import { pollutants } from "../../constants/pollutants";
 import type { AtmoMicroLikeService } from "../../types";
@@ -46,7 +47,7 @@ interface MicroSidePanelProps {
     currentDate?: string;
   } | null;
   /** Centre la carte sur une ancienne / actuelle localisation du capteur. */
-  onCenterLocation?: (coords: { latitude: number; longitude: number }) => void;
+  onCenterLocation?: (request: CenterLocationRequest) => void;
 }
 
 const MICRO_TIME_STEP_PRIORITY = ["heure", "quartHeure", "instantane"] as const;
@@ -689,7 +690,7 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
 
   const handleCenterDeviceLocation = useCallback(
     (stay: DeviceLocationStay) => {
-      onCenterLocation?.({ latitude: stay.lat, longitude: stay.lon });
+      onCenterLocation?.({ latitude: stay.lat, longitude: stay.lon, stay });
     },
     [onCenterLocation]
   );

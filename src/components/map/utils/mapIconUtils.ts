@@ -448,3 +448,27 @@ export const formatWildfireDate = (report: WildfireReport): string => {
   return report.dateText;
 };
 
+
+/** Diamètre (px) du repère d'ancien emplacement. */
+export const PAST_LOCATION_ICON_SIZE = 28;
+
+/**
+ * Repère temporaire d'un ancien emplacement de capteur : cible creuse en
+ * pointillés, sans couleur de qualité ni valeur, pour ne pas passer pour une
+ * mesure. Ancrée au centre, le point central est la position exacte.
+ */
+export const createPastLocationIcon = (): L.DivIcon =>
+  L.divIcon({
+    html: `
+      <span class="past-location-marker" aria-hidden="true">
+        <span class="past-location-marker__wave"></span>
+        <span class="past-location-marker__wave past-location-marker__wave--delayed"></span>
+        <span class="past-location-marker__ring"></span>
+        <span class="past-location-marker__dot"></span>
+      </span>
+    `,
+    className: "past-location-marker-div",
+    iconSize: [PAST_LOCATION_ICON_SIZE, PAST_LOCATION_ICON_SIZE],
+    iconAnchor: [PAST_LOCATION_ICON_SIZE / 2, PAST_LOCATION_ICON_SIZE / 2],
+    tooltipAnchor: [PAST_LOCATION_ICON_SIZE / 2, 0],
+  });
