@@ -3,6 +3,16 @@
 Toutes les évolutions notables d'OpenAirMap, générées depuis les messages de commit.
 Les nouveautés destinées aux utilisateurs sont présentées dans l'application.
 
+## [4.1.0](https://github.com/aircarto/OpenAirMap3/releases/tag/v4.1.0) — 2026-12-02
+
+### ✨ Nouveautés
+
+- **atmomicro** : Ancien emplacement d'un capteur repéré sur la carte ([#21](https://github.com/aircarto/OpenAirMap3/pull/21))
+
+### 🐛 Corrections
+
+- **carte** : Capteur cliqué gardé visible à l'ouverture du panneau ([#22](https://github.com/aircarto/OpenAirMap3/pull/22))
+
 ## [4.0.0](https://github.com/aircarto/OpenAirMap3/releases/tag/v4.0.0) — 2026-11-30
 
 ### ✨ Nouveautés

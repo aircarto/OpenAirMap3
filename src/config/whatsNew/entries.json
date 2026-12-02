@@ -2,7 +2,7 @@
   {
     "id": "ancien-emplacement-capteur",
     "date": "2026-12-02",
-    "version": null,
+    "version": "4.1.0",
     "important": false,
     "category": "improvement"
   },
