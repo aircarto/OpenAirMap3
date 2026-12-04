@@ -263,7 +263,8 @@
     "exportPNG": "Exporter en PNG",
     "exportCSV": "Exporter en CSV",
     "deviceLocations": {
-      "title": "Localisations sur la période",
+      "title": "Localisations du capteur",
+      "addressSource": "Adresses : Base Adresse Nationale (IGN)",
       "count": "{{count}} sites",
       "currentBadge": "actuel",
       "influence": "Influence : {{value}}",

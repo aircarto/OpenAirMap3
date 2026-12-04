@@ -258,7 +258,8 @@
     "exportPNG": "تصدير كـ PNG",
     "exportCSV": "تصدير كـ CSV",
     "deviceLocations": {
-      "title": "المواقع خلال الفترة",
+      "title": "مواقع المستشعر",
+      "addressSource": "العناوين: Base Adresse Nationale (IGN)",
       "count": "{{count}} مواقع",
       "currentBadge": "الحالي",
       "influence": "التأثير: {{value}}",

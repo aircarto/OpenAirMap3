@@ -3,11 +3,14 @@
  * Géoplateforme depuis le transfert depuis api-adresse.data.gouv.fr.
  *
  * Sert à nommer les localisations déclarées des capteurs citoyens, que l'API
- * microspot appelle « auto created for device … ». CORS ouvert, sans clé,
- * 50 requêtes/s par IP : on limite la concurrence et on met en cache.
+ * microspot appelle « auto created for device … » (page Campagnes, et panneau
+ * capteur public : décision du 2026-12-04, les coordonnées y étaient déjà
+ * affichées).
  *
- * Les coordonnées envoyées peuvent être des domiciles de particuliers : n'appeler
- * ce service que pour l'affichage aux utilisateurs connectés.
+ * CORS ouvert, sans clé. Limite IGN (CGU Géoplateforme, annexe 3 §3.2) :
+ * 50 requêtes/s par IP, au-delà 429 et blocage de 5 s. On reste bien en dessous :
+ * concurrence 4, un départ toutes les 50 ms au plus (≈ 20 req/s), cache, et sur
+ * 429 une seule nouvelle tentative après le blocage.
  */
 
 export const BAN_REVERSE_URL = 'https://data.geopf.fr/geocodage/reverse';
@@ -15,6 +18,10 @@ export const BAN_REVERSE_URL = 'https://data.geopf.fr/geocodage/reverse';
 /** Au-delà, l'adresse la plus proche ne décrit plus le lieu. */
 export const MAX_ADDRESS_DISTANCE_M = 200;
 const MAX_CONCURRENCY = 4;
+/** Écart minimal entre deux départs de requête (≈ 20 req/s, 40 % du seuil IGN). */
+const MIN_START_INTERVAL_MS = 50;
+/** Durée de blocage annoncée par l'IGN après un 429, si Retry-After est absent. */
+const RATE_LIMIT_BLOCK_MS = 5_000;
 
 /** France métropolitaine et Corse : la BAN ne couvre pas l'étranger (ex. Livourne). */
 const FRANCE_BBOX = { minLat: 41.2, maxLat: 51.2, minLon: -5.3, maxLon: 9.7 };
@@ -38,6 +45,20 @@ interface BanFeature {
 const cache = new Map<string, Promise<string | null>>();
 let active = 0;
 const waiting: (() => void)[] = [];
+/** Prochain départ autorisé (espacement + blocage après 429), en ms epoch. */
+let nextStartAt = 0;
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** Attend son tour : créneau de départ espacé, et fin d'un éventuel blocage 429. */
+const waitForStartSlot = async () => {
+  for (;;) {
+    const delay = nextStartAt - Date.now();
+    if (delay <= 0) break;
+    await sleep(delay);
+  }
+  nextStartAt = Date.now() + MIN_START_INTERVAL_MS;
+};
 
 const acquire = async () => {
   if (active < MAX_CONCURRENCY) {
@@ -46,6 +67,12 @@ const acquire = async () => {
   }
   await new Promise<void>((resolve) => waiting.push(resolve));
   active += 1;
+};
+
+/** Blocage annoncé par un 429 : Retry-After (secondes) ou 5 s. */
+const blockDurationMs = (response: Response): number => {
+  const seconds = Number(response.headers.get('Retry-After'));
+  return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : RATE_LIMIT_BLOCK_MS;
 };
 
 const release = () => {
@@ -82,10 +109,17 @@ export function reverseGeocode(lat: number, lon: number): Promise<string | null>
         index: 'address',
         limit: '1',
       });
-      const response = await fetch(`${BAN_REVERSE_URL}?${params}`, {
-        headers: { Accept: 'application/json' },
-      });
-      if (!response.ok) {
+      let response: Response | null = null;
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        await waitForStartSlot();
+        response = await fetch(`${BAN_REVERSE_URL}?${params}`, {
+          headers: { Accept: 'application/json' },
+        });
+        if (response.status !== 429) break;
+        // Toutes les requêtes en attente patientent jusqu'à la fin du blocage.
+        nextStartAt = Math.max(nextStartAt, Date.now() + blockDurationMs(response));
+      }
+      if (!response || !response.ok) {
         failed = true;
         return null;
       }
@@ -109,4 +143,5 @@ export function reverseGeocode(lat: number, lon: number): Promise<string | null>
 /** Réservé aux tests. */
 export const __resetBanCache = () => {
   cache.clear();
+  nextStartAt = 0;
 };

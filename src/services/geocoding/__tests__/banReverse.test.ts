@@ -41,6 +41,41 @@ describe('reverseGeocode', () => {
     expect(url.searchParams.get('index')).toBe('address');
   });
 
+  it('après un 429, attend la fin du blocage puis réessaie une fois', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.mocked(fetch)
+        .mockResolvedValueOnce(new Response('', { status: 429 }))
+        .mockResolvedValueOnce(
+          new Response(
+            JSON.stringify({ features: [{ properties: { name: '2 Rue B', postcode: '13001', city: 'Marseille', distance: 5 } }] }),
+            { status: 200 }
+          )
+        );
+      const pending = reverseGeocode(43.3, 5.4);
+      await vi.advanceTimersByTimeAsync(4_000);
+      expect(fetch).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1_100);
+      expect(await pending).toBe('2 Rue B, 13001 Marseille');
+      expect(fetch).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('abandonne après deux 429 sans mettre l’échec en cache', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.mocked(fetch).mockImplementation(async () => new Response('', { status: 429, headers: { 'Retry-After': '1' } }));
+      const pending = reverseGeocode(43.31, 5.41);
+      await vi.advanceTimersByTimeAsync(1_100);
+      expect(await pending).toBeNull();
+      expect(fetch).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('ne met pas une erreur réseau en cache', async () => {
     vi.mocked(fetch).mockRejectedValueOnce(new TypeError('offline')).mockResolvedValueOnce(
       new Response(JSON.stringify({ features: [] }), { status: 200 })

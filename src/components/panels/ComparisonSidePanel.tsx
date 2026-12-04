@@ -23,6 +23,7 @@ import SidePanelShell, {
 } from "./SidePanelShell";
 import CollapsiblePanelSection from "./CollapsiblePanelSection";
 import DeviceLocationsList from "./DeviceLocationsList";
+import { labelStaysWithAddresses } from "../../services/geocoding/stayAddresses";
 import { fallbackColors } from "../charts/utils/historicalChartUtils";
 import PanelReopenBadge from "./PanelReopenBadge";
 
@@ -404,9 +405,16 @@ const ComparisonSidePanel: React.FC<ComparisonSidePanelProps> = ({
         return [station.id, stays] as const;
       })
     )
-      .then((entries) => {
+      .then(async (entries) => {
         if (cancelled) return;
         setStaysByStation(Object.fromEntries(entries));
+        // « Site A » d'abord, puis l'adresse BAN quand elle arrive.
+        const labelled = await Promise.all(
+          entries.map(
+            async ([id, stays]) => [id, await labelStaysWithAddresses(stays)] as const
+          )
+        );
+        if (!cancelled) setStaysByStation(Object.fromEntries(labelled));
       })
       .catch((error) => {
         console.error(
