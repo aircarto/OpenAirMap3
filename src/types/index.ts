@@ -306,6 +306,10 @@ export interface DeviceLocationStay {
   fromCatalog?: boolean;
   /** Nom brut API (ex. auto created for device …) */
   rawName?: string | null;
+  /** true si `label` est un repli généré (Site A, Site B…), à remplacer par une adresse. */
+  labelIsFallback?: boolean;
+  /** true si `label` est une adresse BAN (géocodage inverse). */
+  labelIsAddress?: boolean;
 }
 
 /**

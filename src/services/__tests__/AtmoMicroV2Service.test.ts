@@ -1181,9 +1181,12 @@ describe("AtmoMicroV2Service", () => {
       expect(named.label).toBe("Meyreuil Fauvettes");
       expect(named.fromCatalog).toBe(true);
       expect(named.influence).toBe("Fond");
+      expect(named.labelIsFallback).toBe(false);
       const auto = stays.find((s) => s.locationId === "loc-auto")!;
       expect(auto.label).toBe("Site A");
       expect(auto.fromCatalog).toBe(false);
+      // « Site A » est un repli : le panneau le remplacera par l'adresse BAN.
+      expect(auto.labelIsFallback).toBe(true);
     });
 
     it("retourne [] s'il n'y a qu'un seul location_id", () => {

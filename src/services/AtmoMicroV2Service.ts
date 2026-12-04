@@ -1156,12 +1156,14 @@ export class AtmoMicroV2Service
           !catalogName || this.isAutoLocationName(catalogName);
         const obsFallback = this.isAutoLocationName(entry.rawName);
 
-        const label =
+        const namedLabel =
           !useFallback && catalogName
             ? catalogName
             : !obsFallback && entry.rawName
               ? entry.rawName
-              : AtmoMicroV2Service.siteFallbackLabel(index);
+              : null;
+        const label =
+          namedLabel ?? AtmoMicroV2Service.siteFallbackLabel(index);
 
         return {
           locationId,
@@ -1174,6 +1176,7 @@ export class AtmoMicroV2Service
           typology: meta?.typology ?? null,
           fromCatalog,
           rawName: entry.rawName,
+          labelIsFallback: namedLabel === null,
         };
       }
     );
