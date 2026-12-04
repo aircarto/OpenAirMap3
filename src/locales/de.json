@@ -414,7 +414,6 @@
       "periodLabel": "Zeitraum",
       "applyPeriod": "Zeitraum anwenden",
       "sessionsOnMap": "Sitzungen ({{count}})",
-      "toggleSessionMap": "Sitzung {{sessionId}} auf der Karte anzeigen",
       "noSessions": "Keine Sitzungen in diesem Zeitraum",
       "sensorError": "Fehler beim Laden dieses Sensors",
       "selectSessionHint": "Wählen Sie eine Sitzung für Details",
@@ -424,10 +423,15 @@
         "ready": "Fertig",
         "error": "Fehler"
       },
-      "selectAllSessions": "Alle",
-      "selectNoSessions": "Keine",
+      "selectAllSessions": "Alle anzeigen",
+      "selectNoSessions": "Alle ausblenden",
       "onMapCount": "{{count}}/{{total}} auf Karte",
-      "detailFocusBadge": "Detail"
+      "showSessionOnMap": "Sitzung {{sessionId}} auf der Karte anzeigen",
+      "hideSessionOnMap": "Sitzung {{sessionId}} auf der Karte ausblenden",
+      "showSessionInChart": "Sitzung {{sessionId}} im Diagramm anzeigen",
+      "sessionsHint": "Klicken Sie auf eine Sitzung, um sie im Diagramm anzuzeigen; das Auge blendet sie auf der Karte ein oder aus.",
+      "inChartBadge": "Im Diagramm",
+      "chartFocusAnnouncement": "Diagramm: Sitzung {{sessionId}}"
     },
     "mobileAirDetail": {
       "pollutantsDisplayed": "Angezeigte Schadstoffe ({{count}})",

@@ -414,7 +414,6 @@
       "periodLabel": "Period",
       "applyPeriod": "Apply period",
       "sessionsOnMap": "Sessions ({{count}})",
-      "toggleSessionMap": "Show session {{sessionId}} on the map",
       "noSessions": "No sessions for this period",
       "sensorError": "Failed to load this sensor",
       "selectSessionHint": "Select a session to view details",
@@ -424,10 +423,15 @@
         "ready": "Ready",
         "error": "Error"
       },
-      "selectAllSessions": "All",
-      "selectNoSessions": "None",
+      "selectAllSessions": "Show all",
+      "selectNoSessions": "Hide all",
       "onMapCount": "{{count}}/{{total}} on map",
-      "detailFocusBadge": "detail"
+      "showSessionOnMap": "Show session {{sessionId}} on the map",
+      "hideSessionOnMap": "Hide session {{sessionId}} on the map",
+      "showSessionInChart": "Show session {{sessionId}} in the chart",
+      "sessionsHint": "Click a session to show it in the chart; the eye shows or hides it on the map.",
+      "inChartBadge": "In chart",
+      "chartFocusAnnouncement": "Chart: session {{sessionId}}"
     },
     "mobileAirDetail": {
       "pollutantsDisplayed": "Pollutants displayed ({{count}})",

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { MobileAirRoute } from "../../types";
 import HistoricalTimeRangeSelector from "../controls/HistoricalTimeRangeSelector";
@@ -27,8 +27,49 @@ export interface MobileAirManageSectionProps {
   ) => void;
   onToggleSessionOnMap: (route: MobileAirRoute, visible: boolean) => void;
   onSetSensorSessionsVisible: (sensorId: string, visible: boolean) => void;
+  /** Affiche la session dans le graphique (et sur la carte si elle était masquée). */
   onFocusRoute: (route: MobileAirRoute) => void;
+  /** Survol / focus clavier d'une session : mise en évidence du tracé (null en sortie). */
+  onPreviewRoute?: (route: MobileAirRoute | null) => void;
 }
+
+/** Œil ouvert / barré : visibilité sur la carte (capteur comme session). */
+const EyeIcon: React.FC<{ open: boolean; className?: string }> = ({
+  open,
+  className,
+}) => (
+  <svg
+    className={className}
+    viewBox="0 0 20 20"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={1.6}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M1.75 10S4.75 4.25 10 4.25 18.25 10 18.25 10 15.25 15.75 10 15.75 1.75 10 1.75 10z" />
+    <circle cx="10" cy="10" r="2.5" />
+    {!open && <path d="M3 3l14 14" />}
+  </svg>
+);
+
+/** Courbe : repère de la session affichée dans le graphique. */
+const ChartIcon: React.FC<{ className?: string }> = ({ className }) => (
+  <svg
+    className={className}
+    viewBox="0 0 20 20"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={1.8}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M3 3v14h14" />
+    <path d="M6 12.5l3-3.5 2.5 2.5L16 6" />
+  </svg>
+);
 
 const statusTone = (status: MobileAirSensorStatus | undefined): string => {
   switch (status) {
@@ -44,8 +85,9 @@ const statusTone = (status: MobileAirSensorStatus | undefined): string => {
 };
 
 /**
- * Liste des capteurs MobileAir chargés : visibilité, période, sessions carte.
- * Chaque session est librement cochable pour composer l'affichage carte.
+ * Liste des capteurs MobileAir chargés : visibilité, période, sessions.
+ * Deux gestes distincts par session : l'œil l'affiche ou la masque sur la carte,
+ * un clic sur la ligne l'affiche dans le graphique (repère bleu « En graphique »).
  */
 export const MobileAirManageSection: React.FC<MobileAirManageSectionProps> = ({
   sensorIds,
@@ -62,11 +104,22 @@ export const MobileAirManageSection: React.FC<MobileAirManageSectionProps> = ({
   onToggleSessionOnMap,
   onSetSensorSessionsVisible,
   onFocusRoute,
+  onPreviewRoute,
 }) => {
   const { t } = useTranslation();
   const [expandedId, setExpandedId] = useState<string | null>(
     sensorIds[0] ?? null
   );
+
+  // Panneau fermé pendant un survol : ne pas laisser un halo orphelin sur la carte.
+  useEffect(() => () => onPreviewRoute?.(null), [onPreviewRoute]);
+
+  /** Une session ne s'affiche que si son capteur est visible : le rendre visible au besoin. */
+  const ensureSensorVisible = (sensorId: string) => {
+    if (sensorVisibility[sensorId] === false) {
+      onSensorVisibilityChange(sensorId, true);
+    }
+  };
 
   if (sensorIds.length === 0) return null;
 
@@ -160,6 +213,11 @@ export const MobileAirManageSection: React.FC<MobileAirManageSectionProps> = ({
                   type="button"
                   className="min-h-11 min-w-11 flex items-center justify-center rounded-md hover:bg-black/[0.04]"
                   aria-pressed={visible}
+                  title={
+                    visible
+                      ? t("panels.mobileAirManage.hideSensor", { sensorId })
+                      : t("panels.mobileAirManage.showSensor", { sensorId })
+                  }
                   aria-label={
                     visible
                       ? t("panels.mobileAirManage.hideSensor", { sensorId })
@@ -169,11 +227,13 @@ export const MobileAirManageSection: React.FC<MobileAirManageSectionProps> = ({
                     onSensorVisibilityChange(sensorId, !visible)
                   }
                 >
-                  <span
-                    aria-hidden="true"
+                  <EyeIcon
+                    open={visible}
                     className={cn(
-                      "h-2 w-2 rounded-full",
-                      visible ? "bg-[color:var(--fg-ok)]" : "bg-gray-300"
+                      "h-4 w-4",
+                      visible
+                        ? "text-[color:var(--fg)]"
+                        : "text-[color:var(--fg-muted)]"
                     )}
                   />
                 </button>
@@ -216,15 +276,25 @@ export const MobileAirManageSection: React.FC<MobileAirManageSectionProps> = ({
                         {t("panels.mobileAirManage.sessionsOnMap", {
                           count: sensorRoutes.length,
                         })}
+                        {sensorRoutes.length > 0 && (
+                          <>
+                            {" · "}
+                            {t("panels.mobileAirManage.onMapCount", {
+                              count: onMapCount,
+                              total: sensorRoutes.length,
+                            })}
+                          </>
+                        )}
                       </p>
                       {sensorRoutes.length > 0 && (
                         <div className="flex gap-1">
                           <button
                             type="button"
                             className="min-h-9 rounded px-2 text-[10px] font-medium text-blue-700 hover:bg-blue-50"
-                            onClick={() =>
-                              onSetSensorSessionsVisible(sensorId, true)
-                            }
+                            onClick={() => {
+                              ensureSensorVisible(sensorId);
+                              onSetSensorSessionsVisible(sensorId, true);
+                            }}
                           >
                             {t("panels.mobileAirManage.selectAllSessions")}
                           </button>
@@ -247,69 +317,117 @@ export const MobileAirManageSection: React.FC<MobileAirManageSectionProps> = ({
                           : t("panels.mobileAirManage.noSessions")}
                       </p>
                     ) : (
-                      <ul className="max-h-40 space-y-1 overflow-y-auto">
-                        {sensorRoutes.map((route) => {
-                          const onMap = isSessionOnMap(route);
-                          const isFocus =
-                            focusRoute?.sensorId === route.sensorId &&
-                            focusRoute?.sessionId === route.sessionId;
-                          return (
-                            <li
-                              key={`${route.sensorId}-${route.sessionId}`}
-                              className={cn(
-                                "flex items-center gap-2 rounded-md border px-2 py-1.5",
-                                isFocus
-                                  ? "border-blue-400 bg-blue-50"
-                                  : "border-[rgb(16_32_56_/_0.09)]"
-                              )}
-                            >
-                              <label className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center">
-                                <input
-                                  type="checkbox"
-                                  className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
-                                  checked={onMap}
-                                  onChange={(e) =>
-                                    onToggleSessionOnMap(
-                                      route,
-                                      e.target.checked
-                                    )
-                                  }
-                                  aria-label={t(
-                                    "panels.mobileAirManage.toggleSessionMap",
-                                    { sessionId: route.sessionId }
+                      <>
+                        <p className="mb-1.5 text-[10px] text-[color:var(--fg-muted)]">
+                          {t("panels.mobileAirManage.sessionsHint")}
+                        </p>
+                        <ul className="max-h-48 space-y-1 overflow-y-auto">
+                          {sensorRoutes.map((route) => {
+                            const onMap = isSessionOnMap(route);
+                            // Tracé réellement dessiné : session cochée et capteur visible
+                            const drawn = onMap && visible;
+                            const isFocus =
+                              focusRoute?.sensorId === route.sensorId &&
+                              focusRoute?.sessionId === route.sessionId;
+                            return (
+                              <li
+                                key={`${route.sensorId}-${route.sessionId}`}
+                                data-testid="mobileair-session-row"
+                                className={cn(
+                                  "relative flex items-stretch rounded-md border transition-colors duration-300",
+                                  isFocus
+                                    ? "border-blue-400 bg-blue-50"
+                                    : "border-[rgb(16_32_56_/_0.09)] hover:bg-black/[0.03]"
+                                )}
+                                onMouseEnter={() => onPreviewRoute?.(route)}
+                                onMouseLeave={() => onPreviewRoute?.(null)}
+                              >
+                                <span
+                                  aria-hidden="true"
+                                  className={cn(
+                                    "absolute inset-y-1 left-0 w-1 rounded-full bg-blue-600 transition-opacity duration-300",
+                                    isFocus ? "opacity-100" : "opacity-0"
                                   )}
                                 />
-                              </label>
-                              <button
-                                type="button"
-                                className="min-w-0 flex-1 text-left text-xs"
-                                onClick={() => onFocusRoute(route)}
-                              >
-                                <span className="font-medium text-[color:var(--fg)]">
-                                  {t("panels.mobileAirDetail.sessionLabel", {
-                                    sessionId: route.sessionId,
-                                  })}
-                                  {isFocus && (
-                                    <span className="ml-1 text-[10px] text-blue-600">
-                                      (
-                                      {t(
-                                        "panels.mobileAirManage.detailFocusBadge"
-                                      )}
-                                      )
-                                    </span>
+                                <button
+                                  type="button"
+                                  className={cn(
+                                    "min-w-0 flex-1 rounded-l-md py-1.5 pl-3 pr-1 text-left text-xs transition-opacity duration-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500",
+                                    !drawn && !isFocus && "opacity-60"
                                   )}
-                                </span>
-                                <span className="mt-0.5 flex items-center gap-1.5">
-                                  <MobileAirMovingBadge moving={route.moving} />
-                                </span>
-                                <span className="block text-[10px] text-[color:var(--fg-muted)]">
-                                  {new Date(route.startTime).toLocaleString()}
-                                </span>
-                              </button>
-                            </li>
-                          );
-                        })}
-                      </ul>
+                                  aria-current={isFocus ? "true" : undefined}
+                                  title={t(
+                                    "panels.mobileAirManage.showSessionInChart",
+                                    { sessionId: route.sessionId }
+                                  )}
+                                  onClick={() => {
+                                    ensureSensorVisible(sensorId);
+                                    onFocusRoute(route);
+                                  }}
+                                  onFocus={() => onPreviewRoute?.(route)}
+                                  onBlur={() => onPreviewRoute?.(null)}
+                                >
+                                  <span className="flex items-center gap-1.5">
+                                    {isFocus && (
+                                      <ChartIcon className="h-3.5 w-3.5 shrink-0 text-blue-600" />
+                                    )}
+                                    <span className="truncate font-medium text-[color:var(--fg)]">
+                                      {t("panels.mobileAirDetail.sessionLabel", {
+                                        sessionId: route.sessionId,
+                                      })}
+                                    </span>
+                                    {isFocus && (
+                                      <span className="shrink-0 rounded-full bg-blue-600 px-1.5 py-px text-[10px] font-medium text-white">
+                                        {t("panels.mobileAirManage.inChartBadge")}
+                                      </span>
+                                    )}
+                                  </span>
+                                  <span className="mt-0.5 flex items-center gap-1.5 text-[10px] text-[color:var(--fg-muted)]">
+                                    <span>
+                                      {new Date(route.startTime).toLocaleString()}
+                                    </span>
+                                    <MobileAirMovingBadge moving={route.moving} />
+                                  </span>
+                                </button>
+                                <button
+                                  type="button"
+                                  className={cn(
+                                    "flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-r-md hover:bg-black/[0.05]",
+                                    drawn
+                                      ? "text-[color:var(--fg)]"
+                                      : "text-[color:var(--fg-muted)]"
+                                  )}
+                                  aria-pressed={onMap}
+                                  aria-label={
+                                    onMap
+                                      ? t("panels.mobileAirManage.hideSessionOnMap", {
+                                          sessionId: route.sessionId,
+                                        })
+                                      : t("panels.mobileAirManage.showSessionOnMap", {
+                                          sessionId: route.sessionId,
+                                        })
+                                  }
+                                  title={
+                                    onMap
+                                      ? t("panels.mobileAirManage.hideSessionOnMap", {
+                                          sessionId: route.sessionId,
+                                        })
+                                      : t("panels.mobileAirManage.showSessionOnMap", {
+                                          sessionId: route.sessionId,
+                                        })
+                                  }
+                                  onClick={() => {
+                                    if (!onMap) ensureSensorVisible(sensorId);
+                                    onToggleSessionOnMap(route, !onMap);
+                                  }}
+                                >
+                                  <EyeIcon open={onMap} className="h-4 w-4" />
+                                </button>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </>
                     )}
                   </div>
                 </div>
@@ -318,6 +436,14 @@ export const MobileAirManageSection: React.FC<MobileAirManageSectionProps> = ({
           );
         })}
       </ul>
+      {/* Annonce du changement de session du graphique (ex. après avoir masqué celle affichée) */}
+      <p className="sr-only" aria-live="polite">
+        {focusRoute
+          ? t("panels.mobileAirManage.chartFocusAnnouncement", {
+              sessionId: focusRoute.sessionId,
+            })
+          : ""}
+      </p>
     </div>
   );
 };

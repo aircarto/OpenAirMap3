@@ -414,7 +414,6 @@
       "periodLabel": "Periodo",
       "applyPeriod": "Aplicar periodo",
       "sessionsOnMap": "Sesiones ({{count}})",
-      "toggleSessionMap": "Mostrar la sesión {{sessionId}} en el mapa",
       "noSessions": "No hay sesiones en este periodo",
       "sensorError": "Error al cargar este sensor",
       "selectSessionHint": "Seleccione una sesión para ver el detalle",
@@ -424,10 +423,15 @@
         "ready": "Listo",
         "error": "Error"
       },
-      "selectAllSessions": "Todas",
-      "selectNoSessions": "Ninguna",
+      "selectAllSessions": "Mostrar todas",
+      "selectNoSessions": "Ocultar todas",
       "onMapCount": "{{count}}/{{total}} en mapa",
-      "detailFocusBadge": "detalle"
+      "showSessionOnMap": "Mostrar la sesión {{sessionId}} en el mapa",
+      "hideSessionOnMap": "Ocultar la sesión {{sessionId}} en el mapa",
+      "showSessionInChart": "Mostrar la sesión {{sessionId}} en el gráfico",
+      "sessionsHint": "Haga clic en una sesión para mostrarla en el gráfico; el ojo la muestra u oculta en el mapa.",
+      "inChartBadge": "En el gráfico",
+      "chartFocusAnnouncement": "Gráfico: sesión {{sessionId}}"
     },
     "mobileAirDetail": {
       "pollutantsDisplayed": "Contaminantes mostrados ({{count}})",
