@@ -258,7 +258,7 @@
     "exportPNG": "تصدير كـ PNG",
     "exportCSV": "تصدير كـ CSV",
     "deviceLocations": {
-      "title": "المواقع خلال الفترة",
+      "title": "مواقع المستشعر",
       "count": "{{count}} مواقع",
       "currentBadge": "الحالي",
       "influence": "التأثير: {{value}}",

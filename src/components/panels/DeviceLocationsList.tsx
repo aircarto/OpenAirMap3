@@ -70,7 +70,7 @@ const iconButtonClass = cn(
 
 /**
  * Liste des sites successifs d'un microcapteur AtmoMicro (sans enveloppe).
- * Réutilisée par DeviceLocationsSection (panneau capteur) et par la liste
+ * Réutilisée par l'encart capteur de MicroSidePanel et par la liste
  * des stations du mode comparaison.
  */
 const DeviceLocationsList: React.FC<DeviceLocationsListProps> = ({

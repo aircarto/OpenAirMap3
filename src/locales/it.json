@@ -258,7 +258,7 @@
     "exportPNG": "Esporta in PNG",
     "exportCSV": "Esporta in CSV",
     "deviceLocations": {
-      "title": "Localizzazioni nel periodo",
+      "title": "Posizioni del sensore",
       "count": "{{count}} siti",
       "currentBadge": "attuale",
       "influence": "Influenza: {{value}}",

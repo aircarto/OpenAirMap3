@@ -27,7 +27,7 @@ import SidePanelShell, {
   type PanelSize,
 } from "./SidePanelShell";
 import CollapsiblePanelSection from "./CollapsiblePanelSection";
-import DeviceLocationsSection from "./DeviceLocationsSection";
+import DeviceLocationsList from "./DeviceLocationsList";
 import PanelReopenBadge from "./PanelReopenBadge";
 
 interface MicroSidePanelProps {
@@ -1034,11 +1034,34 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
           title={selectedStation.name}
           defaultOpen={false}
           storageKey="micro-meta"
+          trailing={
+            locationStays.length >= 2 ? (
+              <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600">
+                {t("panels.deviceLocations.count", {
+                  count: locationStays.length,
+                })}
+              </span>
+            ) : undefined
+          }
         >
           <p className="text-xs text-[color:var(--fg-muted)]">
             {t("panels.microSidePanel.sourceLabel")}
             {selectedStation.address ? ` · ${selectedStation.address}` : ""}
           </p>
+          {locationStays.length >= 2 ? (
+            <div className="mt-3">
+              <h3 className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-[color:var(--fg-muted)]">
+                {t("panels.deviceLocations.title")}
+              </h3>
+              <DeviceLocationsList
+                stays={locationStays}
+                highlightedLocationId={highlightedLocationId}
+                onCenterLocation={handleCenterDeviceLocation}
+                onHighlightLocation={setHighlightedLocationId}
+                onLoadPeriod={handleLoadDeviceLocationPeriod}
+              />
+            </div>
+          ) : null}
         </CollapsiblePanelSection>
 
         {/* Graphique avec contrôles intégrés */}
@@ -1299,18 +1322,6 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
                   </span>
                 </div>
               )}
-
-              {locationStays.length >= 2 ? (
-                <DeviceLocationsSection
-                  stays={locationStays}
-                  highlightedLocationId={highlightedLocationId}
-                  onCenterLocation={handleCenterDeviceLocation}
-                  onHighlightLocation={setHighlightedLocationId}
-                  onLoadPeriod={handleLoadDeviceLocationPeriod}
-                  storageKey={`device-locations-${selectedStation?.id ?? 'unknown'}`}
-                  className="shrink-0"
-                />
-              ) : null}
 
               {effectiveShowCorrectionLevels ? (
                 <CorrectionLevelsInfo className="shrink-0" />
