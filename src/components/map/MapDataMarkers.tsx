@@ -99,6 +99,7 @@ const MapDataMarkers: React.FC<MapDataMarkersProps> = ({
           highlightedPoint={mobileAir.highlightedMobileAirPoint}
           hoveredPoint={mobileAir.hoveredMobileAirPoint}
           focusedRoute={mobileAir.activeMobileAirRoute ?? null}
+          previewedRoute={mobileAir.previewedMobileAirRoute ?? null}
         />
       )}
 
