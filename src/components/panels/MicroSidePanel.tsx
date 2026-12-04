@@ -28,6 +28,7 @@ import SidePanelShell, {
 } from "./SidePanelShell";
 import CollapsiblePanelSection from "./CollapsiblePanelSection";
 import DeviceLocationsList from "./DeviceLocationsList";
+import { labelStaysWithAddresses } from "../../services/geocoding/stayAddresses";
 import PanelReopenBadge from "./PanelReopenBadge";
 
 interface MicroSidePanelProps {
@@ -441,9 +442,14 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
         atmoMicroService
           .fetchDeviceLocationHistory({ deviceId: selectedStation.id })
           .then((stays) => {
-            if (stationIdRef.current === selectedStation.id) {
-              setLocationStays(stays);
-            }
+            if (stationIdRef.current !== selectedStation.id) return;
+            setLocationStays(stays);
+            // « Site A » d'abord, puis l'adresse BAN quand elle arrive.
+            void labelStaysWithAddresses(stays).then((labelled) => {
+              if (labelled !== stays && stationIdRef.current === selectedStation.id) {
+                setLocationStays(labelled);
+              }
+            });
           })
           .catch((error) => {
             console.error(

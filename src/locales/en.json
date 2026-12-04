@@ -259,6 +259,7 @@
     "exportCSV": "Export as CSV",
     "deviceLocations": {
       "title": "Sensor locations",
+      "addressSource": "Addresses: Base Adresse Nationale (IGN)",
       "count": "{{count}} sites",
       "currentBadge": "current",
       "influence": "Influence: {{value}}",

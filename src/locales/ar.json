@@ -259,6 +259,7 @@
     "exportCSV": "تصدير كـ CSV",
     "deviceLocations": {
       "title": "مواقع المستشعر",
+      "addressSource": "العناوين: Base Adresse Nationale (IGN)",
       "count": "{{count}} مواقع",
       "currentBadge": "الحالي",
       "influence": "التأثير: {{value}}",
