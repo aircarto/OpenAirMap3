@@ -15,11 +15,20 @@ import { isFixedMobileAirSession } from "../../constants/mobileAirMoving";
 /** Panes dédiés : les points restent toujours au-dessus du trait. */
 const MOBILEAIR_LINES_PANE = "mobileair-lines";
 const MOBILEAIR_POINTS_PANE = "mobileair-points";
+/** Sous les segments : le halo de survol ne doit pas teinter les couleurs de qualité. */
+const MOBILEAIR_HALO_PANE = "mobileair-halo";
+/** Même bleu que le repère « En graphique » de la liste (blue-600). */
+const PREVIEW_HALO_COLOR = "#2563eb";
 
 const EnsureMobileAirPanes: React.FC = () => {
   const map = useMap();
   useLayoutEffect(() => {
-    // overlayPane = 400 ; points au-dessus des segments colorés
+    // overlayPane = 400 ; halo < segments colorés < points
+    if (!map.getPane(MOBILEAIR_HALO_PANE)) {
+      const pane = map.createPane(MOBILEAIR_HALO_PANE);
+      pane.style.zIndex = "405";
+      pane.style.pointerEvents = "none";
+    }
     if (!map.getPane(MOBILEAIR_LINES_PANE)) {
       const pane = map.createPane(MOBILEAIR_LINES_PANE);
       pane.style.zIndex = "410";
@@ -42,6 +51,8 @@ interface MobileAirRoutesProps {
   hoveredPoint?: MobileAirDataPoint | null;
   /** Session affichée dans le graphique — mise en évidence sur la carte. */
   focusedRoute?: MobileAirRoute | null;
+  /** Session survolée dans la liste du panneau — halo sur la carte. */
+  previewedRoute?: MobileAirRoute | null;
 }
 
 const isSameRoute = (
@@ -62,6 +73,7 @@ const MobileAirRoutes: React.FC<MobileAirRoutesProps> = memo(
     highlightedPoint,
     hoveredPoint,
     focusedRoute = null,
+    previewedRoute = null,
   }) => {
     // Vérifier si le polluant est supporté par MobileAir
     const isPollutantSupported = Object.values(
@@ -207,19 +219,26 @@ const MobileAirRoutes: React.FC<MobileAirRoutesProps> = memo(
         <EnsureMobileAirPanes />
         {[...routes]
           .sort((a, b) => {
-            // Dessiner le trajet focus au-dessus des autres
-            const aFocus = isSameRoute(focusedRoute, a) ? 1 : 0;
-            const bFocus = isSameRoute(focusedRoute, b) ? 1 : 0;
-            return aFocus - bFocus;
+            // Dessiner le trajet survolé puis le focus au-dessus des autres
+            const rank = (r: MobileAirRoute) =>
+              isSameRoute(previewedRoute, r)
+                ? 2
+                : isSameRoute(focusedRoute, r)
+                  ? 1
+                  : 0;
+            return rank(a) - rank(b);
           })
           .map((route) => {
           const isFocused = isSameRoute(focusedRoute, route);
+          const isPreviewed = isSameRoute(previewedRoute, route);
+          // Survol dans la liste : même rendu que le focus, plus un halo
+          const isEmphasized = isFocused || isPreviewed;
           const hasFocus = focusedRoute != null;
           // Focus = session du graphique : pleine opacité ; autres sessions ternies
-          const lineWeight = isFocused ? 4 : hasFocus ? 1.5 : 3;
-          const lineOpacity = isFocused ? 1 : hasFocus ? 0.2 : 0.6;
-          const pointRadius = isFocused ? 8 : hasFocus ? 4.5 : 5.5;
-          const pointOpacity = isFocused ? 1 : hasFocus ? 0.3 : 0.8;
+          const lineWeight = isEmphasized ? 4 : hasFocus ? 1.5 : 3;
+          const lineOpacity = isEmphasized ? 1 : hasFocus ? 0.2 : 0.6;
+          const pointRadius = isEmphasized ? 8 : hasFocus ? 4.5 : 5.5;
+          const pointOpacity = isEmphasized ? 1 : hasFocus ? 0.3 : 0.8;
           const isFixed = isFixedMobileAirSession(route.moving);
 
           // Mesure fixe (moving=4) : un seul CircleMarker, pas de polyline
@@ -242,6 +261,21 @@ const MobileAirRoutes: React.FC<MobileAirRoutesProps> = memo(
 
             return (
               <React.Fragment key={`${route.sensorId}-${route.sessionId}`}>
+                {isPreviewed && (
+                  <CircleMarker
+                    pane={MOBILEAIR_HALO_PANE}
+                    center={[displayPoint.lat, displayPoint.lon]}
+                    radius={20}
+                    pathOptions={{
+                      color: PREVIEW_HALO_COLOR,
+                      fillColor: PREVIEW_HALO_COLOR,
+                      fillOpacity: 0.2,
+                      opacity: 0.6,
+                      weight: 3,
+                    }}
+                    interactive={false}
+                  />
+                )}
                 {isHovered && (
                   <CircleMarker
                     pane={MOBILEAIR_POINTS_PANE}
@@ -259,12 +293,12 @@ const MobileAirRoutes: React.FC<MobileAirRoutesProps> = memo(
                 <CircleMarker
                   pane={MOBILEAIR_POINTS_PANE}
                   center={[displayPoint.lat, displayPoint.lon]}
-                  radius={isHovered ? 14 : isFocused ? 11 : 8}
+                  radius={isHovered ? 14 : isEmphasized ? 11 : 8}
                   pathOptions={{
                     color: isHovered ? '#FFFF00' : color,
                     fillColor: color,
                     fillOpacity: isHovered ? 1 : pointOpacity,
-                    weight: isHovered ? 3 : isFocused ? 2.5 : 2,
+                    weight: isHovered ? 3 : isEmphasized ? 2.5 : 2,
                     opacity: 1,
                   }}
                   eventHandlers={{
@@ -284,6 +318,22 @@ const MobileAirRoutes: React.FC<MobileAirRoutesProps> = memo(
 
           return (
             <React.Fragment key={`${route.sensorId}-${route.sessionId}`}>
+              {isPreviewed && route.points.length > 1 && (
+                <Polyline
+                  pane={MOBILEAIR_HALO_PANE}
+                  positions={route.points.map(
+                    (p) => [p.lat, p.lon] as [number, number]
+                  )}
+                  pathOptions={{
+                    color: PREVIEW_HALO_COLOR,
+                    weight: lineWeight + 10,
+                    opacity: 0.35,
+                    lineCap: "round",
+                    lineJoin: "round",
+                  }}
+                  interactive={false}
+                />
+              )}
               {/* Lignes de connexion entre les points */}
               {segments.map((segment, index) => (
                 <Polyline
@@ -376,7 +426,7 @@ const MobileAirRoutes: React.FC<MobileAirRoutesProps> = memo(
                         color: isHovered ? '#FFFF00' : color,
                         fillColor: color,
                         fillOpacity: isHovered ? 1 : pointOpacity,
-                        weight: isHovered ? 3 : isFocused ? 2 : 1.5,
+                        weight: isHovered ? 3 : isEmphasized ? 2 : 1.5,
                         opacity: 1,
                       }}
                       eventHandlers={{

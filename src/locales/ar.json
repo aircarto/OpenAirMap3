@@ -414,7 +414,6 @@
       "periodLabel": "الفترة",
       "applyPeriod": "تطبيق الفترة",
       "sessionsOnMap": "الجلسات ({{count}})",
-      "toggleSessionMap": "إظهار الجلسة {{sessionId}} على الخريطة",
       "noSessions": "لا توجد جلسات في هذه الفترة",
       "sensorError": "فشل تحميل هذا المقياس",
       "selectSessionHint": "حدد جلسة لعرض التفاصيل",
@@ -424,10 +423,15 @@
         "ready": "جاهز",
         "error": "خطأ"
       },
-      "selectAllSessions": "الكل",
-      "selectNoSessions": "لا شيء",
+      "selectAllSessions": "إظهار الكل",
+      "selectNoSessions": "إخفاء الكل",
       "onMapCount": "{{count}}/{{total}} على الخريطة",
-      "detailFocusBadge": "تفصيل"
+      "showSessionOnMap": "إظهار الجلسة {{sessionId}} على الخريطة",
+      "hideSessionOnMap": "إخفاء الجلسة {{sessionId}} على الخريطة",
+      "showSessionInChart": "عرض الجلسة {{sessionId}} في الرسم البياني",
+      "sessionsHint": "انقر على جلسة لعرضها في الرسم البياني؛ العين تُظهرها أو تُخفيها على الخريطة.",
+      "inChartBadge": "في الرسم البياني",
+      "chartFocusAnnouncement": "الرسم البياني: الجلسة {{sessionId}}"
     },
     "mobileAirDetail": {
       "pollutantsDisplayed": "الملوثات المعروضة ({{count}})",

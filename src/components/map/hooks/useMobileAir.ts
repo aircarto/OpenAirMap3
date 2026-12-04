@@ -88,6 +88,9 @@ export const useMobileAir = ({
     useState<MobileAirDataPoint | null>(null);
   const [highlightedMobileAirPoint, setHighlightedMobileAirPoint] =
     useState<MobileAirDataPoint | null>(null);
+  /** Session survolée dans la liste du panneau : tracé mis en évidence sur la carte. */
+  const [previewedMobileAirRoute, setPreviewedMobileAirRoute] =
+    useState<MobileAirRoute | null>(null);
   /** Sessions affichées sur la carte (`sensorId-sessionId`). */
   const [visibleSessionKeys, setVisibleSessionKeys] = useState<Set<string>>(
     () => new Set()
@@ -316,6 +319,7 @@ export const useMobileAir = ({
     setSelectedMobileAirRoute(null);
     setHoveredMobileAirPoint(null);
     setHighlightedMobileAirPoint(null);
+    setPreviewedMobileAirRoute(null);
     setMobileAirRoutes([]);
     setMatchedReports([]);
     setUserClosedDetailPanel(false);
@@ -394,6 +398,7 @@ export const useMobileAir = ({
     setVisibleSessionKeys(new Set());
     seededSensorIdsRef.current = new Set();
     setSelectedMobileAirRoute(null);
+    setPreviewedMobileAirRoute(null);
     prevMobileAirRoutesLengthRef.current = 0;
     setUserClosedDetailPanel(false);
     setRoutesJustLoaded(false);
@@ -420,7 +425,11 @@ export const useMobileAir = ({
     }
   };
 
-  /** Focus détail uniquement — n'impose pas la session sur la carte. */
+  /**
+   * Ouvre le graphique sur une session. Le focus graphique est limité aux
+   * sessions affichées sur la carte : une session masquée serait aussitôt
+   * remplacée (voir `focusRoute`). Passer par `showRouteInChart` depuis la liste.
+   */
   const openMobileAirDetailPanelForRoute = (
     route: MobileAirRoute,
     options?: { highlightedPoint?: MobileAirDataPoint | null }
@@ -432,8 +441,13 @@ export const useMobileAir = ({
     setIsMobileAirDetailPanelOpen(true);
   };
 
-  const focusRouteForDetail = (route: MobileAirRoute) => {
-    openMobileAirDetailPanelForRoute(route);
+  const fitMapToRoute = (route: MobileAirRoute) => {
+    if (route.points.length === 0 || !mapRef.current) return;
+    const bounds = route.points.map(
+      (point) => [point.lat, point.lon] as [number, number]
+    );
+    // maxZoom : une mesure fixe n'a qu'une position, fitBounds zoomerait au maximum.
+    mapRef.current.fitBounds(bounds, { padding: [20, 20], maxZoom: 16 });
   };
 
   const handleMobileAirPointClick = (
@@ -465,12 +479,7 @@ export const useMobileAir = ({
 
   const handleMobileAirRouteClick = (route: MobileAirRoute) => {
     openMobileAirDetailPanelForRoute(route);
-    if (route.points.length > 0 && mapRef.current) {
-      const bounds = route.points.map(
-        (point) => [point.lat, point.lon] as [number, number]
-      );
-      mapRef.current.fitBounds(bounds, { padding: [20, 20] });
-    }
+    fitMapToRoute(route);
   };
 
   const handleOpenMobileAirDetailPanel = () => {
@@ -508,6 +517,23 @@ export const useMobileAir = ({
     [mobileAirRoutes]
   );
 
+  /**
+   * Clic sur une session dans la liste : graphique sur cette session, affichée
+   * sur la carte si elle était masquée (sinon le clic serait ignoré), vue centrée.
+   */
+  const showRouteInChart = (route: MobileAirRoute) => {
+    setSessionVisible(route, true);
+    openMobileAirDetailPanelForRoute(route);
+    fitMapToRoute(route);
+  };
+
+  const handleMobileAirRoutePreview = useCallback(
+    (route: MobileAirRoute | null) => {
+      setPreviewedMobileAirRoute(route);
+    },
+    []
+  );
+
   const isSessionOnMap = useCallback(
     (route: MobileAirRoute): boolean => {
       return visibleSessionKeys.has(
@@ -526,13 +552,15 @@ export const useMobileAir = ({
     selectedMobileAirRoute,
     hoveredMobileAirPoint,
     highlightedMobileAirPoint,
+    previewedMobileAirRoute,
     activeMobileAirRoute,
     visibleSessionKeys,
     handleMobileAirSensorsSelected,
     handleCloseMobileAirDetailPanel,
     handleMobileAirDetailPanelSizeChange,
     openMobileAirDetailPanelForRoute,
-    focusRouteForDetail,
+    showRouteInChart,
+    handleMobileAirRoutePreview,
     handleMobileAirPointClick,
     handleMobileAirPointHover,
     handleMobileAirPointHighlight,

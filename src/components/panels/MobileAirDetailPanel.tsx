@@ -48,6 +48,8 @@ interface MobileAirDetailPanelProps {
   onPointHover?: (point: MobileAirDataPoint | null) => void;
   onPointHighlight?: (point: MobileAirDataPoint | null) => void;
   onRouteSelect?: (route: MobileAirRoute) => void;
+  /** Survol d'une session de la liste (null en sortie) : tracé mis en évidence. */
+  onRoutePreview?: (route: MobileAirRoute | null) => void;
   panelSize: PanelSize;
   /** Gestion multi-capteurs (solution D) */
   loadedSensorIds?: string[];
@@ -81,6 +83,7 @@ const MobileAirDetailPanel: React.FC<MobileAirDetailPanelProps> = ({
   onPointHover,
   onPointHighlight,
   onRouteSelect,
+  onRoutePreview,
   panelSize,
   loadedSensorIds = [],
   sensorVisibility = {},
@@ -806,6 +809,7 @@ const MobileAirDetailPanel: React.FC<MobileAirDetailPanelProps> = ({
           onToggleSessionOnMap={onToggleSessionOnMap}
           onSetSensorSessionsVisible={onSetSensorSessionsVisible}
           onFocusRoute={(route) => onRouteSelect?.(route)}
+          onPreviewRoute={onRoutePreview}
         />
       )}
 
