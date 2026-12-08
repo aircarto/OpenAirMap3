@@ -3,6 +3,7 @@ import {
   AtmoMicroLikeService,
   DeviceLocationInterval,
   DeviceLocationStay,
+  HistoricalDataPoint,
   MeasurementDevice,
   MicrospotDevice,
   MicrospotLocation,
@@ -1316,7 +1317,7 @@ export class AtmoMicroV2Service
     timeStep: string;
     startDate: string;
     endDate: string;
-  }): Promise<Array<{ timestamp: string; value: number; unit: string }>> {
+  }): Promise<HistoricalDataPoint[]> {
     try {
       const variableIsoCode = this.getVariableIsoCode(params.pollutant);
       if (!variableIsoCode) {
@@ -1378,7 +1379,9 @@ export class AtmoMicroV2Service
 
         return {
           timestamp: observation.time,
-          value: observation.value_ref ?? 0,
+          // null conservé : un créneau gapfill vide (panne, heure à venir) doit
+          // rester un trou dans le graphique, pas un 0 µg/m³.
+          value: observation.value_ref ?? null,
           unit: observation.unit,
           corrected_value: hasCorrection
             ? observation.value ?? undefined

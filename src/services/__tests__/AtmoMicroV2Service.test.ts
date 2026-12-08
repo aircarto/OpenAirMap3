@@ -1006,6 +1006,9 @@ describe("AtmoMicroV2Service", () => {
       expect(result).toHaveLength(1);
       expect(result[0]).toMatchObject({
         timestamp: "2026-08-01T12:00:00+00:00",
+        // null et non 0 : le graphique doit afficher un trou.
+        value: null,
+        raw_value: undefined,
         corrected_value: undefined,
         has_correction: false,
       });
