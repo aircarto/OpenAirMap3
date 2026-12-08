@@ -1132,6 +1132,41 @@
       "other": "Autre"
     }
   },
+  "signalements": {
+    "reportTag": "Signalement",
+    "noReplies": "Aucune réponse — réagissez !",
+    "repliesTitle": "Réponses",
+    "replyPlaceholder": "Votre réponse…",
+    "placeholder": "Décrivez ce que vous signalez…",
+    "title": "Signalement",
+    "newTitle": "Nouveau signalement",
+    "newHint": "Choisissez un type (optionnel) et écrivez votre signalement. D'autres pourront y répondre.",
+    "datetimeLabel": "Date et heure de l'événement",
+    "addButton": "Nouveau signalement",
+    "placingHint": "Touchez la carte à l'endroit du signalement",
+    "placingCancel": "Annuler",
+    "markResolved": "Marquer l'événement comme terminé",
+    "resolvedBadge": "Terminé",
+    "resolvedNote": "Cet événement a été déclaré terminé. Vous pouvez toujours ajouter un commentaire.",
+    "railCaption": "Signaler"
+  },
+  "comments": {
+    "title": "Commentaires",
+    "loading": "Chargement…",
+    "empty": "Aucun commentaire pour l'instant. Soyez le premier !",
+    "loadError": "Impossible de charger les commentaires.",
+    "postError": "Échec de l'envoi. Réessayez.",
+    "placeholder": "Votre commentaire…",
+    "namePlaceholder": "Votre nom (optionnel)",
+    "submit": "Publier",
+    "sending": "Envoi…",
+    "types": {
+      "fire": "Incendie",
+      "industrial": "Industriel",
+      "traffic": "Trafic",
+      "neighbourhood": "Voisinage"
+    }
+  },
   "zones": {
     "panel": {
       "activity": "Activité",

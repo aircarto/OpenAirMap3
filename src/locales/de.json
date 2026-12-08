@@ -1119,6 +1119,37 @@
       "other": "Andere"
     }
   },
+  "signalements": {
+    "reportTag": "Meldung",
+    "noReplies": "Noch keine Antworten — reagieren!",
+    "repliesTitle": "Antworten",
+    "replyPlaceholder": "Ihre Antwort…",
+    "placeholder": "Beschreiben Sie Ihre Meldung…",
+    "title": "Meldung",
+    "newTitle": "Neue Meldung",
+    "newHint": "Wählen Sie einen Typ (optional) und schreiben Sie Ihre Meldung. Andere können antworten.",
+    "markResolved": "Ereignis als beendet markieren",
+    "resolvedBadge": "Beendet",
+    "resolvedNote": "Dieses Ereignis wurde als beendet markiert. Sie können weiterhin einen Kommentar hinzufügen.",
+    "railCaption": "Melden"
+  },
+  "comments": {
+    "title": "Kommentare",
+    "loading": "Wird geladen…",
+    "empty": "Noch keine Kommentare. Sei der Erste!",
+    "loadError": "Kommentare konnten nicht geladen werden.",
+    "postError": "Senden fehlgeschlagen. Erneut versuchen.",
+    "placeholder": "Ihr Kommentar…",
+    "namePlaceholder": "Ihr Name (optional)",
+    "submit": "Veröffentlichen",
+    "sending": "Senden…",
+    "types": {
+      "fire": "Brand",
+      "industrial": "Industrie",
+      "traffic": "Verkehr",
+      "neighbourhood": "Nachbarschaft"
+    }
+  },
   "zones": {
     "panel": {
       "activity": "Tätigkeit",

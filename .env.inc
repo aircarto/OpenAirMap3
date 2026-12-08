@@ -28,6 +28,8 @@ NEXT_PUBLIC_ENABLE_PLANE_LAYER=boolean
 NEXT_PUBLIC_PLANE_API_URL=url
 # Zones : aéroports, ports, sites Seveso
 NEXT_PUBLIC_ENABLE_ZONES_LAYER=boolean
+# Commentaires sur les capteurs/bateaux/zones et signalements GPS
+NEXT_PUBLIC_ENABLE_CONTEXT_COMMENTS=boolean
 # Pas de temps à l'ouverture : "instantane" pour le Scan (défaut : heure)
 NEXT_PUBLIC_DEFAULT_TIME_STEP=string
 

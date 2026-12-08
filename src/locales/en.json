@@ -1132,6 +1132,41 @@
       "other": "Other"
     }
   },
+  "signalements": {
+    "reportTag": "Report",
+    "noReplies": "No replies yet — react!",
+    "repliesTitle": "Replies",
+    "replyPlaceholder": "Your reply…",
+    "placeholder": "Describe what you're reporting…",
+    "title": "Report",
+    "newTitle": "New report",
+    "newHint": "Pick a type (optional) and write your report. Others can reply to it.",
+    "datetimeLabel": "Event date and time",
+    "addButton": "New report",
+    "placingHint": "Tap the map where the event is",
+    "placingCancel": "Cancel",
+    "markResolved": "Mark this event as over",
+    "resolvedBadge": "Resolved",
+    "resolvedNote": "This event has been marked as over. You can still add a comment.",
+    "railCaption": "Report"
+  },
+  "comments": {
+    "title": "Comments",
+    "loading": "Loading…",
+    "empty": "No comments yet. Be the first!",
+    "loadError": "Could not load comments.",
+    "postError": "Failed to send. Try again.",
+    "placeholder": "Your comment…",
+    "namePlaceholder": "Your name (optional)",
+    "submit": "Post",
+    "sending": "Sending…",
+    "types": {
+      "fire": "Fire",
+      "industrial": "Industrial",
+      "traffic": "Traffic",
+      "neighbourhood": "Neighbourhood"
+    }
+  },
   "zones": {
     "panel": {
       "activity": "Activity",
