@@ -616,7 +616,7 @@ export interface AtmoMicroLikeService {
     timeStep: string;
     startDate: string;
     endDate: string;
-  }): Promise<Array<{ timestamp: string; value: number; unit: string }>>;
+  }): Promise<HistoricalDataPoint[]>;
 
   /**
    * Sites successifs d'un capteur (multi location_id). Optionnel : l'ancienne
