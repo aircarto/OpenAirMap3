@@ -195,6 +195,49 @@ export interface PlaneTrack {
   squawk: string | null;
 }
 
+// Aperçu Open Graph d'un article de presse lié à un commentaire (snapshot mis en
+// cache côté API, alimenté depuis la modération). Tous les champs og_* peuvent être
+// null si le site cible n'expose pas de métadonnées.
+export interface ContextLink {
+  url: string;
+  og_title: string | null;
+  og_description: string | null;
+  og_image: string | null;
+  og_site_name: string | null;
+}
+
+// Types pour les commentaires & signalements (API context)
+export interface ContextComment {
+  /** Identifiant unique de l'entrée (clé primaire côté API), null si absent */
+  id: number | null;
+  /** Auteur (texte libre, "anonymous" par défaut) */
+  user: string;
+  /** Texte du commentaire */
+  comment: string;
+  /** Type de contexte (fire/industrial/traffic/neighbourhood) ou null */
+  contextType: string | null;
+  /** Horodatage ISO 8601 (UTC) */
+  datetime: string;
+  /** Article de presse lié (aperçu), ou null */
+  link: ContextLink | null;
+  /** true si ce commentaire déclare l'événement comme terminé (clôture) */
+  resolved: boolean;
+}
+
+// Un signalement géolocalisé = un fil de commentaires partageant le même id
+export interface Signalement {
+  /** Identifiant du fil (= capteur_id côté API) */
+  id: string;
+  lat: number;
+  lon: number;
+  /** Type du signalement d'origine */
+  contextType: string | null;
+  /** Commentaires du fil, du plus ancien au plus récent */
+  comments: ContextComment[];
+  /** true si l'événement a été déclaré terminé (au moins un commentaire de clôture) */
+  resolved: boolean;
+}
+
 // Types pour le suivi des bateaux (AIS)
 // Une position horodatée d'un navire (timestamp en millisecondes epoch)
 export interface BoatTrackPoint {

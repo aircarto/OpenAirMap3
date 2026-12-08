@@ -26,6 +26,8 @@ export const featureFlags = {
   planeLayer: parseBooleanEnv(env.planeLayer, false),
   // Zones : aéroports, ports, sites Seveso
   zonesLayer: parseBooleanEnv(env.zonesLayer, false),
+  // Commentaires sur les capteurs/bateaux/zones et signalements GPS
+  contextComments: parseBooleanEnv(env.contextComments, false),
 
   /**
    * Sert les microcapteurs AtmoSud depuis la nouvelle API microspot

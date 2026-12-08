@@ -77,6 +77,7 @@ import { useWildfireLayer } from "./hooks/useWildfireLayer";
 import { useBoatLayer } from "./hooks/useBoatLayer";
 import { usePlaneLayer } from "./hooks/usePlaneLayer";
 import { useZonesLayer } from "./hooks/useZonesLayer";
+import { useSignalements } from "./hooks/useSignalements";
 import { useMapAttribution } from "./hooks/useMapAttribution";
 import { useSidePanels } from "./hooks/useSidePanels";
 import { useSignalAir } from "./hooks/useSignalAir";
@@ -112,6 +113,12 @@ const BoatTracks = React.lazy(() => import("./BoatTracks"));
 const PlaneTracks = React.lazy(() => import("./PlaneTracks"));
 const PlaneRouteLine = React.lazy(() => import("./PlaneRouteLine"));
 const ZoneOverlays = React.lazy(() => import("./ZoneOverlays"));
+const SignalementMarkers = React.lazy(() => import("./SignalementMarkers"));
+const SignalementRightClickHandler = React.lazy(() =>
+  import("./SignalementMarkers").then((m) => ({
+    default: m.SignalementRightClickHandler,
+  }))
+);
 
 // Correction pour les icônes Leaflet
 delete (L.Icon.Default.prototype as any)._getIconUrl;
@@ -377,6 +384,16 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
   const boats = useBoatLayer(selectedTimeStep);
   const planes = usePlaneLayer(selectedTimeStep);
   const zones = useZonesLayer();
+  const signalements = useSignalements();
+
+  // Le style propre aux signalements (curseur en croix, popups) ne s'applique
+  // qu'aux déploiements qui les activent.
+  useEffect(() => {
+    const el = mapView.mapRef.current?.getContainer();
+    if (!el) return;
+    el.classList.toggle("oam-signalements", signalements.enabled);
+    el.classList.toggle("oam-placing", signalements.placingMode);
+  }, [signalements.enabled, signalements.placingMode, mapReadyVersion, mapView.mapRef]);
 
   // Ces panneaux n'existent qu'en temps réel : on les ferme en mode historique.
   useEffect(() => {
@@ -384,6 +401,7 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
     boats.handleCloseBoatPanel();
     planes.handleClosePlanePanel();
     zones.closePanel();
+    signalements.cancelDraft();
     // Uniquement à l'entrée en mode historique.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isHistoricalModeActive]);
@@ -1192,6 +1210,14 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
             mobileAir,
             isComparisonPanelVisible,
           }}
+          signalements={
+            signalements.enabled
+              ? {
+                  placingMode: signalements.placingMode,
+                  onToggle: signalements.togglePlacing,
+                }
+              : undefined
+          }
           communitySources={{
             onMobileAirLoadRoute: mobileAir.handleMobileAirSensorsSelected,
           }}
@@ -1340,6 +1366,26 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
               />
             )}
 
+            {/* Signalements GPS : clic droit pour créer, marqueurs + fil de discussion */}
+            {signalements.enabled && (
+              <>
+                <SignalementRightClickHandler
+                  onPlace={(lat, lon) => {
+                    if (!isHistoricalModeActive) signalements.startDraft(lat, lon);
+                  }}
+                  placingMode={signalements.placingMode}
+                  disabled={isHistoricalModeActive}
+                />
+                <SignalementMarkers
+                  signalements={signalements.signalements}
+                  draft={signalements.draft}
+                  onReply={signalements.addReply}
+                  onCreate={signalements.createSignalement}
+                  onCancelDraft={signalements.cancelDraft}
+                />
+              </>
+            )}
+
             {boats.isBoatLayerEnabled && boats.isBoatLayerVisible && isScanMode && (
               <BoatTracks
                 tracks={boats.boatTracks}
@@ -1390,6 +1436,7 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
           mapLayers={mapLayers}
           wildfire={wildfire}
           boats={boats}
+          signalements={signalements}
           visibleDevices={visibleDevices}
           visibleReports={visibleReports}
           totalDevices={devices.length}

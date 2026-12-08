@@ -12,6 +12,10 @@ import {
   getCategorieLabel,
 } from "../../constants/companyLabels";
 import { useZoneInfo } from "../map/hooks/useZoneInfo";
+import { useContextThread } from "../map/hooks/useContextThread";
+import CommentsThread from "../CommentsThread";
+import { zoneSubjectId } from "../../constants/context";
+import { featureFlags } from "../../config/featureFlags";
 
 
 interface ZoneDetailPanelProps {
@@ -35,6 +39,12 @@ const ZoneDetailPanel: React.FC<ZoneDetailPanelProps> = ({
   const props = selection?.props;
   const { info, loading } = useZoneInfo(props?.wikipedia, props?.wikidata);
 
+  // Fil de commentaires de la zone (sujet = "zone-<type>-<nom>")
+  const thread = useContextThread(
+    featureFlags.contextComments && props
+      ? zoneSubjectId(props.kind, props.name || props.kind)
+      : null
+  );
 
   if (!isOpen || !selection || !props) {
     return null;
@@ -228,6 +238,18 @@ const ZoneDetailPanel: React.FC<ZoneDetailPanelProps> = ({
           )}
         </div>
 
+        {/* Commentaires */}
+        {featureFlags.contextComments && (
+          <div className="border border-gray-200 rounded-lg p-3 sm:p-4">
+            <CommentsThread
+              comments={thread.comments}
+              loading={thread.loading}
+              posting={thread.posting}
+              error={thread.error}
+              onAdd={(text, user) => thread.addComment(text, user)}
+            />
+          </div>
+        )}
     </SidePanelShell>
   );
 };

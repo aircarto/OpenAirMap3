@@ -1119,6 +1119,37 @@
       "other": "Otro"
     }
   },
+  "signalements": {
+    "reportTag": "Reporte",
+    "noReplies": "Sin respuestas — ¡reacciona!",
+    "repliesTitle": "Respuestas",
+    "replyPlaceholder": "Tu respuesta…",
+    "placeholder": "Describe lo que reportas…",
+    "title": "Reporte",
+    "newTitle": "Nuevo reporte",
+    "newHint": "Elige un tipo (opcional) y escribe tu reporte. Otros podrán responder.",
+    "markResolved": "Marcar el evento como finalizado",
+    "resolvedBadge": "Finalizado",
+    "resolvedNote": "Este evento se ha marcado como finalizado. Aún puedes añadir un comentario.",
+    "railCaption": "Reportar"
+  },
+  "comments": {
+    "title": "Comentarios",
+    "loading": "Cargando…",
+    "empty": "Aún no hay comentarios. ¡Sé el primero!",
+    "loadError": "No se pudieron cargar los comentarios.",
+    "postError": "Error al enviar. Inténtalo de nuevo.",
+    "placeholder": "Tu comentario…",
+    "namePlaceholder": "Tu nombre (opcional)",
+    "submit": "Publicar",
+    "sending": "Enviando…",
+    "types": {
+      "fire": "Incendio",
+      "industrial": "Industrial",
+      "traffic": "Tráfico",
+      "neighbourhood": "Vecindario"
+    }
+  },
   "zones": {
     "panel": {
       "activity": "Actividad",

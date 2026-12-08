@@ -1135,6 +1135,37 @@
       "other": "أخرى"
     }
   },
+  "signalements": {
+    "reportTag": "بلاغ",
+    "noReplies": "لا ردود بعد — تفاعل!",
+    "repliesTitle": "الردود",
+    "replyPlaceholder": "ردّك…",
+    "placeholder": "صف ما تبلّغ عنه…",
+    "title": "بلاغ",
+    "newTitle": "بلاغ جديد",
+    "newHint": "اختر نوعًا (اختياري) واكتب بلاغك. يمكن للآخرين الرد عليه.",
+    "markResolved": "وضع علامة على انتهاء الحدث",
+    "resolvedBadge": "منتهٍ",
+    "resolvedNote": "تم وضع علامة على انتهاء هذا الحدث. لا يزال بإمكانك إضافة تعليق.",
+    "railCaption": "إبلاغ"
+  },
+  "comments": {
+    "title": "التعليقات",
+    "loading": "جارٍ التحميل…",
+    "empty": "لا توجد تعليقات بعد. كن أول من يعلّق!",
+    "loadError": "تعذّر تحميل التعليقات.",
+    "postError": "فشل الإرسال. حاول مجددًا.",
+    "placeholder": "تعليقك…",
+    "namePlaceholder": "اسمك (اختياري)",
+    "submit": "نشر",
+    "sending": "جارٍ الإرسال…",
+    "types": {
+      "fire": "حريق",
+      "industrial": "صناعي",
+      "traffic": "حركة المرور",
+      "neighbourhood": "الحي"
+    }
+  },
   "zones": {
     "panel": {
       "activity": "النشاط",
