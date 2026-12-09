@@ -25,9 +25,9 @@ describe('labelStaysWithAddresses', () => {
   });
 
   it('remplace « Site X » par l’adresse BAN', async () => {
-    vi.mocked(reverseGeocode).mockResolvedValue('1 Rue A, 13001 Marseille');
+    vi.mocked(reverseGeocode).mockResolvedValue('Rue A, 13001 Marseille');
     const [result] = await labelStaysWithAddresses([stay({ locationId: 'a' })]);
-    expect(result.label).toBe('1 Rue A, 13001 Marseille');
+    expect(result.label).toBe('Rue A, 13001 Marseille');
     expect(result.labelIsFallback).toBe(false);
     expect(result.labelIsAddress).toBe(true);
   });
@@ -45,7 +45,7 @@ describe('labelStaysWithAddresses', () => {
   });
 
   it('une seule requête pour deux sites à quelques mètres', async () => {
-    vi.mocked(reverseGeocode).mockResolvedValue('1 Rue A, 13001 Marseille');
+    vi.mocked(reverseGeocode).mockResolvedValue('Rue A, 13001 Marseille');
     const result = await labelStaysWithAddresses([
       stay({ locationId: 'a', label: 'Site A' }),
       stay({ locationId: 'b', label: 'Site B', lat: 43.30004 }), // ~4 m
@@ -53,20 +53,20 @@ describe('labelStaysWithAddresses', () => {
     expect(reverseGeocode).toHaveBeenCalledTimes(1);
     // Même adresse : « Site X » reste en suffixe pour les distinguer.
     expect(result.map((s) => s.label)).toEqual([
-      '1 Rue A, 13001 Marseille (Site A)',
-      '1 Rue A, 13001 Marseille (Site B)',
+      'Rue A, 13001 Marseille (Site A)',
+      'Rue A, 13001 Marseille (Site B)',
     ]);
   });
 
   it('adresses différentes : pas de suffixe', async () => {
     vi.mocked(reverseGeocode)
-      .mockResolvedValueOnce('1 Rue A, 13001 Marseille')
-      .mockResolvedValueOnce('9 Rue Z, 13002 Marseille');
+      .mockResolvedValueOnce('Rue A, 13001 Marseille')
+      .mockResolvedValueOnce('Rue Z, 13002 Marseille');
     const result = await labelStaysWithAddresses([
       stay({ locationId: 'a' }),
       stay({ locationId: 'b', label: 'Site B', lat: 43.3 + LAT_STEP_100M }),
     ]);
-    expect(result.map((s) => s.label)).toEqual(['1 Rue A, 13001 Marseille', '9 Rue Z, 13002 Marseille']);
+    expect(result.map((s) => s.label)).toEqual(['Rue A, 13001 Marseille', 'Rue Z, 13002 Marseille']);
   });
 
   it(`plafonne à ${MAX_GEOCODED_PLACES} positions par capteur`, async () => {

@@ -8,6 +8,37 @@ describe('formatBanAddress', () => {
     ).toBe('Quai de la Fraternité, 13001 Marseille');
   });
 
+  it('retire le numéro de voie d’un résultat « housenumber »', () => {
+    expect(
+      formatBanAddress({
+        properties: {
+          type: 'housenumber',
+          name: '57 Rue Tapis Vert',
+          housenumber: '57',
+          street: 'Rue Tapis Vert',
+          postcode: '13001',
+          city: 'Marseille',
+          label: '57 Rue Tapis Vert 13001 Marseille',
+          distance: 8,
+        },
+      })
+    ).toBe('Rue Tapis Vert, 13001 Marseille');
+  });
+
+  it('retire le numéro même sans champ street (« 12 bis Rue X »)', () => {
+    expect(
+      formatBanAddress({
+        properties: { type: 'housenumber', name: '12 bis Rue X', housenumber: '12 bis', postcode: '84000', city: 'Avignon' },
+      })
+    ).toBe('Rue X, 84000 Avignon');
+  });
+
+  it('n’affiche jamais le label complet (il contient le numéro)', () => {
+    expect(
+      formatBanAddress({ properties: { type: 'housenumber', housenumber: '3', label: '3 Rue Y 13001 Marseille' } })
+    ).toBeNull();
+  });
+
   it('écarte une adresse trop lointaine', () => {
     expect(formatBanAddress({ properties: { name: 'Route', postcode: '04000', city: 'Digne', distance: 850 } })).toBeNull();
   });
@@ -29,12 +60,12 @@ describe('reverseGeocode', () => {
   it('interroge la Géoplateforme une seule fois par position', async () => {
     vi.mocked(fetch).mockResolvedValue(
       new Response(
-        JSON.stringify({ features: [{ properties: { name: '1 Rue A', postcode: '84000', city: 'Avignon', distance: 12 } }] }),
+        JSON.stringify({ features: [{ properties: { type: 'housenumber', name: '1 Rue A', housenumber: '1', street: 'Rue A', postcode: '84000', city: 'Avignon', distance: 12 } }] }),
         { status: 200 }
       )
     );
-    expect(await reverseGeocode(43.9, 4.8)).toBe('1 Rue A, 84000 Avignon');
-    expect(await reverseGeocode(43.9, 4.8)).toBe('1 Rue A, 84000 Avignon');
+    expect(await reverseGeocode(43.9, 4.8)).toBe('Rue A, 84000 Avignon');
+    expect(await reverseGeocode(43.9, 4.8)).toBe('Rue A, 84000 Avignon');
     expect(fetch).toHaveBeenCalledTimes(1);
     const url = new URL(vi.mocked(fetch).mock.calls[0]![0] as string);
     expect(url.origin + url.pathname).toBe('https://data.geopf.fr/geocodage/reverse');
