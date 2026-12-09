@@ -2,28 +2,28 @@
   {
     "id": "nouvelle-interface",
     "date": "2026-12-09",
-    "version": null,
+    "version": "4.2.0",
     "important": true,
     "category": "feature"
   },
   {
     "id": "mobileair-sessions",
     "date": "2026-12-09",
-    "version": null,
+    "version": "4.2.0",
     "important": false,
     "category": "improvement"
   },
   {
     "id": "adresses-emplacements",
     "date": "2026-12-09",
-    "version": null,
+    "version": "4.2.0",
     "important": false,
     "category": "improvement"
   },
   {
     "id": "graphique-periodes-sans-mesure",
     "date": "2026-12-09",
-    "version": null,
+    "version": "4.2.0",
     "important": false,
     "category": "fix"
   },

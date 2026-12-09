@@ -3,6 +3,28 @@
 Toutes les évolutions notables d'OpenAirMap, générées depuis les messages de commit.
 Les nouveautés destinées aux utilisateurs sont présentées dans l'application.
 
+## [4.2.0](https://github.com/aircarto/OpenAirMap3/releases/tag/v4.2.0) — 2026-12-09
+
+### ✨ Nouveautés
+
+- **whatsnew** : Annonce de la nouvelle interface et tutoriel relancé pour les visiteurs v3 ([#35](https://github.com/aircarto/OpenAirMap3/pull/35))
+- **carte** : Bateaux, avions et zones en couches optionnelles ([#27](https://github.com/aircarto/OpenAirMap3/pull/27))
+- **carte** : Instance AirCarto sur openairmap.fr avec ses mentions légales ([#26](https://github.com/aircarto/OpenAirMap3/pull/26))
+- **mobileair** : Sessions affichées sur la carte et dans le graphiq… ([#23](https://github.com/aircarto/OpenAirMap3/pull/23))
+
+### 🐛 Corrections
+
+- **i18n** : Mentions légales complétées (Matomo, cookies) et version anglaise ([#36](https://github.com/aircarto/OpenAirMap3/pull/36))
+- **atmomicro** : Logs de diagnostic masqués, cache protégé, texte N1/N2 retiré ([#34](https://github.com/aircarto/OpenAirMap3/pull/34))
+- **geocoding** : Adresse des emplacements sans numéro de voie ([#33](https://github.com/aircarto/OpenAirMap3/pull/33))
+- **nebuleair** : Plus de faux capteurs quand l'API échoue ([#32](https://github.com/aircarto/OpenAirMap3/pull/32))
+- **atmomicro** : Créneaux sans mesure affichés en trou dans le graphique, pas à 0 ([#25](https://github.com/aircarto/OpenAirMap3/pull/25))
+
+### 🔧 Outillage
+
+- **ci** : Proxys de dev absents du build de prod ([#31](https://github.com/aircarto/OpenAirMap3/pull/31))
+- **deps** : Next 15.5.29 et maplibre-gl 5.24.1 (failles critiques) ([#30](https://github.com/aircarto/OpenAirMap3/pull/30))
+
 ## [4.1.0](https://github.com/aircarto/OpenAirMap3/releases/tag/v4.1.0) — 2026-12-02
 
 ### ✨ Nouveautés
