@@ -6,7 +6,13 @@ export const featureFlags = {
   solidLineNebuleAir: parseBooleanEnv(env.solidLineNebuleAir, false),
   markerNebuleAir: parseBooleanEnv(env.markerNebuleAir, true),
   useAdvertising: parseBooleanEnv(env.useAdvertising, false),
-  historicalModeLogs: parseBooleanEnv(env.historicalModeLogs, false),
+  /**
+   * Logs de diagnostic (capteurs AtmoMicro exclus, mode historique).
+   * Getter : lu à chaque accès pour permettre les tests `vi.stubEnv`.
+   */
+  get historicalModeLogs() {
+    return parseBooleanEnv(env.historicalModeLogs, false);
+  },
 
   /**
    * « Quoi de neuf » : affiche aussi les entrées pas encore publiées
@@ -14,6 +20,18 @@ export const featureFlags = {
    * Toujours actif en dev (voir useWhatsNew).
    */
   whatsNewShowUnreleased: parseBooleanEnv(env.whatsNewShowUnreleased, false),
+
+  /**
+   * Fonctionnalités optionnelles, propres à certains déploiements.
+   * Désactivées par défaut : sans variable, aucune trace à l'écran et aucun
+   * appel réseau. Voir docs/FEATURE_FLAGS.md.
+   */
+  // Bateaux (AIS) ; nécessite aussi NEXT_PUBLIC_BOAT_API_URL
+  boatLayer: parseBooleanEnv(env.boatLayer, false),
+  // Avions (ADS-B) ; nécessite aussi NEXT_PUBLIC_PLANE_API_URL
+  planeLayer: parseBooleanEnv(env.planeLayer, false),
+  // Zones : aéroports, ports, sites Seveso
+  zonesLayer: parseBooleanEnv(env.zonesLayer, false),
 
   /**
    * Sert les microcapteurs AtmoSud depuis la nouvelle API microspot

@@ -50,6 +50,35 @@ describe("useWhatsNew", () => {
     expect(readSeenWhatsNew()).toEqual(["importante", "mineure"]);
   });
 
+  it("ancien visiteur v3 (tutoriel v3 enregistré) : toute la v4 est nouvelle, ouverture auto", () => {
+    localStorage.setItem(
+      "openairmap-tours-completed",
+      JSON.stringify({ app_overview: { completedAt: "2026-10-01T00:00:00Z", skipped: true } })
+    );
+    const { result } = setup();
+
+    expect(result.current.unseenCount).toBe(2);
+    expect(result.current.isAutoOpenPending).toBe(true);
+    expect(readSeenWhatsNew()).toEqual([]);
+
+    act(() => {
+      vi.advanceTimersByTime(DELAY);
+    });
+
+    expect(result.current.isOpen).toBe(true);
+    expect(result.current.isAutoOpenPending).toBe(false);
+
+    act(() => {
+      result.current.close();
+    });
+    expect(result.current.unseenCount).toBe(0);
+  });
+
+  it("nouveau visiteur : rien en attente, les tutoriels ne sont pas bloqués", () => {
+    const { result } = setup();
+    expect(result.current.isAutoOpenPending).toBe(false);
+  });
+
   it("ouvre automatiquement pour une nouveauté importante non vue", () => {
     writeSeenWhatsNew(["mineure"]);
     const { result } = setup();

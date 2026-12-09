@@ -160,6 +160,98 @@ export interface WildfireReport {
   postModified: string;
 }
 
+// Types pour le suivi des avions (ADS-B)
+export interface PlaneTrackPoint {
+  time: number;
+  lat: number;
+  lon: number;
+}
+
+export interface PlaneTrack {
+  /** Adresse ICAO 24 bits (hex) */
+  id: string;
+  /** Indicatif de vol (callsign), ex: "DAH1155" */
+  callsign: string | null;
+  /** Immatriculation, ex: "7T-VKA" */
+  registration: string | null;
+  /** Code type aéronef, ex: "B738" */
+  type: string | null;
+  /** Description du type, ex: "BOEING 737-800" */
+  typeDesc: string | null;
+  /** Catégorie d'émetteur ADS-B (A1..A7, B*) */
+  category: string | null;
+  points: PlaneTrackPoint[];
+  lastPoint: PlaneTrackPoint;
+  /** Cap/route en degrés (0 = nord) */
+  trackDeg: number | null;
+  /** Vitesse sol en nœuds */
+  speedKnots: number | null;
+  /** Altitude barométrique en pieds */
+  altitudeFt: number | null;
+  /** Taux de montée/descente (pieds/min) */
+  verticalRate: number | null;
+  /** Au sol ? */
+  onGround: boolean;
+  squawk: string | null;
+}
+
+// Types pour le suivi des bateaux (AIS)
+// Une position horodatée d'un navire (timestamp en millisecondes epoch)
+export interface BoatTrackPoint {
+  time: number;
+  lat: number;
+  lon: number;
+}
+
+// Trajectoire d'un navire sur la fenêtre de temps demandée à l'API.
+// Les points sont triés par temps croissant ; le dernier est la position courante.
+export interface BoatTrack {
+  /** MMSI du navire (identifiant AIS, 9 chiffres) */
+  id: string;
+  /** Nom du navire si connu (diffusé par les messages AIS statiques) */
+  name: string | null;
+  /** Code AIS du type de navire (ITU-R M.1371), ex: 70-79 = cargo */
+  shipType: number | null;
+  points: BoatTrackPoint[];
+  lastPoint: BoatTrackPoint;
+  /** Cap sur le fond (COG) en degrés (0 = nord) : direction du déplacement */
+  courseDeg: number | null;
+  /**
+   * Heading AIS (HDG) en degrés (0 = nord) : orientation réelle de la coque,
+   * diffusée par le transpondeur. Sert à orienter le marqueur quand le navire
+   * est à l'arrêt (à quai / au mouillage), où le COG n'a aucun sens.
+   */
+  headingDeg: number | null;
+  /** Vitesse en nœuds, calculée sur les deux dernières positions */
+  speedKnots: number | null;
+  /** Classe AIS : "A" (gros navires) ou "B" (petites embarcations) */
+  aisClass: string | null;
+  /** Statut de navigation AIS (0 = en route, 1 = au mouillage, 5 = amarré...) */
+  navStatus: number | null;
+  /** Indicatif radio */
+  callsign: string | null;
+  /** Port de destination déclaré */
+  destination: string | null;
+  /** Numéro IMO */
+  imo: number | null;
+  /** Tirant d'eau maximal (mètres) */
+  draughtM: number | null;
+  /** Longueur hors tout (mètres) */
+  lengthM: number | null;
+  /** Largeur (mètres) */
+  widthM: number | null;
+  /**
+   * Dimensions AIS mesurées depuis l'antenne GPS (mètres) : distance vers la
+   * proue (A), la poupe (B), bâbord (C), tribord (D). L'antenne n'étant pas
+   * au centre, elles servent à dessiner la coque à la vraie échelle et bien
+   * ancrée sur la position. `null` si le navire ne les diffuse pas.
+   */
+  dimA: number | null;
+  dimB: number | null;
+  dimC: number | null;
+  dimD: number | null;
+}
+
 // Types pour les services de données
 export interface DataService {
   fetchData(params: DataFetchParams): Promise<MeasurementDevice[] | SignalAirReport[]>;
@@ -616,7 +708,7 @@ export interface AtmoMicroLikeService {
     timeStep: string;
     startDate: string;
     endDate: string;
-  }): Promise<Array<{ timestamp: string; value: number; unit: string }>>;
+  }): Promise<HistoricalDataPoint[]>;
 
   /**
    * Sites successifs d'un capteur (multi location_id). Optionnel : l'ancienne

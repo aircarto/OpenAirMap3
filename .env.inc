@@ -19,6 +19,19 @@ NOINDEX=boolean
 # Active la couche feux de foret (marqueurs feuxdeforet.fr)
 NEXT_PUBLIC_ENABLE_WILDFIRE_LAYER=boolean
 
+# Fonctionnalités optionnelles : désactivées si la variable est absente.
+# Bateaux (AIS) ; nécessite aussi NEXT_PUBLIC_BOAT_API_URL
+# En prod, URL absolue (https://api.aircarto.fr/...) : le proxy /aircarto n'existe qu'en dev.
+NEXT_PUBLIC_ENABLE_BOAT_LAYER=boolean
+NEXT_PUBLIC_BOAT_API_URL=url
+# Avions (ADS-B) ; nécessite aussi NEXT_PUBLIC_PLANE_API_URL (même remarque)
+NEXT_PUBLIC_ENABLE_PLANE_LAYER=boolean
+NEXT_PUBLIC_PLANE_API_URL=url
+# Zones : aéroports, ports, sites Seveso
+NEXT_PUBLIC_ENABLE_ZONES_LAYER=boolean
+# Pas de temps à l'ouverture : "instantane" pour le Scan (défaut : heure)
+NEXT_PUBLIC_DEFAULT_TIME_STEP=string
+
 # Affiche les traces NebuleAir en ligne continue
 NEXT_PUBLIC_SOLID_LINE_NEBULEAIR=boolean
 
@@ -61,8 +74,10 @@ NEXT_PUBLIC_USE_MICROSPOT_API=boolean
 
 # URL de base de l'API microspot (sans slash final).
 # Dev recommandé : /microspot (proxy Next same-origin, Bearer OK)
-# Cible du proxy (serveur only) : MICROSPOT_PROXY_TARGET=http://172.16.13.183:3032/microspot
-# Prod directe : https://api-export-prod.uspot.probesys.net/microspot
+# Cible du proxy (lue au build, serveur only) : MICROSPOT_PROXY_TARGET=http://<ip-lan>:3032/microspot
+#   Sans MICROSPOT_PROXY_TARGET, la route /microspot n'existe pas.
+# Prod : laisser les deux variables vides → appel direct à
+#   https://api-export-prod.uspot.probesys.net/microspot (valeur par défaut).
 NEXT_PUBLIC_MICROSPOT_API_URL=url
 MICROSPOT_PROXY_TARGET=url
 

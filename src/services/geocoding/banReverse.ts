@@ -7,6 +7,11 @@
  * capteur public : décision du 2026-12-04, les coordonnées y étaient déjà
  * affichées).
  *
+ * Sans numéro de voie (décision du 2026-12-09, en attente de l'avis du
+ * responsable RGPD) : ces capteurs sont souvent chez des particuliers, et
+ * l'adresse s'affiche publiquement. Tous les affichages passent par
+ * `formatBanAddress`.
+ *
  * CORS ouvert, sans clé. Limite IGN (CGU Géoplateforme, annexe 3 §3.2) :
  * 50 requêtes/s par IP, au-delà 429 et blocage de 5 s. On reste bien en dessous :
  * concurrence 4, un départ toutes les 50 ms au plus (≈ 20 req/s), cache, et sur
@@ -34,9 +39,15 @@ export const isInFrance = (lat: number, lon: number): boolean =>
 
 interface BanFeature {
   properties?: {
+    /** `housenumber` (name = « 12 Rue X »), `street`, `locality` ou `municipality`. */
+    type?: string;
     name?: string;
+    housenumber?: string;
+    /** Voie seule, renseignée pour les résultats de type `housenumber`. */
+    street?: string;
     postcode?: string;
     city?: string;
+    /** Adresse complète avec numéro : jamais affichée. */
     label?: string;
     distance?: number;
   };
@@ -80,14 +91,25 @@ const release = () => {
   waiting.shift()?.();
 };
 
-/** « 12 Rue X, 13001 Marseille » à partir d'un résultat BAN. */
+/** Nom de la voie sans le numéro (« 12 bis Rue X » → « Rue X »). */
+const wayWithoutNumber = (p: NonNullable<BanFeature['properties']>): string | undefined => {
+  const hasNumber = p.type === 'housenumber' || Boolean(p.housenumber);
+  if (!hasNumber) return p.name;
+  if (p.street) return p.street;
+  if (p.name && p.housenumber && p.name.startsWith(p.housenumber)) {
+    return p.name.slice(p.housenumber.length).trim() || undefined;
+  }
+  return undefined;
+};
+
+/** « Rue X, 13001 Marseille » à partir d'un résultat BAN, sans numéro de voie. */
 export const formatBanAddress = (feature: BanFeature | undefined): string | null => {
   const p = feature?.properties;
   if (!p) return null;
   if (typeof p.distance === 'number' && p.distance > MAX_ADDRESS_DISTANCE_M) return null;
   const place = [p.postcode, p.city].filter(Boolean).join(' ');
-  const label = [p.name, place].filter(Boolean).join(', ');
-  return label || p.label || null;
+  const label = [wayWithoutNumber(p), place].filter(Boolean).join(', ');
+  return label || null;
 };
 
 const cacheKey = (lat: number, lon: number) => `${lat.toFixed(5)},${lon.toFixed(5)}`;

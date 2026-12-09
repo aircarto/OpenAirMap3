@@ -3,6 +3,7 @@ import {
   AtmoMicroLikeService,
   DeviceLocationInterval,
   DeviceLocationStay,
+  HistoricalDataPoint,
   MeasurementDevice,
   MicrospotDevice,
   MicrospotLocation,
@@ -369,7 +370,8 @@ export class AtmoMicroV2Service
     excluded: Array<{ id: string; name: string; reason: string }>,
     context: { pollutant: string; variableIsoCode: string }
   ): void {
-    if (excluded.length === 0) return;
+    // Diagnostic seulement : NEXT_PUBLIC_HISTORICAL_MODE_LOGS=true (au build).
+    if (!featureFlags.historicalModeLogs || excluded.length === 0) return;
 
     console.groupCollapsed(
       `[AtmoMicro][DEBUG] ${excluded.length} capteur(s) exclus de l'affichage (source lists/devices) - polluant=${context.pollutant}, variable=${context.variableIsoCode}`
@@ -386,7 +388,8 @@ export class AtmoMicroV2Service
     excluded: Array<{ id: string; name: string; reason: string }>,
     context: { pollutant: string; variableIsoCode: string }
   ): void {
-    if (excluded.length === 0) return;
+    // Diagnostic seulement : NEXT_PUBLIC_HISTORICAL_MODE_LOGS=true (au build).
+    if (!featureFlags.historicalModeLogs || excluded.length === 0) return;
 
     console.groupCollapsed(
       `[AtmoMicro][DEBUG] ${excluded.length} capteur(s) exclus apres filtrage (non affiches sur carte) - polluant=${context.pollutant}, variable=${context.variableIsoCode}`
@@ -424,9 +427,12 @@ export class AtmoMicroV2Service
       try {
         const url = `${this.BASE_URL}/lists/devices`;
         const response = await this.makeRequest(url);
-        const devices: MicrospotDevice[] = Array.isArray(response)
-          ? response
-          : [];
+        // Réponse inattendue (page HTML, 204, objet d'erreur) : on lève pour ne
+        // pas mettre en cache une liste vide pendant CACHE_DURATION_MS.
+        if (!Array.isArray(response)) {
+          throw new Error("lists/devices : réponse inattendue (tableau attendu)");
+        }
+        const devices: MicrospotDevice[] = response;
 
         AtmoMicroV2Service.devicesCache = devices;
         AtmoMicroV2Service.devicesFetchedAt = Date.now();
@@ -465,9 +471,10 @@ export class AtmoMicroV2Service
       try {
         const url = `${this.BASE_URL}/lists/locations`;
         const response = await this.makeRequest(url);
-        const locations: MicrospotLocation[] = Array.isArray(response)
-          ? response
-          : [];
+        if (!Array.isArray(response)) {
+          throw new Error("lists/locations : réponse inattendue (tableau attendu)");
+        }
+        const locations: MicrospotLocation[] = response;
 
         const byId = new Map<string, MicrospotLocation>(
           locations.map((location) => [location.id, location])
@@ -1316,7 +1323,7 @@ export class AtmoMicroV2Service
     timeStep: string;
     startDate: string;
     endDate: string;
-  }): Promise<Array<{ timestamp: string; value: number; unit: string }>> {
+  }): Promise<HistoricalDataPoint[]> {
     try {
       const variableIsoCode = this.getVariableIsoCode(params.pollutant);
       if (!variableIsoCode) {
@@ -1378,7 +1385,9 @@ export class AtmoMicroV2Service
 
         return {
           timestamp: observation.time,
-          value: observation.value_ref ?? 0,
+          // null conservé : un créneau gapfill vide (panne, heure à venir) doit
+          // rester un trou dans le graphique, pas un 0 µg/m³.
+          value: observation.value_ref ?? null,
           unit: observation.unit,
           corrected_value: hasCorrection
             ? observation.value ?? undefined

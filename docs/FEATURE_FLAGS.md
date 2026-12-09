@@ -43,13 +43,13 @@ flowchart LR
 | `tooltipMinZoom` | `NEXT_PUBLIC_TOOLTIP_MIN_ZOOM` | `src/components/map/MarkerWithTooltip.tsx` |
 | `useAdvertising` | `NEXT_PUBLIC_USE_ADVERTISING` | `src/components/map/AirQualityMap.tsx` (+ `SensorPromoCard`) |
 | — | `NEXT_PUBLIC_SENSOR_SHOP_URL` | `src/config/advertisingConfig.ts` (via `env`) |
-| `historicalModeLogs` | `NEXT_PUBLIC_HISTORICAL_MODE_LOGS` | `src/hooks/useTemporalVisualization.ts` |
+| `historicalModeLogs` | `NEXT_PUBLIC_HISTORICAL_MODE_LOGS` | logs de diagnostic : capteurs AtmoMicro exclus (`[AtmoMicro][DEBUG]`, `AtmoMicroService` / `AtmoMicroV2Service`) |
 | `whatsNewShowUnreleased` | `NEXT_PUBLIC_WHATS_NEW_SHOW_UNRELEASED` | `src/hooks/useWhatsNew.ts` (préprod : `true`) |
 | `useMicrospotApi` | `NEXT_PUBLIC_USE_MICROSPOT_API` | `src/services/DataServiceFactory.ts` → `AtmoMicroV2Service` |
 | (domaine forcé) | `NEXT_PUBLIC_FORCE_DOMAIN_CONFIG` | `src/lib/domain.ts` |
 | (preprod) | `NOINDEX` | `app/robots.ts`, `generateMetadata` |
 
-`useMicrospotApi` (défaut `false`) bascule AtmoMicro de l’ancienne API AtmoSud vers l’API microspot. Laisser à `false` tant que toutes les campagnes ne sont pas exposées côté microspot.
+`useMicrospotApi` (défaut `false`) bascule AtmoMicro de l’ancienne API AtmoSud vers l’API microspot. Activé en prod (déjà le cas en v3, confirmé le 2026-12-09), en appel direct : laisser `NEXT_PUBLIC_MICROSPOT_API_URL` et `MICROSPOT_PROXY_TARGET` vides pour viser `https://api-export-prod.uspot.probesys.net/microspot`.
 
 ### Module séparé : analytics Matomo
 
@@ -236,3 +236,19 @@ Détail technique : [`docs/features/DOCUMENTATION_COUCHES_FEUX.md`](features/DOC
 3. **Toujours documenter** dans `.env.inc`
 4. **Ne jamais laisser un flag orphelin** (déclaré mais non consommé)
 5. **Rappeler** : changement de flag = rebuild en prod
+
+## Fonctionnalités optionnelles par déploiement
+
+Le code est commun à tous les déploiements. Ces fonctionnalités sont **désactivées
+par défaut** : sans variable, ni bouton, ni panneau, ni appel réseau, et leurs
+composants ne sont pas téléchargés par le navigateur.
+
+| Variable | Effet |
+| --- | --- |
+| `NEXT_PUBLIC_ENABLE_BOAT_LAYER` | Bateaux (AIS). Nécessite `NEXT_PUBLIC_BOAT_API_URL`. |
+| `NEXT_PUBLIC_ENABLE_PLANE_LAYER` | Avions (ADS-B). Nécessite `NEXT_PUBLIC_PLANE_API_URL`. |
+| `NEXT_PUBLIC_ENABLE_ZONES_LAYER` | Zones : aéroports, ports, sites Seveso. |
+| `NEXT_PUBLIC_DEFAULT_TIME_STEP` | `instantane` pour ouvrir en Scan (défaut : heure). |
+
+Bateaux et avions ne s'affichent qu'en pas de temps Scan. Comme tout
+`NEXT_PUBLIC_*`, ces valeurs sont figées au build.

@@ -273,9 +273,9 @@
         "buttonAria": "Ulteriori informazioni sui livelli di correzione",
         "title": "Livelli di correzione",
         "level1Title": "Correzione livello 1",
-        "level1Body": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.",
+        "level1Body": "",
         "level2Title": "Correzione livello 2",
-        "level2Body": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua."
+        "level2Body": ""
       },
       "sourceLabel": "Microsensore qualificato AtmoSud",
       "temporalEvolutionAtmoMicro": "Evoluzione temporale",
@@ -638,6 +638,7 @@
       "intro": "Informazioni legali relative all'applicazione {{app}}.",
       "editorTitle": "Editore",
       "editorText": "L'applicazione {{app}} è edita da {{organization}}, osservatorio regionale della qualità dell'aria della Regione Sud Provenza-Alpi-Costa Azzurra, accreditato dal Ministero francese della Transizione ecologica.",
+      "editorTextGeneric": "L'applicazione {{app}} è edita da {{organization}}.",
       "legalFormLabel": "Forma giuridica",
       "siretLabel": "SIRET",
       "vatLabel": "Partita IVA",
@@ -647,6 +648,7 @@
       "publicationTitle": "Direttore della pubblicazione",
       "hostingTitle": "Hosting",
       "hostingText": "Il sito è ospitato da {{organization}} su Cloud XPR di Free Pro.",
+      "hostingTextGeneric": "Il sito è ospitato da {{hosting}}.",
       "rcsLabel": "Iscrizione al RCS di",
       "shareCapitalLabel": "Capitale sociale",
       "phoneLabel": "Tel.",
@@ -771,7 +773,10 @@
     "fireLegendBurnedNote": "Perimetri cartografati da MODIS. Un incendio recente può richiedere alcuni giorni per comparire.",
     "groupModeling": "Modellazione",
     "groupFire": "Incendio",
-    "groupBaseMap": "Sfondo mappa"
+    "groupBaseMap": "Sfondo mappa",
+    "boats": "Barche",
+    "planes": "Aerei",
+    "groupTraffic": "Traffico"
   },
   "toast": {
     "sourceUnavailable": "{{name}} non disponibile",
@@ -1038,6 +1043,22 @@
       "fix": "Correzione"
     },
     "entries": {
+      "nouvelle-interface": {
+        "title": "Un'interfaccia completamente ridisegnata",
+        "body": "Le impostazioni sono ora nella barra laterale, e una linea temporale in fondo alla mappa permette di tornare indietro nel tempo o di scegliere un periodo. Il tutorial, che puoi rivedere da «Informazioni su OpenAirMap», te la presenta."
+      },
+      "mobileair-sessions": {
+        "title": "Sessioni MobileAir più facili da esplorare",
+        "body": "Per ogni sessione di un sensore mobile, l'icona a forma di occhio la mostra o la nasconde sulla mappa, e un clic sulla riga la visualizza nel grafico."
+      },
+      "adresses-emplacements": {
+        "title": "Posizioni dei sensori indicate con la via",
+        "body": "Le posizioni successive di un microsensore sono indicate con la via e il comune più vicini, invece di «Sito A», «Sito B»."
+      },
+      "graphique-periodes-sans-mesure": {
+        "title": "Periodi senza misure visibili nei grafici",
+        "body": "Quando un microsensore non ha misurato, la curva si interrompe invece di scendere a zero."
+      },
       "atmomicro-moyenne-journaliere": {
         "title": "Medie giornaliere dei microsensori AtmoSud",
         "body": "Scegli il passo temporale «Giorno» per visualizzare la media del giorno precedente misurata dai microsensori AtmoSud."
@@ -1054,6 +1075,128 @@
         "title": "Segnalazioni SignalAir collocate meglio nel tempo",
         "body": "Un disturbo segnalato resta visualizzato per tutta la durata dichiarata (meno di un'ora, qualche ora, più giorni)."
       }
+    }
+  },
+  "boats": {
+    "panel": {
+      "photoLoading": "Ricerca di una foto…",
+      "photoCredit": "Foto: Wikimedia Commons",
+      "navigationSection": "Navigazione",
+      "trailSection": "Tragitto osservato",
+      "identitySection": "Identità",
+      "characteristicsSection": "Caratteristiche",
+      "externalLinks": "Schede esterne",
+      "externalLinksHint": "Foto e storico completo della nave sui siti specializzati:",
+      "centerOnMap": "Centra mappa",
+      "navStatus": "Stato",
+      "destination": "Destinazione",
+      "position": "Posizione",
+      "trailDistance": "Distanza percorsa",
+      "trailDuration": "Durata del tragitto",
+      "trailPoints": "Punti registrati",
+      "imo": "Numero IMO",
+      "callsign": "Nominativo",
+      "flag": "Bandiera",
+      "aisClass": "Classe AIS",
+      "aisClassValue": "Classe",
+      "dimensions": "Dimensioni (L × L)",
+      "draught": "Pescaggio"
+    },
+    "navStatus": {
+      "0": "In rotta (motore)",
+      "1": "All'ancora",
+      "2": "Non governabile",
+      "3": "Manovrabilità limitata",
+      "4": "Vincolata dal pescaggio",
+      "5": "Ormeggiata",
+      "6": "Incagliata",
+      "7": "In pesca",
+      "8": "In rotta (vela)"
+    },
+    "loadingTracks": "Caricamento delle posizioni delle barche…",
+    "trackedCount_one": "{{count}} barca tracciata",
+    "trackedCount_other": "{{count}} barche tracciate",
+    "popup": {
+      "mmsi": "MMSI",
+      "type": "Tipo",
+      "speed": "Velocità",
+      "course": "Rotta",
+      "lastUpdate": "Ultima posizione",
+      "knots": "nodi"
+    },
+    "types": {
+      "fishing": "Pesca",
+      "special": "Nave di servizio",
+      "pleasure": "Diporto / vela",
+      "highspeed": "Mezzo ad alta velocità",
+      "passenger": "Passeggeri",
+      "cargo": "Cargo",
+      "tanker": "Petroliera",
+      "other": "Altro"
+    }
+  },
+  "zones": {
+    "panel": {
+      "activity": "Attività",
+      "companySection": "Azienda",
+      "sector": "Settore",
+      "since": "Dal",
+      "category": "Categoria",
+      "workforce": "Personale",
+      "activities": "Attività classificate",
+      "aerialCredit": "Vista aerea © IGN",
+      "photoLoading": "Ricerca di una foto…",
+      "photoCredit": "Foto: Wikipedia",
+      "type": "Tipo",
+      "codes": "Codici (IATA/ICAO)",
+      "seuil": "Classificazione",
+      "regime": "Regime",
+      "commune": "Comune",
+      "address": "Indirizzo",
+      "operator": "Gestore",
+      "website": "Sito web",
+      "centerOnMap": "Centra mappa"
+    },
+    "title": "Zone",
+    "types": {
+      "airport": "Aeroporti",
+      "port": "Porti",
+      "seveso": "Siti Seveso"
+    },
+    "kind": {
+      "airport": "Aeroporto",
+      "port": "Porto",
+      "seveso": "Sito Seveso"
+    }
+  },
+  "planes": {
+    "types": {
+      "airliner": "Linea",
+      "jet": "Jet privato",
+      "helicopter": "Elicottero",
+      "light": "Leggero / aliante",
+      "other": "Altro"
+    },
+    "panel": {
+      "photoCredit": "Foto: airport-data.com",
+      "routeSection": "Rotta",
+      "from": "Partenza",
+      "to": "Arrivo",
+      "owner": "Operatore",
+      "photoLoading": "Ricerca di una foto…",
+      "flightSection": "Volo in corso",
+      "altitude": "Altitudine",
+      "speed": "Velocità",
+      "heading": "Rotta",
+      "verticalRate": "Vario",
+      "squawk": "Squawk",
+      "onGround": "A terra",
+      "identitySection": "Velivolo",
+      "callsign": "Nominativo",
+      "registration": "Immatricolazione",
+      "aircraft": "Tipo",
+      "icao": "Indirizzo ICAO",
+      "centerOnMap": "Centra mappa"
     }
   }
 }

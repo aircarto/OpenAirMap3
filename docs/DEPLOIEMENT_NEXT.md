@@ -46,7 +46,7 @@ Points importants de l’unité systemd ([`deploy/openairmap.service`](../deploy
 
 - `WorkingDirectory` = racine du déploiement (là où se trouve `.next/standalone`) ;
 - `EnvironmentFile` pointe vers le `.env` de la VM ;
-- `HOSTNAME=0.0.0.0` (évite un bug standalone Next + next-intl `as-needed` avec `127.0.0.1`) ;
+- `HOSTNAME=0.0.0.0` — **ne jamais passer à `127.0.0.1`** : toutes les pages en français (locale par défaut, sans préfixe) renvoient alors un 307 vers `http://localhost:<port>/…`, ou un 500 si nginx envoie `X-Forwarded-Proto: https`. Next compare l’origine de la réécriture next-intl (`localhost`) à `protocole://<HOSTNAME>:<port>` et relaie la requête comme externe si elles diffèrent (vérifié le 2026-12-09, Next 15.5). Pour ne pas exposer le port 3000, le fermer au pare-feu ;
 - `ExecStart=… node .next/standalone/server.js`.
 
 Après tout changement de `NEXT_PUBLIC_*` : rebuild puis `systemctl restart openairmap`.

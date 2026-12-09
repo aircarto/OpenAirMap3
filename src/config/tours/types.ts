@@ -7,7 +7,18 @@ export interface TourCompletionRecord {
 
 export type ToursCompletedMap = Partial<Record<TourId, TourCompletionRecord>>;
 
-export const TOUR_STORAGE_KEY = "openairmap-tours-completed";
+/**
+ * Suffixe `-v4` : la v4 refond l'interface (rail, TimeBar), les tutoriels
+ * repartent de zéro pour tout le monde, y compris ceux qui avaient vu ou
+ * fermé les tutoriels de la v3.
+ */
+export const TOUR_STORAGE_KEY = "openairmap-tours-completed-v4";
+
+/**
+ * Clé écrite par la v3 (Vite) : sa présence signale un ancien visiteur.
+ * Ne plus jamais l'écrire, elle ne sert qu'à cette détection.
+ */
+export const LEGACY_V3_TOUR_STORAGE_KEY = "openairmap-tours-completed";
 
 export const TOUR_SELECTORS = {
   mapTimebar: '[data-tour="map-timebar"]',

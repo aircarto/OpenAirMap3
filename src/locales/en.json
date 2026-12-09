@@ -273,9 +273,9 @@
         "buttonAria": "Learn more about correction levels",
         "title": "Correction levels",
         "level1Title": "Level 1 correction",
-        "level1Body": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.",
+        "level1Body": "",
         "level2Title": "Level 2 correction",
-        "level2Body": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua."
+        "level2Body": ""
       },
       "sourceLabel": "AtmoSud qualified micro-sensor",
       "temporalEvolutionAtmoMicro": "Temporal evolution",
@@ -639,6 +639,7 @@
       "intro": "Legal information relating to the {{app}} application.",
       "editorTitle": "Publisher",
       "editorText": "The {{app}} application is published by {{organization}}, the regional air quality observatory for the Provence-Alpes-Côte d'Azur region, approved by the French Ministry for the Ecological Transition.",
+      "editorTextGeneric": "The {{app}} application is published by {{organization}}.",
       "legalFormLabel": "Legal form",
       "siretLabel": "SIRET",
       "vatLabel": "VAT number",
@@ -648,6 +649,7 @@
       "publicationTitle": "Publication director",
       "hostingTitle": "Hosting",
       "hostingText": "The site is hosted by {{organization}} on Free Pro Cloud XPR.",
+      "hostingTextGeneric": "The site is hosted by {{hosting}}.",
       "rcsLabel": "Registered with the RCS of",
       "shareCapitalLabel": "Share capital",
       "phoneLabel": "Phone",
@@ -772,7 +774,10 @@
     "fireLegendBurnedNote": "Perimeters mapped by MODIS. A recent fire may take several days to appear.",
     "groupModeling": "Modelling",
     "groupFire": "Fire",
-    "groupBaseMap": "Base map"
+    "groupBaseMap": "Base map",
+    "boats": "Boats",
+    "planes": "Aircraft",
+    "groupTraffic": "Traffic"
   },
   "toast": {
     "sourceUnavailable": "{{name}} unavailable",
@@ -1039,6 +1044,22 @@
       "fix": "Fix"
     },
     "entries": {
+      "nouvelle-interface": {
+        "title": "A completely redesigned interface",
+        "body": "Settings now live in the side bar, and a timeline at the bottom of the map lets you go back in time or pick a period. The tutorial, which you can replay from “About OpenAirMap”, walks you through it."
+      },
+      "mobileair-sessions": {
+        "title": "MobileAir sessions easier to explore",
+        "body": "For each session of a mobile sensor, the eye icon shows or hides it on the map, and clicking the row displays it in the chart."
+      },
+      "adresses-emplacements": {
+        "title": "Sensor locations named after their street",
+        "body": "A microsensor's successive locations are named after the nearest street and town, instead of “Site A”, “Site B”."
+      },
+      "graphique-periodes-sans-mesure": {
+        "title": "Periods without measurements shown in charts",
+        "body": "When a microsensor did not measure, the curve breaks off instead of dropping to zero."
+      },
       "atmomicro-moyenne-journaliere": {
         "title": "Daily averages for AtmoSud microsensors",
         "body": "Select the \"Day\" time step to display the previous day's average measured by AtmoSud microsensors."
@@ -1055,6 +1076,140 @@
         "title": "SignalAir reports placed more accurately in time",
         "body": "A reported nuisance now stays displayed for its whole declared duration (less than an hour, a few hours, several days)."
       }
+    }
+  },
+  "boats": {
+    "panel": {
+      "photoLoading": "Looking for a photo…",
+      "photoCredit": "Photo: Wikimedia Commons",
+      "navigationSection": "Navigation",
+      "trailSection": "Observed trip",
+      "identitySection": "Identity",
+      "characteristicsSection": "Characteristics",
+      "externalLinks": "External records",
+      "externalLinksHint": "Photos and full vessel history on specialised sites:",
+      "centerOnMap": "Center map",
+      "navStatus": "Status",
+      "destination": "Destination",
+      "position": "Position",
+      "trailDistance": "Distance travelled",
+      "trailDuration": "Trip duration",
+      "trailPoints": "Recorded points",
+      "imo": "IMO number",
+      "callsign": "Callsign",
+      "flag": "Flag",
+      "aisClass": "AIS class",
+      "aisClassValue": "Class",
+      "dimensions": "Dimensions (L × W)",
+      "draught": "Draught",
+      "operator": "Operator",
+      "propulsion": "Propulsion",
+      "shorePower": "Shore power",
+      "shorePowerValues": {
+        "oui": "Yes",
+        "non": "No",
+        "inconnu": "Unknown"
+      },
+      "yearBuilt": "Year built",
+      "passengers": "Passenger capacity",
+      "vehicles": "Vehicle capacity",
+      "news": "News"
+    },
+    "navStatus": {
+      "0": "Under way (engine)",
+      "1": "At anchor",
+      "2": "Not under command",
+      "3": "Restricted manoeuvrability",
+      "4": "Constrained by draught",
+      "5": "Moored",
+      "6": "Aground",
+      "7": "Fishing",
+      "8": "Under way (sailing)"
+    },
+    "loadingTracks": "Loading boat positions…",
+    "trackedCount_one": "{{count}} boat tracked",
+    "trackedCount_other": "{{count}} boats tracked",
+    "popup": {
+      "mmsi": "MMSI",
+      "type": "Type",
+      "speed": "Speed",
+      "course": "Course",
+      "lastUpdate": "Last position",
+      "knots": "knots"
+    },
+    "types": {
+      "fishing": "Fishing",
+      "special": "Service vessel",
+      "pleasure": "Pleasure craft / sailing",
+      "highspeed": "High-speed craft",
+      "passenger": "Passenger",
+      "cargo": "Cargo",
+      "tanker": "Tanker",
+      "other": "Other"
+    }
+  },
+  "zones": {
+    "panel": {
+      "activity": "Activity",
+      "companySection": "Company",
+      "sector": "Sector",
+      "since": "Since",
+      "category": "Category",
+      "workforce": "Workforce",
+      "activities": "Regulated activities",
+      "aerialCredit": "Aerial view © IGN",
+      "photoLoading": "Looking for a photo…",
+      "photoCredit": "Photo: Wikipedia",
+      "type": "Type",
+      "codes": "Codes (IATA/ICAO)",
+      "seuil": "Classification",
+      "regime": "Regime",
+      "commune": "Municipality",
+      "address": "Address",
+      "operator": "Operator",
+      "website": "Website",
+      "centerOnMap": "Center map"
+    },
+    "title": "Zones",
+    "types": {
+      "airport": "Airports",
+      "port": "Ports",
+      "seveso": "Seveso sites"
+    },
+    "kind": {
+      "airport": "Airport",
+      "port": "Port",
+      "seveso": "Seveso site"
+    }
+  },
+  "planes": {
+    "types": {
+      "airliner": "Airliner",
+      "jet": "Business jet",
+      "helicopter": "Helicopter",
+      "light": "Light / glider",
+      "other": "Other"
+    },
+    "panel": {
+      "photoCredit": "Photo: airport-data.com",
+      "routeSection": "Route",
+      "from": "From",
+      "to": "To",
+      "owner": "Operator",
+      "photoLoading": "Looking for a photo…",
+      "flightSection": "Current flight",
+      "altitude": "Altitude",
+      "speed": "Ground speed",
+      "heading": "Heading",
+      "verticalRate": "Vert. rate",
+      "squawk": "Squawk",
+      "onGround": "On ground",
+      "identitySection": "Aircraft",
+      "callsign": "Callsign",
+      "registration": "Registration",
+      "aircraft": "Type",
+      "icao": "ICAO address",
+      "centerOnMap": "Center map"
     }
   }
 }

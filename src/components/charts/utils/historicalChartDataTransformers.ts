@@ -442,10 +442,10 @@ export const transformNormalData = (
           }
           const bestScore =
             (best.corrected_value !== undefined ? 2 : 0) +
-            (best.raw_value !== undefined || best.value !== undefined ? 1 : 0);
+            (best.raw_value !== undefined || best.value != null ? 1 : 0);
           const score =
             (p.corrected_value !== undefined ? 2 : 0) +
-            (p.raw_value !== undefined || p.value !== undefined ? 1 : 0);
+            (p.raw_value !== undefined || p.value != null ? 1 : 0);
           return score > bestScore ? p : best;
         }, undefined);
 
@@ -490,7 +490,12 @@ export const transformNormalData = (
                 point[`${pollutant}_corrected`] = ensureNonNegativeValue(
                   dataPoint.n1_value
                 );
-              } else if (dataPoint.raw_value === undefined) {
+              } else if (
+                dataPoint.raw_value === undefined &&
+                dataPoint.value != null
+              ) {
+                // Créneau gapfill vide (value null) : rien écrit, la courbe
+                // brute garde un trou au lieu de tomber à 0.
                 point[`${pollutant}_raw`] = ensureNonNegativeValue(
                   dataPoint.value
                 );

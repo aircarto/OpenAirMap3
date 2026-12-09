@@ -1,4 +1,5 @@
 import type { DomainConfig } from '../config/domainConfig';
+import { env, parseBooleanEnv } from '../lib/env';
 import type { AboutOperator } from './about';
 
 type LegalContext = {
@@ -17,6 +18,49 @@ export type LegalContent = {
   intro: string;
   blocks: LegalBlock[];
 };
+
+/** Matomo n'envoie rien tant que `SEND` est faux (mode debug local). */
+const isAudienceMeasured = (): boolean =>
+  parseBooleanEnv(env.matomoEnabled, false) &&
+  parseBooleanEnv(env.matomoSend, false);
+
+const AUDIENCE_HEADING_FR = 'Mesure d’audience';
+const STORAGE_HEADING_FR = 'Cookies et stockage local';
+
+/** Constat du code : `disableCookies` et `setDoNotTrack` (analyticsService). */
+const audienceBlock = (lang: 'fr' | 'en'): LegalBlock | null => {
+  if (!isAudienceMeasured()) return null;
+  return lang === 'fr'
+    ? {
+        heading: AUDIENCE_HEADING_FR,
+        lines: [
+          'Ce site mesure sa fréquentation avec l’outil Matomo, configuré sans cookie de mesure d’audience. Le réglage « Ne pas me suivre » (Do Not Track) de votre navigateur est respecté : aucune visite n’est alors comptée.',
+        ],
+      }
+    : {
+        heading: 'Audience measurement',
+        lines: [
+          'This site measures its traffic with Matomo, configured without audience-measurement cookies. Your browser’s “Do Not Track” setting is honoured: no visit is counted in that case.',
+        ],
+      };
+};
+
+const storageBlock = (lang: 'fr' | 'en'): LegalBlock =>
+  lang === 'fr'
+    ? {
+        heading: STORAGE_HEADING_FR,
+        lines: [
+          'Deux cookies techniques, nécessaires au fonctionnement du site, sont déposés : la langue d’affichage (NEXT_LOCALE) et le domaine consulté (oam-host).',
+          'Vos préférences d’affichage (tutoriels vus, nouveautés lues, langue) sont conservées dans le stockage local de votre navigateur et ne sont pas transmises.',
+        ],
+      }
+    : {
+        heading: 'Cookies and local storage',
+        lines: [
+          'Two technical cookies, required for the site to work, are set: the display language (NEXT_LOCALE) and the domain visited (oam-host).',
+          'Your display preferences (tutorials seen, news read, language) are kept in your browser’s local storage and are not transmitted.',
+        ],
+      };
 
 const atmosudFr = (cfg: DomainConfig): LegalContent => {
   const legal = cfg.legal;
@@ -68,6 +112,9 @@ const atmosudFr = (cfg: DomainConfig): LegalContent => {
             }
           : undefined,
       },
+      ...[audienceBlock('fr'), storageBlock('fr')].filter(
+        (block): block is LegalBlock => block !== null
+      ),
       {
         heading: 'Logiciel libre',
         lines: [
@@ -78,94 +125,162 @@ const atmosudFr = (cfg: DomainConfig): LegalContent => {
   };
 };
 
-const aircartoFr = (cfg: DomainConfig): LegalContent => ({
-  title: 'Mentions légales',
-  intro: `Informations légales relatives à l’instance ${cfg.title} opérée par AirCarto. Le projet OpenAirMap est porté par AirCarto et AtmoSud ; l’exploitation de ce domaine relève d’AirCarto.`,
-  blocks: [
-    {
-      heading: 'Éditeur',
-      lines: [
-        'AirCarto',
-        'SIRET / adresse : à compléter par AirCarto (placeholder — relecture métier).',
-        `Contact : ${cfg.links.contact}`,
-        `Site : ${cfg.links.website}`,
-      ],
-    },
-    {
-      heading: 'Hébergement',
-      lines: [
-        'Hébergement et exploitation : AirCarto (détails d’hébergeur à compléter).',
-      ],
-    },
-    {
-      heading: 'Projet',
-      lines: [
-        'OpenAirMap est un projet open source co-porté par AirCarto et AtmoSud. Les mentions légales détaillées d’AtmoSud s’appliquent uniquement aux instances hébergées sur les domaines .atmosud.org.',
-      ],
-    },
-    {
-      heading: 'Données personnelles',
-      lines: [
-        'L’application cartographique affiche des mesures environnementales. Pour toute demande relative aux données personnelles, contactez l’éditeur de cette instance.',
-      ],
-    },
-  ],
-});
+const withoutEmptyBlocks = (blocks: LegalBlock[]): LegalBlock[] =>
+  blocks
+    .map((b) => ({ ...b, lines: b.lines.filter(Boolean) }))
+    .filter((b) => b.lines.length > 0);
 
-const atmosudEn = (cfg: DomainConfig): LegalContent => {
-  const fr = atmosudFr(cfg);
+// Le domaine par défaut laisse le bloc `legal` vide : seules les lignes renseignées s'affichent.
+const aircartoFr = (cfg: DomainConfig): LegalContent => {
+  const legal = cfg.legal;
+  const host = legal?.hostingProvider;
   return {
-    title: 'Legal notice',
-    intro: `Legal information for the ${cfg.title} instance operated by AtmoSud.`,
-    blocks: fr.blocks.map((b) => ({
-      ...b,
-      heading:
-        b.heading === 'Éditeur'
-          ? 'Publisher'
-          : b.heading === 'Directeur de la publication'
-            ? 'Publication director'
-            : b.heading === 'Hébergement'
-              ? 'Hosting'
-              : b.heading === 'Délégué à la protection des données'
-                ? 'Data protection officer'
-                : b.heading === 'Logiciel libre'
-                  ? 'Open source'
-                  : b.heading,
-    })),
+    title: 'Mentions légales',
+    intro: `Informations légales relatives à l’instance ${cfg.title} opérée par AirCarto. Le projet OpenAirMap est porté par AirCarto et AtmoSud ; l’exploitation de ce domaine relève d’AirCarto.`,
+    blocks: withoutEmptyBlocks([
+      {
+        heading: 'Éditeur',
+        lines: [
+          legal?.legalName
+            ? `${legal.legalName}, ${legal.legalForm} au capital de ${legal.shareCapital}`
+            : 'AirCarto',
+          legal?.siret
+            ? `RCS ${legal.rcs} — SIRET ${legal.siret} — TVA ${legal.vatNumber}`
+            : '',
+          legal?.address ? `Siège social : ${legal.address}` : '',
+          legal?.phone ? `Téléphone : ${legal.phone}` : '',
+          legal?.email
+            ? `E-mail : ${legal.email}`
+            : `Contact : ${cfg.links.contact}`,
+          `Site : ${cfg.links.website}`,
+        ],
+      },
+      {
+        heading: 'Directeur de la publication',
+        lines: [
+          legal?.publicationDirector
+            ? `${legal.publicationDirector}, président d’AirCarto`
+            : '',
+        ],
+      },
+      {
+        heading: 'Hébergement',
+        lines: [
+          host?.name
+            ? `Site auto-hébergé par ${host.name}, ${host.address} — ${host.phone}`
+            : '',
+        ],
+      },
+      {
+        heading: 'Projet',
+        lines: [
+          'OpenAirMap est un projet open source co-porté par AirCarto et AtmoSud. Les mentions légales détaillées d’AtmoSud s’appliquent uniquement aux instances hébergées sur les domaines .atmosud.org.',
+        ],
+      },
+      {
+        heading: 'Données personnelles',
+        lines: [
+          'L’application cartographique affiche des mesures environnementales. Pour toute demande relative aux données personnelles, contactez l’éditeur de cette instance.',
+        ],
+      },
+    ]),
   };
 };
 
-const aircartoEn = (cfg: DomainConfig): LegalContent => ({
-  title: 'Legal notice',
-  intro: `Legal information for the ${cfg.title} instance operated by AirCarto. OpenAirMap is a joint AirCarto and AtmoSud project; this domain is operated by AirCarto.`,
-  blocks: [
-    {
-      heading: 'Publisher',
-      lines: [
-        'AirCarto',
-        'SIRET / address: to be completed by AirCarto (placeholder).',
-        `Contact: ${cfg.links.contact}`,
-        `Website: ${cfg.links.website}`,
-      ],
-    },
-    {
-      heading: 'Hosting',
-      lines: ['Hosting and operations: AirCarto (hosting provider details TBD).'],
-    },
-    {
-      heading: 'Project',
-      lines: [
-        'OpenAirMap is an open-source project by AirCarto and AtmoSud. Detailed AtmoSud legal notices apply only to instances on .atmosud.org domains.',
-      ],
-    },
-    {
-      heading: 'Personal data',
-      lines: [
-        'The map displays environmental measurements. For personal-data requests, contact the publisher of this instance.',
-      ],
-    },
-  ],
-});
+const HEADINGS_EN: Record<string, string> = {
+  Éditeur: 'Publisher',
+  'Directeur de la publication': 'Publication director',
+  Hébergement: 'Hosting',
+  'Délégué à la protection des données': 'Data protection officer',
+  'Logiciel libre': 'Open source',
+};
+
+/** Lignes rédigées en français dans `atmosudFr` (les autres sont des données). */
+const translateLineEn = (line: string): string => {
+  if (line === 'Contactez AtmoSud pour toute demande relative aux données personnelles.') {
+    return 'Contact AtmoSud for any request regarding personal data.';
+  }
+  if (line.startsWith('Pour exercer vos droits RGPD : ')) {
+    return line.replace('Pour exercer vos droits RGPD : ', 'To exercise your GDPR rights: ');
+  }
+  if (line.startsWith('OpenAirMap est un projet open source.')) {
+    return 'OpenAirMap is an open-source project. The source code and component licences are described in the project repository and in the app’s Information window.';
+  }
+  return line;
+};
+
+const atmosudEn = (cfg: DomainConfig): LegalContent => {
+  const audienceEn = audienceBlock('en');
+  return {
+    title: 'Legal notice',
+    intro: `Legal information for the ${cfg.title} instance operated by AtmoSud.`,
+    blocks: atmosudFr(cfg).blocks.map((b) => {
+      if (b.heading === AUDIENCE_HEADING_FR && audienceEn) return audienceEn;
+      if (b.heading === STORAGE_HEADING_FR) return storageBlock('en');
+      return {
+        ...b,
+        heading: HEADINGS_EN[b.heading] ?? b.heading,
+        lines: b.lines.map(translateLineEn),
+      };
+    }),
+  };
+};
+
+const aircartoEn = (cfg: DomainConfig): LegalContent => {
+  const legal = cfg.legal;
+  const host = legal?.hostingProvider;
+  return {
+    title: 'Legal notice',
+    intro: `Legal information for the ${cfg.title} instance operated by AirCarto. OpenAirMap is a joint AirCarto and AtmoSud project; this domain is operated by AirCarto.`,
+    blocks: withoutEmptyBlocks([
+      {
+        heading: 'Publisher',
+        lines: [
+          legal?.legalName
+            ? `${legal.legalName}, a French ${legal.legalForm} with share capital of ${legal.shareCapital}`
+            : 'AirCarto',
+          legal?.siret
+            ? `RCS ${legal.rcs} — SIRET ${legal.siret} — VAT ${legal.vatNumber}`
+            : '',
+          legal?.address ? `Registered office: ${legal.address}` : '',
+          legal?.phone ? `Phone: ${legal.phone}` : '',
+          legal?.email
+            ? `Email: ${legal.email}`
+            : `Contact: ${cfg.links.contact}`,
+          `Website: ${cfg.links.website}`,
+        ],
+      },
+      {
+        heading: 'Publication director',
+        lines: [
+          legal?.publicationDirector
+            ? `${legal.publicationDirector}, President of AirCarto`
+            : '',
+        ],
+      },
+      {
+        heading: 'Hosting',
+        lines: [
+          host?.name
+            ? `Self-hosted by ${host.name}, ${host.address} — ${host.phone}`
+            : '',
+        ],
+      },
+      {
+        heading: 'Project',
+        lines: [
+          'OpenAirMap is an open-source project by AirCarto and AtmoSud. Detailed AtmoSud legal notices apply only to instances on .atmosud.org domains.',
+        ],
+      },
+      {
+        heading: 'Personal data',
+        lines: [
+          'The map displays environmental measurements. For personal-data requests, contact the publisher of this instance.',
+        ],
+      },
+    ]),
+  };
+};
 
 export const getLegalContent = (
   locale: string,
