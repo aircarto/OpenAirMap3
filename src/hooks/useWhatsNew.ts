@@ -10,6 +10,7 @@ import {
 } from "../config/whatsNew/selectors";
 import type { WhatsNewEntry, WhatsNewGroup } from "../config/whatsNew/types";
 import {
+  isReturningV3Visitor,
   readSeenWhatsNew,
   writeSeenWhatsNew,
 } from "../config/whatsNew/whatsNewStorage";
@@ -35,6 +36,11 @@ export interface UseWhatsNewResult {
   groups: WhatsNewGroup[];
   unseenIds: ReadonlySet<string>;
   unseenCount: number;
+  /**
+   * La modale va s'ouvrir d'elle-même (nouveauté importante pas encore vue) :
+   * les tutoriels attendent qu'elle soit passée pour ne pas se superposer.
+   */
+  isAutoOpenPending: boolean;
 }
 
 export const useWhatsNew = ({
@@ -54,10 +60,19 @@ export const useWhatsNew = ({
   const [seenIds, setSeenIds] = useState<string[] | undefined>(undefined);
   const [autoOpenEligible, setAutoOpenEligible] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
+  const [hasAutoOpened, setHasAutoOpened] = useState(false);
   const hasAutoOpenedRef = useRef(false);
 
   useEffect(() => {
     const stored = readSeenWhatsNew();
+
+    if (stored === null && isReturningV3Visitor()) {
+      // Ancien visiteur de la v3 : toute la v4 est nouvelle pour lui.
+      writeSeenWhatsNew([]);
+      setSeenIds([]);
+      setAutoOpenEligible(shouldAutoOpen(visibleEntries, []));
+      return;
+    }
 
     if (stored === null) {
       // Premier passage : rien n'a été « manqué », tout est considéré comme vu.
@@ -86,6 +101,7 @@ export const useWhatsNew = ({
 
     const timeoutId = window.setTimeout(() => {
       hasAutoOpenedRef.current = true;
+      setHasAutoOpened(true);
       setIsOpen(true);
     }, autoOpenDelayMs);
 
@@ -104,6 +120,7 @@ export const useWhatsNew = ({
 
   const open = useCallback(() => {
     hasAutoOpenedRef.current = true;
+    setHasAutoOpened(true);
     setIsOpen(true);
   }, []);
 
@@ -125,5 +142,6 @@ export const useWhatsNew = ({
     groups,
     unseenIds,
     unseenCount: unseenIds.size,
+    isAutoOpenPending: autoOpenEligible && !hasAutoOpened,
   };
 };

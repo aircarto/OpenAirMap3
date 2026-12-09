@@ -1043,6 +1043,22 @@
       "fix": "Korrektur"
     },
     "entries": {
+      "nouvelle-interface": {
+        "title": "Eine vollständig überarbeitete Oberfläche",
+        "body": "Die Einstellungen befinden sich jetzt in der Seitenleiste, und eine Zeitleiste unten auf der Karte ermöglicht es, in der Zeit zurückzugehen oder einen Zeitraum zu wählen. Das Tutorial, das Sie unter „Über OpenAirMap“ erneut starten können, stellt sie Ihnen vor."
+      },
+      "mobileair-sessions": {
+        "title": "MobileAir-Sitzungen leichter zu erkunden",
+        "body": "Für jede Sitzung eines mobilen Sensors blendet das Augensymbol sie auf der Karte ein oder aus, und ein Klick auf die Zeile zeigt sie im Diagramm an."
+      },
+      "adresses-emplacements": {
+        "title": "Sensorstandorte nach ihrer Straße benannt",
+        "body": "Die aufeinanderfolgenden Standorte eines Mikrosensors werden nach der nächstgelegenen Straße und Gemeinde benannt statt „Standort A“, „Standort B“."
+      },
+      "graphique-periodes-sans-mesure": {
+        "title": "Zeiträume ohne Messung in Diagrammen sichtbar",
+        "body": "Wenn ein Mikrosensor nicht gemessen hat, wird die Kurve unterbrochen, statt auf null zu fallen."
+      },
       "atmomicro-moyenne-journaliere": {
         "title": "Tagesmittelwerte der AtmoSud-Mikrosensoren",
         "body": "Wählen Sie den Zeitschritt „Tag“, um den von den AtmoSud-Mikrosensoren gemessenen Mittelwert des Vortags anzuzeigen."

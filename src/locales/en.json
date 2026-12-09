@@ -1044,6 +1044,22 @@
       "fix": "Fix"
     },
     "entries": {
+      "nouvelle-interface": {
+        "title": "A completely redesigned interface",
+        "body": "Settings now live in the side bar, and a timeline at the bottom of the map lets you go back in time or pick a period. The tutorial, which you can replay from “About OpenAirMap”, walks you through it."
+      },
+      "mobileair-sessions": {
+        "title": "MobileAir sessions easier to explore",
+        "body": "For each session of a mobile sensor, the eye icon shows or hides it on the map, and clicking the row displays it in the chart."
+      },
+      "adresses-emplacements": {
+        "title": "Sensor locations named after their street",
+        "body": "A microsensor's successive locations are named after the nearest street and town, instead of “Site A”, “Site B”."
+      },
+      "graphique-periodes-sans-mesure": {
+        "title": "Periods without measurements shown in charts",
+        "body": "When a microsensor did not measure, the curve breaks off instead of dropping to zero."
+      },
       "atmomicro-moyenne-journaliere": {
         "title": "Daily averages for AtmoSud microsensors",
         "body": "Select the \"Day\" time step to display the previous day's average measured by AtmoSud microsensors."

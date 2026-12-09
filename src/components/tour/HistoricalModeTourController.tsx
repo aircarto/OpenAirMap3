@@ -3,6 +3,8 @@ import { useFeatureTourContext } from "./featureTourContext";
 
 interface HistoricalModeTourControllerProps {
   isHistoricalModeAllowed: boolean;
+  /** Une modale est ouverte ou va s'ouvrir (« Quoi de neuf ») : on attend. */
+  isBlocked?: boolean;
 }
 
 /**
@@ -11,13 +13,14 @@ interface HistoricalModeTourControllerProps {
  */
 const HistoricalModeTourController: React.FC<
   HistoricalModeTourControllerProps
-> = ({ isHistoricalModeAllowed }) => {
+> = ({ isHistoricalModeAllowed, isBlocked = false }) => {
   const { isTourActive, isTourCompleted, startTour } = useFeatureTourContext();
   const hasAutoStartedRef = useRef(false);
 
   useEffect(() => {
     if (
       hasAutoStartedRef.current ||
+      isBlocked ||
       !isHistoricalModeAllowed ||
       isTourCompleted("historical_mode") ||
       isTourActive
@@ -31,7 +34,7 @@ const HistoricalModeTourController: React.FC<
     }, 1200);
 
     return () => window.clearTimeout(timeoutId);
-  }, [isHistoricalModeAllowed, isTourActive, isTourCompleted, startTour]);
+  }, [isBlocked, isHistoricalModeAllowed, isTourActive, isTourCompleted, startTour]);
 
   return null;
 };
