@@ -223,6 +223,9 @@ const AppContent: React.FC = () => {
     isBlocked: isInfoModalOpen,
   });
   const hasUnseenNews = whatsNew.unseenCount > 0;
+  // La modale passe avant les tutoriels (annonce de la refonte, puis visite).
+  const isWhatsNewShowingOrPending =
+    whatsNew.isOpen || whatsNew.isAutoOpenPending;
 
   // États pour gérer SignalAir et MobileAir indépendamment du système de sources
   const [isSignalAirEnabled, setIsSignalAirEnabled] = useState(false);
@@ -1824,8 +1827,9 @@ const AppContent: React.FC = () => {
 
       <HistoricalModeTourController
         isHistoricalModeAllowed={isTimeBarAllowed}
+        isBlocked={isWhatsNewShowingOrPending}
       />
-      <GlobalAppTourController />
+      <GlobalAppTourController isBlocked={isWhatsNewShowingOrPending} />
     </div>
   );
 };

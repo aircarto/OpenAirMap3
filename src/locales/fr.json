@@ -1044,6 +1044,22 @@
       "fix": "Correction"
     },
     "entries": {
+      "nouvelle-interface": {
+        "title": "Une interface entièrement repensée",
+        "body": "Les réglages sont réunis dans la barre latérale, et une frise en bas de la carte permet de remonter dans le temps ou de choisir une période. Le tutoriel, à relancer depuis « Informations sur OpenAirMap », vous la présente."
+      },
+      "mobileair-sessions": {
+        "title": "Sessions MobileAir plus faciles à explorer",
+        "body": "Pour chaque session d'un capteur mobile, l'œil l'affiche ou la masque sur la carte, et un clic sur la ligne la montre dans le graphique."
+      },
+      "adresses-emplacements": {
+        "title": "Emplacements des capteurs nommés par leur rue",
+        "body": "Les emplacements successifs d'un microcapteur sont désignés par la rue et la commune les plus proches, au lieu de « Site A », « Site B »."
+      },
+      "graphique-periodes-sans-mesure": {
+        "title": "Périodes sans mesure visibles dans les graphiques",
+        "body": "Quand un microcapteur n'a pas mesuré, la courbe s'interrompt au lieu de tomber à zéro."
+      },
       "atmomicro-moyenne-journaliere": {
         "title": "Moyennes journalières des microcapteurs AtmoSud",
         "body": "Choisissez le pas de temps « Jour » pour afficher la moyenne de la veille mesurée par les microcapteurs AtmoSud."
