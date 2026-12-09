@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { DOMAIN_CONFIG } from '../../config/domainConfig';
 import { getLegalContent } from '../legal';
 
@@ -23,5 +23,32 @@ describe('getLegalContent, instance AirCarto', () => {
     expect(content).not.toContain('90388552300022');
     expect(content).not.toContain('undefined');
     expect(content).not.toContain('""');
+  });
+});
+
+describe('getLegalContent, instance AtmoSud', () => {
+  const atmosud = (locale: string) =>
+    getLegalContent(locale, {
+      domainConfig: DOMAIN_CONFIG.atmosud,
+      operator: 'atmosud',
+    });
+  const headings = (locale: string) => atmosud(locale).blocks.map((b) => b.heading);
+
+  it('mentionne Matomo seulement quand la mesure d’audience envoie réellement', () => {
+    vi.stubEnv('NEXT_PUBLIC_MATOMO_ENABLED', 'true');
+    vi.stubEnv('NEXT_PUBLIC_MATOMO_SEND', 'false');
+    expect(headings('fr')).not.toContain('Mesure d’audience');
+
+    vi.stubEnv('NEXT_PUBLIC_MATOMO_SEND', 'true');
+    expect(headings('fr')).toContain('Mesure d’audience');
+    expect(headings('en')).toContain('Audience measurement');
+    vi.unstubAllEnvs();
+  });
+
+  it('liste les cookies techniques, et la version anglaise est en anglais', () => {
+    expect(JSON.stringify(atmosud('fr'))).toContain('NEXT_LOCALE');
+    const en = atmosud('en');
+    expect(en.blocks.map((b) => b.heading)).toContain('Cookies and local storage');
+    expect(JSON.stringify(en)).not.toMatch(/Contactez AtmoSud|projet open source/);
   });
 });

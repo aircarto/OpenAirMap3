@@ -1,4 +1,5 @@
 import type { DomainConfig } from '../config/domainConfig';
+import { env, parseBooleanEnv } from '../lib/env';
 import type { AboutOperator } from './about';
 
 type LegalContext = {
@@ -17,6 +18,49 @@ export type LegalContent = {
   intro: string;
   blocks: LegalBlock[];
 };
+
+/** Matomo n'envoie rien tant que `SEND` est faux (mode debug local). */
+const isAudienceMeasured = (): boolean =>
+  parseBooleanEnv(env.matomoEnabled, false) &&
+  parseBooleanEnv(env.matomoSend, false);
+
+const AUDIENCE_HEADING_FR = 'Mesure d’audience';
+const STORAGE_HEADING_FR = 'Cookies et stockage local';
+
+/** Constat du code : `disableCookies` et `setDoNotTrack` (analyticsService). */
+const audienceBlock = (lang: 'fr' | 'en'): LegalBlock | null => {
+  if (!isAudienceMeasured()) return null;
+  return lang === 'fr'
+    ? {
+        heading: AUDIENCE_HEADING_FR,
+        lines: [
+          'Ce site mesure sa fréquentation avec l’outil Matomo, configuré sans cookie de mesure d’audience. Le réglage « Ne pas me suivre » (Do Not Track) de votre navigateur est respecté : aucune visite n’est alors comptée.',
+        ],
+      }
+    : {
+        heading: 'Audience measurement',
+        lines: [
+          'This site measures its traffic with Matomo, configured without audience-measurement cookies. Your browser’s “Do Not Track” setting is honoured: no visit is counted in that case.',
+        ],
+      };
+};
+
+const storageBlock = (lang: 'fr' | 'en'): LegalBlock =>
+  lang === 'fr'
+    ? {
+        heading: STORAGE_HEADING_FR,
+        lines: [
+          'Deux cookies techniques, nécessaires au fonctionnement du site, sont déposés : la langue d’affichage (NEXT_LOCALE) et le domaine consulté (oam-host).',
+          'Vos préférences d’affichage (tutoriels vus, nouveautés lues, langue) sont conservées dans le stockage local de votre navigateur et ne sont pas transmises.',
+        ],
+      }
+    : {
+        heading: 'Cookies and local storage',
+        lines: [
+          'Two technical cookies, required for the site to work, are set: the display language (NEXT_LOCALE) and the domain visited (oam-host).',
+          'Your display preferences (tutorials seen, news read, language) are kept in your browser’s local storage and are not transmitted.',
+        ],
+      };
 
 const atmosudFr = (cfg: DomainConfig): LegalContent => {
   const legal = cfg.legal;
@@ -68,6 +112,9 @@ const atmosudFr = (cfg: DomainConfig): LegalContent => {
             }
           : undefined,
       },
+      ...[audienceBlock('fr'), storageBlock('fr')].filter(
+        (block): block is LegalBlock => block !== null
+      ),
       {
         heading: 'Logiciel libre',
         lines: [
@@ -140,26 +187,42 @@ const aircartoFr = (cfg: DomainConfig): LegalContent => {
   };
 };
 
+const HEADINGS_EN: Record<string, string> = {
+  Éditeur: 'Publisher',
+  'Directeur de la publication': 'Publication director',
+  Hébergement: 'Hosting',
+  'Délégué à la protection des données': 'Data protection officer',
+  'Logiciel libre': 'Open source',
+};
+
+/** Lignes rédigées en français dans `atmosudFr` (les autres sont des données). */
+const translateLineEn = (line: string): string => {
+  if (line === 'Contactez AtmoSud pour toute demande relative aux données personnelles.') {
+    return 'Contact AtmoSud for any request regarding personal data.';
+  }
+  if (line.startsWith('Pour exercer vos droits RGPD : ')) {
+    return line.replace('Pour exercer vos droits RGPD : ', 'To exercise your GDPR rights: ');
+  }
+  if (line.startsWith('OpenAirMap est un projet open source.')) {
+    return 'OpenAirMap is an open-source project. The source code and component licences are described in the project repository and in the app’s Information window.';
+  }
+  return line;
+};
+
 const atmosudEn = (cfg: DomainConfig): LegalContent => {
-  const fr = atmosudFr(cfg);
+  const audienceEn = audienceBlock('en');
   return {
     title: 'Legal notice',
     intro: `Legal information for the ${cfg.title} instance operated by AtmoSud.`,
-    blocks: fr.blocks.map((b) => ({
-      ...b,
-      heading:
-        b.heading === 'Éditeur'
-          ? 'Publisher'
-          : b.heading === 'Directeur de la publication'
-            ? 'Publication director'
-            : b.heading === 'Hébergement'
-              ? 'Hosting'
-              : b.heading === 'Délégué à la protection des données'
-                ? 'Data protection officer'
-                : b.heading === 'Logiciel libre'
-                  ? 'Open source'
-                  : b.heading,
-    })),
+    blocks: atmosudFr(cfg).blocks.map((b) => {
+      if (b.heading === AUDIENCE_HEADING_FR && audienceEn) return audienceEn;
+      if (b.heading === STORAGE_HEADING_FR) return storageBlock('en');
+      return {
+        ...b,
+        heading: HEADINGS_EN[b.heading] ?? b.heading,
+        lines: b.lines.map(translateLineEn),
+      };
+    }),
   };
 };
 
