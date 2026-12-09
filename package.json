@@ -50,8 +50,8 @@
     "leaflet": "^1.9.4",
     "leaflet-velocity": "^2.1.4",
     "lucide-react": "^1.70.0",
-    "maplibre-gl": "^5.24.0",
-    "next": "^15.5.25",
+    "maplibre-gl": "^5.24.1",
+    "next": "^15.5.29",
     "next-intl": "^4.14.5",
     "oidc-client-ts": "^3.5.0",
     "overlapping-marker-spiderfier-leaflet": "^0.2.7",
@@ -95,12 +95,17 @@
     "jest-transform-stub": "^2.0.0",
     "jsdom": "^25.0.1",
     "msw": "^2.6.6",
-    "postcss": "^8.5.6",
+    "postcss": "^8.5.34",
     "tailwindcss": "^3.4.17",
     "tailwindcss-animate": "^1.0.7",
     "ts-jest": "^29.4.1",
     "typescript": "^5.9.3",
     "vite": "^5.4.21",
     "vitest": "^4.0.0"
+  },
+  "overrides": {
+    "postcss": "$postcss",
+    "@xmldom/xmldom@0.8": "^0.8.15",
+    "@xmldom/xmldom@0.9": "^0.9.12"
   }
 }
