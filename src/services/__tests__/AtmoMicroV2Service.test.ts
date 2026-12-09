@@ -118,6 +118,8 @@ describe("AtmoMicroV2Service", () => {
     // Les tests existants ne couvrent pas le filtre QAQC : le désactiver pour
     // ne pas imposer un mock AtmoRef à chaque cas.
     vi.stubEnv("NEXT_PUBLIC_HIDE_ATMOMICRO_STATION_QAQC", "false");
+    // Les logs de capteurs écartés ne sortent qu'avec ce flag de diagnostic.
+    vi.stubEnv("NEXT_PUBLIC_HISTORICAL_MODE_LOGS", "true");
     setAccessToken(null);
     AtmoMicroV2Service.resetCaches();
     service = new AtmoMicroV2Service();
@@ -382,6 +384,20 @@ describe("AtmoMicroV2Service", () => {
       expect(console.log).toHaveBeenCalledWith(
         expect.stringContaining("[AtmoMicro][EXCLUDED] id=SANS_VARIABLES")
       );
+    });
+
+    it("ne journalise pas les capteurs écartés sans le flag de diagnostic", async () => {
+      vi.stubEnv("NEXT_PUBLIC_HISTORICAL_MODE_LOGS", "false");
+      mockRoutes(service, {
+        observations: [],
+        devices: [buildDevice({ id: "SANS_VARIABLES", location_id: "501", variables: [] })],
+        locations: [buildLocation()],
+      });
+
+      await service.fetchData(baseParams);
+
+      expect(console.groupCollapsed).not.toHaveBeenCalled();
+      expect(console.log).not.toHaveBeenCalled();
     });
   });
 
@@ -691,6 +707,24 @@ describe("AtmoMicroV2Service", () => {
       // Les observations, elles, sont rappelées à chaque fois
       expect(
         urls.filter((url) => url.includes("/observations/latest"))
+      ).toHaveLength(2);
+    });
+
+    it("ne met pas en cache une réponse non-tableau de lists/devices", async () => {
+      let devicesResponse: unknown = "<html>maintenance</html>";
+      const spy = mockRoutes(service, {
+        observations: [buildObservation()],
+        devices: () => devicesResponse,
+        locations: [buildLocation()],
+      });
+
+      await service.fetchData(baseParams);
+      devicesResponse = [buildDevice()];
+      await service.fetchData(baseParams);
+
+      // Le second appel refait la requête au lieu de servir une liste vide en cache
+      expect(
+        requestedUrls(spy).filter((url) => url.includes("/lists/devices"))
       ).toHaveLength(2);
     });
 

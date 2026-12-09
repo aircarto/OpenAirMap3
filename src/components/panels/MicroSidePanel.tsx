@@ -876,7 +876,7 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
       const fallbackTimeStep = getMicroFallbackTimeStep();
       setState((prev) => ({
         ...prev,
-        infoMessage: t("panels.stationSidePanel.timeStepNotSupported"),
+        infoMessage: t("historical.timeStepNotSupported"),
       }));
       if (fallbackTimeStep !== timeStep) {
         handleTimeStepChange(fallbackTimeStep);
@@ -1400,7 +1400,7 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
                       );
                     } else if (isDisabledBySupport) {
                       tooltip = t(
-                        "panels.stationSidePanel.timeStepNotSupported"
+                        "historical.timeStepNotSupported"
                       );
                     }
 

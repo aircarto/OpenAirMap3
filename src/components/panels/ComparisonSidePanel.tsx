@@ -928,7 +928,7 @@ const ComparisonSidePanel: React.FC<ComparisonSidePanelProps> = ({
                       );
                     } else if (isDisabledBySupport) {
                       title = t(
-                        "panels.stationSidePanel.timeStepNotSupported"
+                        "historical.timeStepNotSupported"
                       );
                     }
 
