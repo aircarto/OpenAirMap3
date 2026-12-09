@@ -6,7 +6,13 @@ export const featureFlags = {
   solidLineNebuleAir: parseBooleanEnv(env.solidLineNebuleAir, false),
   markerNebuleAir: parseBooleanEnv(env.markerNebuleAir, true),
   useAdvertising: parseBooleanEnv(env.useAdvertising, false),
-  historicalModeLogs: parseBooleanEnv(env.historicalModeLogs, false),
+  /**
+   * Logs de diagnostic (capteurs AtmoMicro exclus, mode historique).
+   * Getter : lu à chaque accès pour permettre les tests `vi.stubEnv`.
+   */
+  get historicalModeLogs() {
+    return parseBooleanEnv(env.historicalModeLogs, false);
+  },
 
   /**
    * « Quoi de neuf » : affiche aussi les entrées pas encore publiées

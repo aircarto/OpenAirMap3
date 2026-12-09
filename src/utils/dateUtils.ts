@@ -49,14 +49,6 @@ export const createUTCDateFromLocalDateString = (
 
   const result = date.toISOString();
 
-  console.log(`🕐 [dateUtils] createUTCDateFromLocalDateString:`, {
-    input: dateString,
-    isEndDate,
-    outputUTC: result,
-    outputLocal: date.toLocaleString("fr-FR"),
-    timezoneOffset: date.getTimezoneOffset(),
-  });
-
   return result;
 };
 
@@ -92,12 +84,6 @@ export const formatDateForHistoricalMode = (
     }
 
     const result = date.toISOString();
-    console.log(`🕐 [dateUtils] formatDateForHistoricalMode (avec heure):`, {
-      input: dateString,
-      isEndDate,
-      outputUTC: result,
-      outputLocal: date.toLocaleString("fr-FR"),
-    });
     return result;
   }
 

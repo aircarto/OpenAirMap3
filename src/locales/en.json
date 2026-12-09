@@ -273,9 +273,9 @@
         "buttonAria": "Learn more about correction levels",
         "title": "Correction levels",
         "level1Title": "Level 1 correction",
-        "level1Body": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.",
+        "level1Body": "",
         "level2Title": "Level 2 correction",
-        "level2Body": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua."
+        "level2Body": ""
       },
       "sourceLabel": "AtmoSud qualified micro-sensor",
       "temporalEvolutionAtmoMicro": "Temporal evolution",

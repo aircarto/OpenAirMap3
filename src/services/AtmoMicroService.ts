@@ -42,7 +42,8 @@ export class AtmoMicroService extends BaseDataService {
     excludedSites: Array<{ id_site: number; nom_site: string; reason: string }>,
     context: { pollutant: string; atmoMicroVariable: string }
   ): void {
-    if (excludedSites.length === 0) return;
+    // Diagnostic seulement : NEXT_PUBLIC_HISTORICAL_MODE_LOGS=true (au build).
+    if (!featureFlags.historicalModeLogs || excludedSites.length === 0) return;
 
     // DEBUG ETAPE 1:
     // Ces logs listent uniquement les capteurs presents dans capteurs/sites
@@ -77,7 +78,8 @@ export class AtmoMicroService extends BaseDataService {
     excludedSites: Array<{ id_site: number; nom_site: string; reason: string }>,
     context: { pollutant: string; atmoMicroVariable: string }
   ): void {
-    if (excludedSites.length === 0) return;
+    // Diagnostic seulement : NEXT_PUBLIC_HISTORICAL_MODE_LOGS=true (au build).
+    if (!featureFlags.historicalModeLogs || excludedSites.length === 0) return;
 
     // DEBUG ETAPE 2:
     // Ces logs listent les capteurs qui ont passe le filtre capteurs/sites,

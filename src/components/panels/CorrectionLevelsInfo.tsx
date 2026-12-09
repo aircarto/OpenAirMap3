@@ -7,18 +7,30 @@ interface CorrectionLevelsInfoProps {
   className?: string;
 }
 
+const k = "panels.microSidePanel.correctionLevelsInfo";
+
 /**
  * Bouton « i » expliquant les corrections niveau 1 et niveau 2.
  *
  * Placé juste au-dessus du graphique et affiché uniquement quand le détail des
  * niveaux de correction est actif : l'explication apparaît là où les courbes
  * correspondantes sont visibles, sans encombrer le panneau le reste du temps.
+ *
+ * Masqué tant que les textes explicatifs sont vides dans les locales (texte
+ * en cours de rédaction) : on ne publie pas de texte provisoire.
  */
 const CorrectionLevelsInfo: React.FC<CorrectionLevelsInfoProps> = ({
   className,
 }) => {
   const { t } = useTranslation();
-  const k = "panels.microSidePanel.correctionLevelsInfo";
+  const level1Body = t(`${k}.level1Body`);
+  const level2Body = t(`${k}.level2Body`);
+  const isFilled = (text: string, key: string) =>
+    text.trim() !== "" && text !== `${k}.${key}`;
+
+  if (!isFilled(level1Body, "level1Body") || !isFilled(level2Body, "level2Body")) {
+    return null;
+  }
 
   return (
     <Popover>
@@ -57,13 +69,13 @@ const CorrectionLevelsInfo: React.FC<CorrectionLevelsInfoProps> = ({
             <dt className="font-medium text-gray-900">
               {t(`${k}.level1Title`)}
             </dt>
-            <dd className="mt-0.5 leading-relaxed">{t(`${k}.level1Body`)}</dd>
+            <dd className="mt-0.5 leading-relaxed">{level1Body}</dd>
           </div>
           <div>
             <dt className="font-medium text-gray-900">
               {t(`${k}.level2Title`)}
             </dt>
-            <dd className="mt-0.5 leading-relaxed">{t(`${k}.level2Body`)}</dd>
+            <dd className="mt-0.5 leading-relaxed">{level2Body}</dd>
           </div>
         </dl>
       </PopoverContent>

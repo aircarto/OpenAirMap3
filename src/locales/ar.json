@@ -273,9 +273,9 @@
         "buttonAria": "معرفة المزيد عن مستويات التصحيح",
         "title": "مستويات التصحيح",
         "level1Title": "تصحيح المستوى 1",
-        "level1Body": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.",
+        "level1Body": "",
         "level2Title": "تصحيح المستوى 2",
-        "level2Body": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua."
+        "level2Body": ""
       },
       "sourceLabel": "مقياس مصغر مؤهل AtmoSud",
       "temporalEvolutionAtmoMicro": "التطور الزمني",
