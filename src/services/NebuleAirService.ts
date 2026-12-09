@@ -160,9 +160,11 @@ export class NebuleAirService extends BaseDataService {
 
       const response = await this.makeRequest(url);
 
-      // Vérifier si la réponse est valide (pas de HTML)
-      if (typeof response === "string" && response.includes("<html")) {
-        return this.getMockSensorsData();
+      // Page HTML (maintenance, erreur proxy) au lieu du JSON attendu
+      if (typeof response === "string") {
+        throw new Error(
+          "Métadonnées NebuleAir : réponse non JSON (page HTML ou texte)"
+        );
       }
 
       // L'API retourne directement un tableau de capteurs
@@ -189,153 +191,16 @@ export class NebuleAirService extends BaseDataService {
         return displayableSensors;
       }
 
-      return this.getMockSensorsData();
+      throw new Error("Métadonnées NebuleAir : format de réponse inattendu");
     } catch (error) {
-
-      // Données simulées pour le développement - utiliser un capteur qui a des données historiques
-      return this.getMockSensorsData();
+      // Pas de données de repli : un échec doit se voir comme tel, et ne pas
+      // être mis en cache (voir getCachedSensorsMetadata).
+      console.error(
+        "Erreur lors de la récupération des métadonnées NebuleAir:",
+        error
+      );
+      throw error;
     }
-  }
-
-  private getMockSensorsData(): NebuleAirSensor[] {
-    return [
-      {
-        sensorId: "nebuleair-180", // Capteur qui a des données historiques réelles
-        time: "2025-09-02T15:15:00Z",
-        timeUTC: "2025-09-02T15:15:00Z",
-        COV: "-1",
-        NOISE: "56.4",
-        PM1: "1.58",
-        PM25: "2.33",
-        PM10: "4.27",
-        NOISE_qh: "55.8",
-        PM1_qh: "1.58",
-        PM25_qh: "2.33",
-        PM10_qh: "4.27",
-        NOISE_h: "54.6",
-        PM1_h: "1.58",
-        PM25_h: "2.33",
-        PM10_h: "4.27",
-        PM1_d: null,
-        PM25_d: null,
-        PM10_d: null,
-        NOISE_d: null,
-        TEMP: "27.37",
-        HUM: "35.84",
-        latitude: "43.2965",
-        longitude: "5.3698",
-        wifi_signal: "-80",
-        AtmoSud: false,
-        last_seen_sec: 1800,
-        connected: true,
-        displayMap: true,
-        check_token: false,
-        room: null,
-        etage: null,
-      },
-      {
-        sensorId: "nebuleair-pro6",
-        time: "2024-11-14 14:18:04",
-        timeUTC: "2024-11-14 13:18:04",
-        COV: "-1",
-        NOISE: "61.2",
-        PM1: "2.5",
-        PM25: "4.2",
-        PM10: "10.8",
-        NOISE_qh: "60.7",
-        PM1_qh: "2.38",
-        PM25_qh: "4.18",
-        PM10_qh: "11.73",
-        NOISE_h: "59.9",
-        PM1_h: "2.15",
-        PM25_h: "3.68",
-        PM10_h: "7.45",
-        PM1_d: null,
-        PM25_d: null,
-        PM10_d: null,
-        NOISE_d: null,
-        TEMP: "-1",
-        HUM: "-1",
-        latitude: "43.2965",
-        longitude: "5.3698",
-        wifi_signal: "-80",
-        AtmoSud: false,
-        last_seen_sec: 25299029,
-        connected: true,
-        displayMap: true,
-        check_token: false,
-        room: null,
-        etage: null,
-      },
-      {
-        sensorId: "nebuleair-182",
-        time: "2025-02-07 18:29:43",
-        timeUTC: "2025-02-07 17:29:43",
-        COV: "-1",
-        NOISE: "63.5",
-        PM1: "7.50",
-        PM25: "9.45",
-        PM10: "9.70",
-        NOISE_qh: "62.9",
-        PM1_qh: "7.33",
-        PM25_qh: "8.86",
-        PM10_qh: "12.01",
-        NOISE_h: "62.0",
-        PM1_h: "7.43",
-        PM25_h: "9.28",
-        PM10_h: "12.46",
-        PM1_d: null,
-        PM25_d: null,
-        PM10_d: null,
-        NOISE_d: null,
-        TEMP: "27.16",
-        HUM: "26.21",
-        latitude: "48.79460480",
-        longitude: "2.12150390",
-        wifi_signal: "-1",
-        AtmoSud: false,
-        last_seen_sec: 17939930,
-        connected: true,
-        displayMap: true,
-        check_token: false,
-        room: null,
-        etage: null,
-      },
-      {
-        sensorId: "nebuleair-test1",
-        time: "2025-02-07 18:30:00",
-        timeUTC: "2025-02-07 17:30:00",
-        COV: "-1",
-        NOISE: "57.1",
-        PM1: "15.2",
-        PM25: "18.7",
-        PM10: "22.1",
-        NOISE_qh: "56.4",
-        PM1_qh: "14.8",
-        PM25_qh: "18.2",
-        PM10_qh: "21.5",
-        NOISE_h: "55.7",
-        PM1_h: "15.0",
-        PM25_h: "18.5",
-        PM10_h: "21.8",
-        PM1_d: null,
-        PM25_d: null,
-        PM10_d: null,
-        NOISE_d: null,
-        TEMP: "20.5",
-        HUM: "45.2",
-        latitude: "43.7102",
-        longitude: "7.262",
-        wifi_signal: "-65",
-        AtmoSud: false,
-        last_seen_sec: 1800,
-        connected: true,
-        displayMap: true,
-        check_token: false,
-        room: null,
-        etage: null,
-      },
-    ];
   }
 
   private getNebuleAirPollutantName(pollutant: string): string | null {
