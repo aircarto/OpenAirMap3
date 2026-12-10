@@ -17,6 +17,8 @@ interface MarkerWithTooltipProps extends MarkerProps {
   };
   minZoom?: number;
   mapRef?: React.RefObject<L.Map | null>;
+  /** Relayée au marqueur Leaflet (React 19 : `ref` est une prop des composants fonction). */
+  ref?: React.Ref<L.Marker>;
 }
 
 // Composant interne pour utiliser useMap()
