@@ -4,6 +4,7 @@ import type {
   MobileAirMatchedReport,
   MobileAirRoute,
 } from '../types';
+import { mobileAirRouteKey } from '../constants/mobileAir';
 
 /** Écart max pour apparier un signalement à un point (mail AirCarto). */
 export const MOBILE_AIR_CONTEXT_MATCH_MAX_MS = 2 * 60 * 1000;
@@ -43,18 +44,22 @@ export const matchContextToPoint = (
 };
 
 /**
- * Apparie les signalements get_context aux points des routes (même sessionId).
+ * Apparie les signalements get_context aux points des routes (même session du
+ * même capteur). Un signalement dont le capteur est connu n'est cherché que
+ * sur les trajets de ce capteur : deux capteurs qui mesurent en même temps ne
+ * se volent plus leurs signalements.
  */
 export const matchContextsToRoutes = (
   contexts: MobileAirContextRaw[],
   routes: MobileAirRoute[],
   maxDeltaMs: number = MOBILE_AIR_CONTEXT_MATCH_MAX_MS
 ): MobileAirMatchedReport[] => {
-  const pointsBySession = new Map<number, MobileAirDataPoint[]>();
+  const pointsBySession = new Map<string, MobileAirDataPoint[]>();
   for (const route of routes) {
-    const existing = pointsBySession.get(route.sessionId) ?? [];
+    const key = mobileAirRouteKey(route.sensorId, route.sessionId);
+    const existing = pointsBySession.get(key) ?? [];
     existing.push(...route.points);
-    pointsBySession.set(route.sessionId, existing);
+    pointsBySession.set(key, existing);
   }
 
   const matched: MobileAirMatchedReport[] = [];
@@ -71,7 +76,15 @@ export const matchContextsToRoutes = (
     } | null = null;
 
     for (const route of routes) {
-      const points = pointsBySession.get(route.sessionId) ?? route.points;
+      if (
+        context.sensorId !== undefined &&
+        String(route.sensorId) !== String(context.sensorId)
+      ) {
+        continue;
+      }
+      const points =
+        pointsBySession.get(mobileAirRouteKey(route.sensorId, route.sessionId)) ??
+        route.points;
       const hit = matchContextToPoint(context, points, maxDeltaMs);
       if (!hit) continue;
       if (!bestMatch || hit.deltaMs < bestMatch.deltaMs) {

@@ -851,6 +851,11 @@ export interface MobileAirContextRaw {
   comments?: string;
   resolved?: boolean;
   photos?: MobileAirContextPhoto[];
+  /**
+   * Capteur qui a émis le signalement. Absent de la réponse get_context
+   * (interrogée capteur par capteur) : renseigné par le client.
+   */
+  sensorId?: string;
 }
 
 /** Signalement apparié à un point dataMobileAir (écart ≤ 2 min). */

@@ -363,7 +363,13 @@ export const useMobileAir = ({
 
         const allRaw = (
           await Promise.all(
-            sensorIds.map((id) => service.fetchContext(id, period))
+            sensorIds.map(async (id) =>
+              // Garder le capteur d'origine pour l'appariement
+              (await service.fetchContext(id, period)).map((context) => ({
+                ...context,
+                sensorId: id,
+              }))
+            )
           )
         ).flat();
 

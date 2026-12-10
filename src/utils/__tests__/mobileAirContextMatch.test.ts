@@ -100,6 +100,35 @@ describe('mobileAirContextMatch', () => {
     expect(matched[0].photos).toHaveLength(1);
   });
 
+  it("n'attribue pas le signalement d'un capteur au trajet simultané d'un autre", () => {
+    const routes = [
+      route({
+        sensorId: 'mobileair-A',
+        points: [point({ sensorId: 'mobileair-A', sessionId: 1, time: '2026-09-24T12:00:00Z' })],
+      }),
+      route({
+        sensorId: 'mobileair-B',
+        points: [point({ sensorId: 'mobileair-B', sessionId: 1, time: '2026-09-24T12:00:40Z' })],
+      }),
+    ];
+    const contexts: MobileAirContextRaw[] = [
+      {
+        id: 'ctx-a',
+        sensorId: 'mobileair-A',
+        // Plus proche du point de B (5 s) que de celui de A (45 s)
+        datetime_start: '2026-09-24T12:00:45Z',
+        datetime_stop: '2026-09-24T12:00:45Z',
+        context_type: 'works',
+      },
+    ];
+
+    const matched = matchContextsToRoutes(contexts, routes);
+
+    expect(matched).toHaveLength(1);
+    expect(matched[0].sensorId).toBe('mobileair-A');
+    expect(matched[0].matchedPoint.sensorId).toBe('mobileair-A');
+  });
+
   it('filterReportsForRoute ne garde que la session courante', () => {
     const r = route({
       points: [point({ sessionId: 1 })],
