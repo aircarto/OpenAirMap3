@@ -1,7 +1,6 @@
 import React, { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { ModelingLayerType } from "../../constants/mapLayers";
-import { pollutants } from "../../constants/pollutants";
 import { isModelingAvailable } from "../../services/ModelingLayerService";
 import {
   DropdownMenu,
@@ -44,15 +43,6 @@ const ModelingLayerControl: React.FC<ModelingLayerControlProps> = ({
   menuClassName,
 }) => {
   const { t } = useTranslation();
-  const handleLayerSelect = (layerType: ModelingLayerType) => {
-    // Toggle: si le layer est déjà sélectionné, on le désélectionne
-    if (currentModelingLayer === layerType) {
-      onModelingLayerChange(null);
-    } else {
-      onModelingLayerChange(layerType);
-    }
-  };
-
   const getDisplayLabel = (layerType: ModelingLayerType): string => {
     if (layerType === "pollutant" && selectedPollutant) {
       const pollutantName = t(`pollutants.${selectedPollutant}`);

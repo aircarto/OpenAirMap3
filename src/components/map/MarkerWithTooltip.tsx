@@ -1,6 +1,6 @@
 import React, { useState, useCallback, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { Marker, MarkerProps, Tooltip, useMap } from "react-leaflet";
+import { Marker, MarkerProps, Tooltip } from "react-leaflet";
 import L from "leaflet";
 import { MeasurementDevice } from "../../types";
 import { pollutants } from "../../constants/pollutants";
@@ -58,7 +58,7 @@ const MarkerTooltipContent: React.FC<{
       }
     }
     
-    for (const [code, pollutant] of Object.entries(pollutants)) {
+    for (const pollutant of Object.values(pollutants)) {
       if (pollutant.name === normalizedLabel) {
         return pollutant.name;
       }

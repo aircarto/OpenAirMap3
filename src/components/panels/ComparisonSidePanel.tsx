@@ -2,8 +2,6 @@ import React, { useState, useEffect, useCallback, useRef, useMemo } from "react"
 import { useTranslation } from "react-i18next";
 import {
   StationInfo,
-  ChartControls,
-  HistoricalDataPoint,
   ComparisonState,
   DeviceLocationStay,
   AtmoMicroLikeService,
@@ -11,7 +9,6 @@ import {
 } from "../../types";
 import { pollutants } from "../../constants/pollutants";
 import { MAX_COMPARISON_STATIONS } from "../../constants/comparison";
-import { AtmoRefService } from "../../services/AtmoRefService";
 import { DataServiceFactory } from "../../services/DataServiceFactory";
 import PanelChartBlock from "../charts/PanelChartBlock";
 import ChartTimeControls from "../controls/ChartTimeControls";

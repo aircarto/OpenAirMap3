@@ -332,17 +332,6 @@ export const proposeExpandedRange = (
   return clampCustomRange({ start: clamped.start, end }, timeStep, now);
 };
 
-export const minInstantForLookback = (
-  timeStep: string,
-  now: Date = new Date()
-): MapInstant => {
-  const days = getLookbackDaysForTimeStep(timeStep);
-  const live = lastCompletedSlotInstant(timeStep, now);
-  const start = instantToLocalDate(live);
-  start.setDate(start.getDate() - days);
-  return toMapInstant(start, timeStep);
-};
-
 /** Plancher du date picker « Aller à » — pas une limite de données. */
 export const TIME_BAR_GO_TO_MIN_DATE = '1900-01-01';
 
@@ -608,10 +597,6 @@ export const buildSlotFetchWindow = (
 
 export const getSnapshotBufferSpanMinutes = (timeStep: string): number =>
   getLookbackDaysForTimeStep(timeStep) * 24 * 60;
-
-/** Moitié de la fenêtre chargée (prefetch près des bords). */
-export const getSnapshotBufferPadMinutes = (timeStep: string): number =>
-  getSnapshotBufferSpanMinutes(timeStep) / 2;
 
 export type SnapshotBufferWindow = {
   startInstant: MapInstant;

@@ -19,8 +19,8 @@ const getSnapshot = (): boolean => {
 /**
  * Orientation du rail selon la largeur disponible.
  *
- * Volontairement bâti sur `matchMedia` et NON sur `useIsMobile`, qui exige
- * `hasTouchScreen && innerWidth < 768` : une fenêtre de navigateur de bureau
+ * Volontairement bâti sur `matchMedia` et NON sur un critère du type
+ * `hasTouchScreen && innerWidth < 768` (ancien `useIsMobile`) : une fenêtre de navigateur de bureau
  * réduite à 500 px y répond « pas mobile » et recevrait un rail vertical dans
  * une fenêtre trop courte pour l'accueillir.
  *

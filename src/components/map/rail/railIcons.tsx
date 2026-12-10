@@ -56,15 +56,6 @@ export const IconTimeStep: React.FC = () => (
   </svg>
 );
 
-/** Modélisation : nappe de valeurs continue */
-export const IconModeling: React.FC = () => (
-  <svg {...base} aria-hidden="true">
-    <path d="M3 16.5c2.5-3.5 5-3.5 7.5 0s5 3.5 7.5 0" />
-    <path d="M3 11c2.5-3.5 5-3.5 7.5 0s5 3.5 7.5 0" />
-    <path d="M20.5 5.5v13" />
-  </svg>
-);
-
 /** Fond de carte : carte pliée. Volontairement distincte d'IconSources, dont
  *  les plans empilés étaient trop proches pour être distingués à 20 px. */
 export const IconBaseLayer: React.FC = () => (
@@ -72,15 +63,6 @@ export const IconBaseLayer: React.FC = () => (
     <path d="M3.25 6.5 9 4.25l6 2.25 5.75-2.25v13L15 19.5 9 17.25 3.25 19.5v-13Z" />
     <path d="M9 4.25v13" />
     <path d="M15 6.5v13" />
-  </svg>
-);
-
-/** Mode historique : retour dans le temps */
-export const IconHistorical: React.FC = () => (
-  <svg {...base} aria-hidden="true">
-    <path d="M4 12a8 8 0 1 0 2.5-5.8" />
-    <path d="M3.75 4.5V9.5h5" />
-    <path d="M12 8.5V12l2.75 1.75" />
   </svg>
 );
 

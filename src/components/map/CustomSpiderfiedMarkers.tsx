@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useCallback } from "react";
-import { Marker, Polyline, CircleMarker } from "react-leaflet";
+import { Polyline, CircleMarker } from "react-leaflet";
 import L from "leaflet";
 import { MeasurementDevice } from "../../types";
 import { useCustomSpiderfier } from "../../hooks/useCustomSpiderfier";

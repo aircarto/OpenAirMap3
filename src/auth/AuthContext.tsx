@@ -102,7 +102,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
 
     const onLoaded = (u: User) => applyUser(u);
     const onUnloaded = () => applyUser(null);
-    const onRenewed = (u: User) => applyUser(u);
     const onSilentRenewError = (error: Error) => {
       console.warn('[auth] Échec du renew silencieux Keycloak', error);
       applyUser(null);

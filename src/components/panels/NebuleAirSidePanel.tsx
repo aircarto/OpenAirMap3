@@ -8,10 +8,8 @@ import React, {
 import { useTranslation } from "react-i18next";
 import {
   StationInfo,
-  ChartControls,
   HistoricalDataPoint,
   SidePanelState,
-  NEBULEAIR_POLLUTANT_MAPPING,
 } from "../../types";
 import { pollutants } from "../../constants/pollutants";
 import { NebuleAirService } from "../../services/NebuleAirService";
@@ -125,7 +123,6 @@ const NebuleAirSidePanel: React.FC<NebuleAirSidePanelProps> = ({
   });
 
   const [showPollutantsList, setShowPollutantsList] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
   const loadingRef = useRef(false);
   const initialLoadDoneRef = useRef<string | null>(null);
   const stationIdRef = useRef<string | null>(null);
@@ -340,7 +337,6 @@ const NebuleAirSidePanel: React.FC<NebuleAirSidePanelProps> = ({
         }));
 
         // Réinitialiser le flag de chargement
-        setIsLoading(false);
         loadingRef.current = false;
       } catch (error) {
         console.error(
@@ -354,7 +350,6 @@ const NebuleAirSidePanel: React.FC<NebuleAirSidePanelProps> = ({
         }));
 
         // Réinitialiser le flag de chargement en cas d'erreur
-        setIsLoading(false);
         loadingRef.current = false;
       }
     },
@@ -374,7 +369,6 @@ const NebuleAirSidePanel: React.FC<NebuleAirSidePanelProps> = ({
         loading: false,
         error: null,
       }));
-      setIsLoading(false);
       loadingRef.current = false;
       initialLoadDoneRef.current = null;
       // Réinitialiser les états de modélisation quand le panel est fermé
@@ -465,7 +459,6 @@ const NebuleAirSidePanel: React.FC<NebuleAirSidePanelProps> = ({
           requestAnimationFrame(() => {
             if (!loadingRef.current && initialLoadDoneRef.current !== loadKey) {
               loadingRef.current = true;
-              setIsLoading(true);
               initialLoadDoneRef.current = loadKey;
               loadHistoricalData(
                 selectedStation,
@@ -544,9 +537,6 @@ const NebuleAirSidePanel: React.FC<NebuleAirSidePanelProps> = ({
     // 4. Le pas de temps est horaire
     // 5. L'état a vraiment changé
 
-    const coordsKey = stationCoordinates
-      ? `${stationCoordinates.latitude},${stationCoordinates.longitude}`
-      : null;
     const currentState = {
       showModeling,
       hasCoords: !!stationCoordinates,

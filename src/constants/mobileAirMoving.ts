@@ -3,10 +3,6 @@ import type { MobileAirMovingMode } from '../types';
 /** Code 4 = mesure fixe (un seul point carte, pas de polyline). */
 export const MOBILE_AIR_MOVING_FIXED: MobileAirMovingMode = 4;
 
-export const MOBILE_AIR_MOVING_MODES: readonly MobileAirMovingMode[] = [
-  0, 1, 2, 3, 4,
-] as const;
-
 export const isFixedMobileAirSession = (
   moving: MobileAirMovingMode | null | undefined
 ): boolean => moving === MOBILE_AIR_MOVING_FIXED;

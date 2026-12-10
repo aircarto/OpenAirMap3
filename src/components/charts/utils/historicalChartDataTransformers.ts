@@ -200,8 +200,6 @@ export const fillGapsInData = (data: any[], timeStep?: string): any[] => {
   // Construire le tableau final avec les gaps remplis
   // Selon la doc amCharts: insérer des valeurs null pour créer des gaps avec connect: false
   const filledData: any[] = [];
-  let gapCount = 0;
-  let dataPointCount = 0;
 
   expectedTimestamps.forEach((expectedTs) => {
     const existingPoint = dataMap.get(expectedTs);
@@ -214,7 +212,6 @@ export const fillGapsInData = (data: any[], timeStep?: string): any[] => {
         timestampValue: expectedTs, // Utiliser le timestamp arrondi attendu
       };
       filledData.push(point);
-      dataPointCount++;
     } else {
       // Gap détecté : créer un point avec des valeurs null
       // Selon la doc amCharts, les valeurs null créent des gaps avec connect: false
@@ -245,7 +242,6 @@ export const fillGapsInData = (data: any[], timeStep?: string): any[] => {
       }
 
       filledData.push(gapPoint);
-      gapCount++;
     }
   });
 
@@ -285,7 +281,6 @@ export const transformComparisonData = (
   // Créer les points de données
   const transformedData = sortedTimestamps.map(
     ([timestampMs, originalTimestamp]) => {
-      const date = new Date(timestampMs);
       const timestamp = formatTimestamp(originalTimestamp, isMobile);
 
       const point: any = {
@@ -378,24 +373,6 @@ export const transformNormalData = (
   const sortedTimestamps = Array.from(allTimestamps).sort((a, b) => {
     return normalizeTimestamp(a) - normalizeTimestamp(b);
   });
-
-  // Log pour déboguer les problèmes de pas de temps
-  if (selectedPollutants.includes("pm25") && sortedTimestamps.length > 0) {
-    const firstTs = normalizeTimestamp(sortedTimestamps[0]);
-    const lastTs = normalizeTimestamp(
-      sortedTimestamps[sortedTimestamps.length - 1]
-    );
-    const timeDiff = lastTs - firstTs;
-    const hours = timeDiff / (60 * 60 * 1000);
-    const expectedPoints =
-      timeStep === "quartHeure"
-        ? hours * 4
-        : timeStep === "heure"
-        ? hours
-        : timeStep === "jour"
-        ? hours / 24
-        : sortedTimestamps.length;
-  }
 
   // Créer les points de données
   const transformedData = sortedTimestamps.map((timestamp) => {

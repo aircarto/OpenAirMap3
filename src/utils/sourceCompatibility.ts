@@ -1,5 +1,4 @@
 import { sources } from "../constants/sources";
-import { pasDeTemps } from "../constants/timeSteps";
 
 /**
  * Vérifie si une source est compatible avec le pas de temps actuel
@@ -105,14 +104,6 @@ export const getSupportedTimeStepsForSource = (
 };
 
 /**
- * Obtient les noms d'affichage des pas de temps supportés
- */
-export const getSupportedTimeStepNames = (sourceCode: string): string[] => {
-  const supportedSteps = getSupportedTimeStepsForSource(sourceCode);
-  return supportedSteps.map((step) => pasDeTemps[step]?.name || step);
-};
-
-/**
  * Obtient le premier pas de temps compatible pour une source
  */
 export const getFirstCompatibleTimeStep = (sourceCode: string): string | null => {
@@ -122,6 +113,4 @@ export const getFirstCompatibleTimeStep = (sourceCode: string): string | null =>
   }
   return null;
 };
-
-
 

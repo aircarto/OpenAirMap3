@@ -7,7 +7,6 @@ import i18n from "i18next";
 import * as am5 from "@amcharts/amcharts5";
 import * as am5xy from "@amcharts/amcharts5/xy";
 import am5themes_Animated from "@amcharts/amcharts5/themes/Animated";
-import { QUALITY_COLORS } from "../../../constants/qualityColors";
 import { SeriesConfig } from "../utils/historicalChartConfig";
 import {
   createLineSeries,

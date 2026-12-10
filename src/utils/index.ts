@@ -26,9 +26,4 @@ export function getAirQualityLevel(value: number, thresholds: Seuils): string {
 }
 
 // Import de la fonction centralisée depuis les constantes
-export {
-  getMarkerPath,
-  getAvailableLevels,
-  getDefaultLevel,
-  markerExists,
-} from "../constants/markers";
+export { getMarkerPath } from "../constants/markers";

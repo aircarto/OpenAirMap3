@@ -431,24 +431,6 @@ export const createWildfireIcon = (
   });
 };
 
-/**
- * Formate la date d'un signalement d'incendie
- */
-export const formatWildfireDate = (report: WildfireReport): string => {
-  if (report.date) {
-    return new Date(report.date).toLocaleString("fr-FR", {
-      day: "2-digit",
-      month: "2-digit",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-  }
-
-  return report.dateText;
-};
-
-
 /** Diamètre (px) du repère d'ancien emplacement. */
 export const PAST_LOCATION_ICON_SIZE = 28;
 

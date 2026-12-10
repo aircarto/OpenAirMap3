@@ -313,8 +313,6 @@ export class AtmoRefService extends BaseDataService {
   // Méthode pour récupérer toutes les stations avec cache STATIQUE partagé et verrou
   private async getCachedAllStations(): Promise<AtmoRefStation[]> {
     const now = Date.now();
-    const cacheAge = AtmoRefService.lastStationsFetch ? 
-      Math.round((now - AtmoRefService.lastStationsFetch) / 1000) : null;
     const cacheValid = AtmoRefService.stationsCache &&
       now - AtmoRefService.lastStationsFetch < AtmoRefService.STATIONS_CACHE_DURATION;
 

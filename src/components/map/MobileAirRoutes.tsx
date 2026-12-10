@@ -84,13 +84,6 @@ const MobileAirRoutes: React.FC<MobileAirRoutesProps> = memo(
     if (!isPollutantSupported) {
       return null;
     }
-    // Fonction pour générer un identifiant unique pour un point
-    const getPointId = (point: MobileAirDataPoint): string => {
-      return `${point.sensorId}-${point.sessionId}-${
-        point.time
-      }-${point.lat.toFixed(6)}-${point.lon.toFixed(6)}`;
-    };
-
     // Fonction pour comparer deux points avec une tolérance appropriée
     // Doit être identique à celle dans MobileAirDetailPanel pour la cohérence
     const isSamePoint = (
@@ -189,29 +182,6 @@ const MobileAirRoutes: React.FC<MobileAirRoutesProps> = memo(
         pm10: "PM10",
       };
       return mapping[pollutant] || "PM25";
-    };
-
-    // Fonction pour formater la durée
-    const formatDuration = (minutes: number): string => {
-      if (minutes < 60) {
-        return `${Math.round(minutes)} min`;
-      } else {
-        const hours = Math.floor(minutes / 60);
-        const remainingMinutes = Math.round(minutes % 60);
-        return `${hours}h ${remainingMinutes}min`;
-      }
-    };
-
-    // Fonction pour formater la date
-    const formatDate = (dateString: string): string => {
-      const date = new Date(dateString);
-      return date.toLocaleString("fr-FR", {
-        day: "2-digit",
-        month: "2-digit",
-        year: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-      });
     };
 
     return (
