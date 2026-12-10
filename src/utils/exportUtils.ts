@@ -659,16 +659,17 @@ export const exportDataAsCSV = (
             values.push(value !== undefined && value !== null ? value : "");
           });
         } else if (source === "atmoMicro") {
-          // AtmoMicro : données corrigées et brutes
+          // AtmoMicro : données corrigées et brutes (`??` : une mesure à 0 est
+          // une vraie valeur, pas une cellule vide)
           selectedPollutants.forEach((pollutant) => {
-            values.push(row[`${pollutant}_corrected`] || "");
-            values.push(row[`${pollutant}_raw`] || "");
+            values.push(row[`${pollutant}_corrected`] ?? "");
+            values.push(row[`${pollutant}_raw`] ?? "");
           });
         } else {
           // Autres sources (AtmoRef, MobileAir, NebuleAir, etc.) : lire directement
           // depuis la clé du polluant (pas de distinction _corrected/_raw)
           selectedPollutants.forEach((pollutant) => {
-            values.push(row[pollutant] || "");
+            values.push(row[pollutant] ?? "");
           });
         }
 
