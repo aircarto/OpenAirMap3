@@ -46,6 +46,56 @@ export const getDateRange = (
 };
 
 /**
+ * Numéro du dernier chargement de comparaison. Le handler est recréé à chaque
+ * rendu de la carte : le compteur vit donc au niveau du module (une seule
+ * comparaison à la fois dans l'application).
+ */
+let latestComparisonRequestId = 0;
+
+/**
+ * Charge les mesures d'une station pour la comparaison.
+ */
+const fetchStationComparisonData = async (
+  station: StationInfo,
+  pollutant: string,
+  timeStep: string,
+  startDate: string,
+  endDate: string
+): Promise<any[]> => {
+  if (station.source === "atmoRef") {
+    const atmoRefService = DataServiceFactory.getService('atmoRef') as AtmoRefService;
+    return atmoRefService.fetchHistoricalData({
+      stationId: station.id,
+      pollutant,
+      timeStep,
+      startDate,
+      endDate,
+    });
+  }
+  if (station.source === "atmoMicro") {
+    const atmoMicroService = DataServiceFactory.getService('atmoMicro') as AtmoMicroLikeService;
+    return atmoMicroService.fetchHistoricalData({
+      siteId: station.id,
+      pollutant,
+      timeStep,
+      startDate,
+      endDate,
+    });
+  }
+  if (station.source === "nebuleair") {
+    const nebuleAirService = DataServiceFactory.getService('nebuleair') as NebuleAirService;
+    return nebuleAirService.fetchHistoricalData({
+      sensorId: station.id,
+      pollutant,
+      timeStep,
+      startDate,
+      endDate,
+    });
+  }
+  return [];
+};
+
+/**
  * Crée un handler pour charger les données de comparaison
  */
 export const createLoadComparisonDataHandler = (
@@ -57,50 +107,35 @@ export const createLoadComparisonDataHandler = (
     timeRange: any,
     timeStep: string
   ) => {
+    // Une réponse arrivée après un chargement plus récent (autre polluant,
+    // autre période) est ignorée : sinon la plus lente gagnait.
+    const requestId = ++latestComparisonRequestId;
+    const isStale = () => requestId !== latestComparisonRequestId;
+
     setComparisonState((prev) => ({ ...prev, loading: true, error: null }));
 
     try {
       const { startDate, endDate } = getDateRange(timeRange);
+
+      // Stations chargées en parallèle (elles l'étaient l'une après l'autre).
+      const results = await Promise.all(
+        stations.map((station) =>
+          fetchStationComparisonData(
+            station,
+            pollutant,
+            timeStep,
+            startDate,
+            endDate
+          )
+        )
+      );
+      if (isStale()) return;
+
       const newComparisonData: Record<string, Record<string, any[]>> = {};
-
-      // Charger les données pour chaque station
-      for (const station of stations) {
-        let stationData: any[] = [];
-
-        if (station.source === "atmoRef") {
-          const atmoRefService = DataServiceFactory.getService('atmoRef') as AtmoRefService;
-          stationData = await atmoRefService.fetchHistoricalData({
-            stationId: station.id,
-            pollutant,
-            timeStep,
-            startDate,
-            endDate,
-          });
-        } else if (station.source === "atmoMicro") {
-          const atmoMicroService = DataServiceFactory.getService('atmoMicro') as AtmoMicroLikeService;
-          stationData = await atmoMicroService.fetchHistoricalData({
-            siteId: station.id,
-            pollutant,
-            timeStep,
-            startDate,
-            endDate,
-          });
-        } else if (station.source === "nebuleair") {
-          const nebuleAirService = DataServiceFactory.getService('nebuleair') as NebuleAirService;
-          stationData = await nebuleAirService.fetchHistoricalData({
-            sensorId: station.id,
-            pollutant,
-            timeStep,
-            startDate,
-            endDate,
-          });
-        }
-
-        if (!newComparisonData[pollutant]) {
-          newComparisonData[pollutant] = {};
-        }
-        newComparisonData[pollutant][station.id] = stationData;
-      }
+      stations.forEach((station, index) => {
+        newComparisonData[pollutant] ??= {};
+        newComparisonData[pollutant][station.id] = results[index];
+      });
 
       setComparisonState((prev) => ({
         ...prev,
@@ -111,6 +146,7 @@ export const createLoadComparisonDataHandler = (
         loading: false,
       }));
     } catch (error) {
+      if (isStale()) return;
       console.error(
         "Erreur lors du chargement des données de comparaison:",
         error
