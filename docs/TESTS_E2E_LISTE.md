@@ -102,7 +102,7 @@ Contrôle de recherche (adresse / station). Viewport : 1280×720.
 
 | # | Nom du test | Ce qui est vérifié |
 |---|-------------|--------------------|
-| 1 | **Ouvrir le contrôle de recherche, saisir une requête, vérifier résultats ou message** | Clic sur le bouton « Ouvrir la recherche / Open search / … » → le champ de recherche (placeholder du type « Rechercher / adresse / station / capteur ») est visible ; saisie « Paris » ; après 2 s, le champ reste visible et éditable. Vérifie que l’UI ne plante pas et que le champ reste utilisable. |
+| 1 | **Une adresse saisie apparaît en résultat et pose un repère sur la carte** | La réponse de la BAN (`api-adresse.data.gouv.fr`) est simulée par `page.route`. Clic sur « Open search » → le champ a le focus ; saisie d'une adresse → la requête BAN part avec cette requête ; le résultat simulé s'affiche ; clic dessus → la liste se ferme, le champ se vide et le repère de recherche (marqueur Leaflet par défaut) apparaît sur la carte. Seule la réponse BAN est simulée, les sources de mesure restent live. |
 
 ---
 

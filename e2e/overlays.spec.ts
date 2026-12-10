@@ -156,13 +156,14 @@ test.describe("Surfaces flottantes de la carte", () => {
     await expect(panel).toBeVisible({ timeout: 5000 });
 
     // Les couches feux vivent dans le sous-menu « Incendie », replié par défaut.
-    const fireGroup = panel.locator("button[aria-expanded]").nth(1);
+    const fireGroup = page.getByTestId("basemap-group-fire");
     await fireGroup.click();
     await expect(fireGroup).toHaveAttribute("aria-expanded", "true");
 
     for (const name of [/hotspots|chaleur/i, /burned|brûl/i]) {
       const toggle = panel.getByRole("button", { name }).first();
-      if (await toggle.count()) await toggle.click();
+      await expect(toggle).toBeVisible();
+      await toggle.click();
     }
     await page.keyboard.press("Escape");
 
