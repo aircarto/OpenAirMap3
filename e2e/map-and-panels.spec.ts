@@ -1,10 +1,16 @@
 import { test, expect } from "@playwright/test";
 import { seedToursCompleted } from "./tourSetup";
+import { appUrl } from "./appUrl";
 
 test.describe("Carte et side panels", () => {
+  // Attentes cumulées au-delà des 30 s par défaut : chargement de la carte, puis
+  // marqueurs venus des API live (jusqu'à 25 s). À ramener au défaut une fois
+  // les sources de données simulées.
+  test.describe.configure({ timeout: 90_000 });
+
   test.beforeEach(async ({ page }) => {
     await seedToursCompleted(page);
-    await page.goto("/");
+    await page.goto(appUrl());
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible({
       timeout: 15000,
     });

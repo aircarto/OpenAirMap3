@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { seedToursCompleted } from "./tourSetup";
+import { appUrl } from "./appUrl";
 
 /**
  * Le rail a deux largeurs en vertical : 72 px au repos, 60 px quand un panneau
@@ -30,13 +31,18 @@ const itemWidth = async (page: Page): Promise<number> =>
 const load = async (page: Page, width: number, height: number) => {
   await seedToursCompleted(page);
   await page.setViewportSize({ width, height });
-  await page.goto("/");
+  await page.goto(appUrl());
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible({
     timeout: 15000,
   });
 };
 
 test.describe("Largeur du rail de contrôles", () => {
+  // Attentes cumulées au-delà des 30 s par défaut : chargement de la carte, puis
+  // marqueurs venus des API live (jusqu'à 25 s). À ramener au défaut une fois
+  // les sources de données simulées.
+  test.describe.configure({ timeout: 90_000 });
+
   test("vertical au repos : 72 px, items de 56 px", async ({ page }) => {
     await load(page, 1280, 800);
     expect(await railWidth(page)).toBe(72);

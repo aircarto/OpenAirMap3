@@ -18,6 +18,8 @@ export interface LayerDisclosureProps {
    */
   activeLabel?: string;
   defaultOpen?: boolean;
+  /** `data-testid` du bouton d'en-tête */
+  testId?: string;
   children: React.ReactNode;
 }
 
@@ -40,6 +42,7 @@ export const LayerDisclosure: React.FC<LayerDisclosureProps> = ({
   active = false,
   activeLabel,
   defaultOpen = false,
+  testId,
   children,
 }) => {
   const [isOpen, setIsOpen] = useState(defaultOpen);
@@ -52,6 +55,7 @@ export const LayerDisclosure: React.FC<LayerDisclosureProps> = ({
         onClick={() => setIsOpen((open) => !open)}
         aria-expanded={isOpen}
         aria-controls={contentId}
+        data-testid={testId}
         className={cn(
           "flex w-full items-center gap-1.5 rounded px-2.5 py-1.5 text-xs font-medium transition-colors",
           active

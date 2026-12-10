@@ -120,7 +120,7 @@ CI (GitHub Actions/GitLab CI) : jobs parallèles `lint`, `unit`, `e2e`. Utilise
 - `e2e/map-and-panels.spec.ts` – carte et side panels (marqueurs, ouverture/fermeture panel station) ; `test.skip()` si aucun marqueur (API vide/lente).
 - `e2e/signalair-mobileair.spec.ts` – dépliants SignalAir et MobileAir du menu Sources (dépliage, sélection par défaut, bouton Charger) ; timeouts longs, assertions souples.
 - `e2e/search.spec.ts` – recherche (ouverture, saisie, champ restant utilisable).
-- `e2e/errors.spec.ts` – (optionnel) simulation 500 sur une API, vérification bannière erreur.
+- *(À écrire)* gestion des erreurs : simulation 500 sur une API, vérification d'un message d'erreur. L'ancien `e2e/errors.spec.ts`, toujours sauté, a été supprimé.
 
 **Scripts** : `npm run test:e2e` (tout) ; `npm run test:e2e:smoke` (phase smoke uniquement, exécution rapide en CI) ; `npm run test:e2e:a11y` (a11y uniquement).
 

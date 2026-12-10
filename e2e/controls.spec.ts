@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { seedToursCompleted } from "./tourSetup";
+import { appUrl } from "./appUrl";
 
 /**
  * Les contrôles vivent dans le rail flottant de la carte, plus dans un header.
@@ -15,7 +16,7 @@ test.describe("Contrôles du rail de carte", () => {
 
   test.beforeEach(async ({ page }) => {
     await seedToursCompleted(page);
-    await page.goto("/");
+    await page.goto(appUrl());
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible({
       timeout: 15000,
     });
@@ -138,11 +139,15 @@ test.describe("Contrôles du rail de carte", () => {
     });
     expect(hitsPanel).toBe(true);
 
-    // Et surtout : choisir un fond change effectivement le fond de carte.
+    // Et surtout : choisir un fond change effectivement le fond de carte. Les
+    // styles de fond vivent dans le dépliant « Fond de carte », replié par défaut.
     const labelBefore = await trigger.getAttribute("aria-label");
-    await page.getByRole("button", { name: /satellite/i }).first().click();
+    await page.getByTestId("basemap-group-basemap").click();
+    await panel.getByRole("button", { name: /satellite/i }).first().click();
     await expect(trigger).not.toHaveAttribute("aria-label", labelBefore!);
-    await expect(panel).toHaveCount(0);
+    // Le panneau reste ouvert : le choix vit dans un sous-menu, et l'utilisateur
+    // peut enchaîner avec un calque sans rouvrir (cf. handleLayerSelect).
+    await expect(panel).toBeVisible();
 
     // Le chrome s'opacifie sur imagerie sombre, sans basculer de thème
     await expect(page.locator("#main-content")).toHaveAttribute(
@@ -158,12 +163,14 @@ test.describe("Contrôles du rail de carte", () => {
     const panel = page.locator("[data-radix-popper-content-wrapper]");
     await expect(panel).toBeVisible({ timeout: 5000 });
 
-    const layerToggle = page
-      .getByRole("button", { name: /communal|découpage|boundaries/i })
+    // Le découpage communal est dans le dépliant « Fond de carte », replié par
+    // défaut. L'ancienne version sautait le test quand elle ne trouvait pas le
+    // bouton, ce qui arrivait toujours depuis l'introduction du dépliant.
+    await page.getByTestId("basemap-group-basemap").click();
+    const layerToggle = panel
+      .getByRole("button", { name: /communal|découpage/i })
       .first();
-    if (!(await layerToggle.count())) {
-      test.skip(true, "Aucun calque optionnel disponible");
-    }
+    await expect(layerToggle).toBeVisible();
     await layerToggle.click();
     // Un calque n'est pas un choix exclusif : le panneau doit rester ouvert pour
     // permettre d'en activer plusieurs.
@@ -178,17 +185,23 @@ test.describe("Contrôles du rail de carte", () => {
     // La modélisation n'est plus un item du rail : elle vit dans ce panneau.
     await expect(page.getByTestId("rail-modeling-trigger")).toHaveCount(0);
 
-    const disclosures = panel.locator("button[aria-expanded]");
-    await expect(disclosures).toHaveCount(2);
+    // Le nombre de dépliants varie : Trafic et Zones n'apparaissent que si leurs
+    // couches sont disponibles. On vise donc ceux du scénario par leur testid.
+    const modeling = page.getByTestId("basemap-group-modeling");
+    const fire = page.getByTestId("basemap-group-fire");
+    await expect(modeling).toBeVisible();
+    await expect(fire).toBeVisible();
 
-    // Replié par défaut, et chaque en-tête pilote une région identifiée
-    for (let i = 0; i < 2; i++) {
+    // Tous repliés par défaut, et chaque en-tête pilote une région identifiée
+    const disclosures = panel.locator("button[aria-expanded]");
+    const total = await disclosures.count();
+    expect(total).toBeGreaterThanOrEqual(3);
+    for (let i = 0; i < total; i++) {
       await expect(disclosures.nth(i)).toHaveAttribute("aria-expanded", "false");
       await expect(disclosures.nth(i)).toHaveAttribute("aria-controls", /.+/);
     }
 
     // Modélisation : déplier, choisir une couche, le panneau reste ouvert
-    const modeling = disclosures.first();
     await modeling.click();
     await expect(modeling).toHaveAttribute("aria-expanded", "true");
 
@@ -207,8 +220,8 @@ test.describe("Contrôles du rail de carte", () => {
     await expect(wind).toHaveAttribute("aria-pressed", "false");
 
     // Incendie : déplier expose les couches EFFIS
-    await disclosures.nth(1).click();
-    await expect(disclosures.nth(1)).toHaveAttribute("aria-expanded", "true");
+    await fire.click();
+    await expect(fire).toHaveAttribute("aria-expanded", "true");
     await expect(
       panel.getByRole("button", { name: /hotspots|chaleur/i }).first()
     ).toBeVisible();

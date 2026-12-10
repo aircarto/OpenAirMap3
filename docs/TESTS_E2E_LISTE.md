@@ -4,6 +4,26 @@ Ce document décrit chaque scénario testé par la suite Playwright (end-to-end)
 
 **Lancer les tests :** `npm run test:e2e` (tout) | `npm run test:e2e:smoke` (smoke uniquement) | `npm run test:e2e:a11y` (accessibilité uniquement).
 
+> **Document en partie obsolète** : les tableaux ci-dessous datent d'avant le rail de contrôles et ne
+> listent pas toutes les specs (campaigns, chart-timestep, overlays, panel-scroll, rail-width). Les
+> conventions qui suivent, elles, sont à jour (2026-12-10).
+
+## Conventions
+
+- **Charger la carte avec `page.goto(appUrl())`** (`e2e/appUrl.ts`), jamais `page.goto("/")`. Le pas de
+  temps d'ouverture dépend de `NEXT_PUBLIC_DEFAULT_TIME_STEP` : un `.env` réglé sur `instantane` ouvre
+  l'app en Scan (pas de TimeBar, SignalAir désactivé). `appUrl()` fige `timeStep=heure` par l'URL, ce qui
+  vaut aussi quand Playwright réutilise un serveur de dev déjà lancé.
+- **Appeler `seedToursCompleted(page)`** (`e2e/tourSetup.ts`) avant `goto` : sinon le tour guidé démarre
+  et son overlay intercepte les clics.
+- **Locale** : `en-US` par défaut (`playwright.config.ts`). Une spec qui vérifie des libellés français
+  pose `test.use({ locale: "fr-FR" })`. Préférer `data-testid` et rôles aux textes.
+- **Specs dépendantes des marqueurs** (map-and-panels, panel-scroll, rail-width) : timeout de 90 s, et
+  `test.skip` si aucun marqueur n'arrive. Elles dépendent des API live tant que les sources ne sont pas
+  simulées.
+- Pas de test sauté inconditionnellement : `errors.spec.ts` et le test « Mode maintenance » (jamais
+  exécutés) ont été supprimés le 2026-12-10.
+
 ---
 
 ## 1. Smoke et navigation (`e2e/smoke.spec.ts`)
@@ -86,14 +106,6 @@ Contrôle de recherche (adresse / station). Viewport : 1280×720.
 
 ---
 
-## 7. Gestion des erreurs – optionnel (`e2e/errors.spec.ts`)
-
-| # | Nom du test | Ce qui est vérifié |
-|---|-------------|--------------------|
-| 1 | **Simulation 500 sur une API : bannière ou message d’erreur affiché** | **Actuellement toujours ignoré (skip).** À l’origine : interception de `**/api.atmosud.org/**` en 500 → chargement de la page → vérification qu’une bannière ou un texte « erreur / error » (ou `role="alert"`) s’affiche. Skip car l’app peut ne pas afficher d’erreur globale quand une seule source échoue. |
-
----
-
 ## Récapitulatif
 
 | Fichier | Nombre de tests | Dépendance API / skip possible |
@@ -104,7 +116,6 @@ Contrôle de recherche (adresse / station). Viewport : 1280×720.
 | `signalair-mobileair.spec.ts` | 4 | Oui (bouton/panel selon layout) |
 | `a11y.spec.ts` | 4 | 1 test dépend des marqueurs |
 | `search.spec.ts` | 1 | Non |
-| `errors.spec.ts` | 1 | Toujours skip |
 | **Total** | **23** | 4 skips typiques en environnement sans données |
 
 ---

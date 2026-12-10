@@ -336,6 +336,7 @@ const BaseLayerControl: React.FC<BaseLayerControlProps> = ({
             {modelingSlot && (
               <LayerDisclosure
                 label={t("baseLayer.groupModeling")}
+                testId="basemap-group-modeling"
                 active={isModelingActive}
               >
                 {modelingSlot}
@@ -345,6 +346,7 @@ const BaseLayerControl: React.FC<BaseLayerControlProps> = ({
             {/* 2. Incendie : points de chaleur, zones brûlées, feux en cours */}
             <LayerDisclosure
               label={t("baseLayer.groupFire")}
+              testId="basemap-group-fire"
               active={
                 isEffisHotspotsEnabled ||
                 isEffisBurnedAreasEnabled ||
@@ -483,6 +485,7 @@ const BaseLayerControl: React.FC<BaseLayerControlProps> = ({
             {(isBoatLayerAvailable || isPlaneLayerAvailable) && (
               <LayerDisclosure
                 label={t("baseLayer.groupTraffic")}
+                testId="basemap-group-traffic"
                 active={isBoatLayerVisible || isPlaneLayerVisible}
               >
                 <div className="pl-4 pr-1">
@@ -510,6 +513,7 @@ const BaseLayerControl: React.FC<BaseLayerControlProps> = ({
             {zonesVisible && onZoneToggle && (
               <LayerDisclosure
                 label={t("zones.title")}
+                testId="basemap-group-zones"
                 active={ZONE_TYPES.some((zt) => zonesVisible[zt.kind])}
               >
                 <div className="pl-4 pr-1">
@@ -530,6 +534,7 @@ const BaseLayerControl: React.FC<BaseLayerControlProps> = ({
             {/* 3. Fond de carte : styles de fond + découpage communal */}
             <LayerDisclosure
               label={t("baseLayer.groupBaseMap")}
+              testId="basemap-group-basemap"
               hint={getLayerLabel(currentBaseLayer)}
               active={isCommunalLayerEnabled}
             >

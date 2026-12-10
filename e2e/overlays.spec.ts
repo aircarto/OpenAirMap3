@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { seedToursCompleted } from "./tourSetup";
+import { appUrl } from "./appUrl";
 
 /**
  * Non-régression sur une classe de bug rencontrée deux fois pendant la refonte :
@@ -75,7 +76,7 @@ test.describe("Surfaces flottantes de la carte", () => {
 
   test.beforeEach(async ({ page }) => {
     await seedToursCompleted(page);
-    await page.goto("/");
+    await page.goto(appUrl());
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible({
       timeout: 15000,
     });

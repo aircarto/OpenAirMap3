@@ -12,6 +12,10 @@ export default defineConfig({
   reporter: "html",
   use: {
     baseURL: "http://localhost:3000",
+    // i18next suit `navigator.language` : sans locale explicite, l'app s'affiche
+    // dans celle du Chromium lancé, en-US par défaut. Un `describe` qui a besoin
+    // des libellés français pose `test.use({ locale: "fr-FR" })`.
+    locale: "en-US",
     trace: "on-first-retry",
   },
   projects: [

@@ -1,5 +1,6 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { seedToursCompleted } from "./tourSetup";
+import { appUrl } from "./appUrl";
 
 /**
  * Groupe SignalAir et dépliant MobileAir dans le menu Sources du rail.
@@ -25,7 +26,7 @@ import { seedToursCompleted } from "./tourSetup";
 
 const load = async (page: Page) => {
   await seedToursCompleted(page);
-  await page.goto("/");
+  await page.goto(appUrl());
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible({
     timeout: 15000,
   });
@@ -144,7 +145,8 @@ test.describe("SignalAir et MobileAir dans le menu Sources", () => {
     // dépliant, pas les données. Rien qui dépende des capteurs reçus, donc :
     // l'en-tête « Capteurs disponibles » n'est qu'un `aria-label` sur la liste,
     // et il disparaît du DOM pendant le chargement.
-    await expect(body.getByText(/un seul capteur MobileAir/i)).toBeVisible();
+    // `mobileAir.selectionLimitDescription` : « … jusqu'à {{max}} capteurs MobileAir à la fois. »
+    await expect(body.getByText(/jusqu'à \d+ capteurs MobileAir/i)).toBeVisible();
     // `historical.periodLabel`, en-tête du sélecteur de période partagé avec le
     // mode historique.
     await expect(body.getByText(/^Historique$/).first()).toBeVisible();
