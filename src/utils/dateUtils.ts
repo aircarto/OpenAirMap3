@@ -74,3 +74,15 @@ export const formatTooltipDate = (
     return t ? t("tooltip.date.unknown") : "Date inconnue";
   }
 };
+
+/**
+ * Date locale au format YYYY-MM-DD, celui des `<input type="date">`.
+ * `toISOString().split("T")[0]` donne la date UTC : entre minuit et 1 h ou 2 h
+ * à Paris, elle vaut encore la veille.
+ */
+export const toLocalDateInput = (date: Date): string => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+};
