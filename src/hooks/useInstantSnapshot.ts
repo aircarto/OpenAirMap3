@@ -466,6 +466,9 @@ export const useInstantSnapshot = ({
     };
 
     if (inBuffer) {
+      // L'instant est servi par le tampon : un chargement bloquant encore en
+      // vol (instant quitté entre-temps) ne doit plus remplacer le cache.
+      blockingIdRef.current += 1;
       setLoading(false);
       // Pendant le play : prefetch systématique vers le futur (le début
       // de plage ne doit pas déclencher un prefetch « past » inutile).
@@ -543,6 +546,7 @@ export const useInstantSnapshot = ({
       ) &&
       isInstantInBuffer(instant, pending, timeStep)
     ) {
+      blockingIdRef.current += 1;
       applyCache(pending);
       pendingCacheRef.current = null;
       setLoading(false);
