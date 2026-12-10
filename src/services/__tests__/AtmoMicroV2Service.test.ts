@@ -354,6 +354,22 @@ describe("AtmoMicroV2Service", () => {
       });
     });
 
+    it("affiche en gris, et non à 0 actif, une observation sans value_ref (pas de temps « R »)", async () => {
+      mockRoutes(service, {
+        observations: [buildObservation({ value: null, value_raw: null, value_ref: null })],
+        devices: [buildDevice()],
+        locations: [buildLocation()],
+      });
+
+      const result = await service.fetchData(baseParams);
+
+      expect(result).toHaveLength(1);
+      expect(result[0]).toMatchObject({
+        status: "inactive",
+        qualityLevel: "default",
+      });
+    });
+
     it("ne garde que les capteurs mesurant la variable demandée", async () => {
       mockRoutes(service, {
         observations: [],
