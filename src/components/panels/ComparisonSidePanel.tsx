@@ -293,21 +293,37 @@ const ComparisonSidePanel: React.FC<ComparisonSidePanelProps> = ({
 
   // Mode historique : la comparaison suit la période et le pas de temps de la
   // barre de temps, comme les panneaux capteur. À la sortie, retour à la
-  // période par défaut (24 h, pas horaire). Une comparaison ouverte en temps
-  // réel n'est pas rechargée à l'ouverture (clé null des deux côtés).
+  // période par défaut (24 h, pas horaire).
   const historicalKey = historicalMode
     ? `${historicalMode.startDate}|${historicalMode.endDate}|${historicalMode.timeStep}`
     : null;
-  const lastHistoricalKeyRef = useRef<string | null>(null);
+  // undefined : l'effet n'a pas encore tourné depuis le montage.
+  const lastHistoricalKeyRef = useRef<string | null | undefined>(undefined);
 
   useEffect(() => {
     if (!isOpen || comparisonState.comparedStations.length === 0) return;
     if (historicalKey === lastHistoricalKeyRef.current) return;
 
-    const wasHistorical = lastHistoricalKeyRef.current !== null;
+    const isFirstRun = lastHistoricalKeyRef.current === undefined;
+    const wasHistorical = Boolean(lastHistoricalKeyRef.current);
     lastHistoricalKeyRef.current = historicalKey;
 
     if (historicalMode) {
+      if (isFirstRun) {
+        // Au montage, rien à faire si l'effet d'ouverture charge déjà (données
+        // manquantes, chargées sur la période effective) ou si les données
+        // affichées couvrent déjà cette fenêtre (panneau masqué puis rouvert).
+        const loaded =
+          comparisonState.comparisonData[comparisonState.selectedPollutant] ?? {};
+        const willLoadOnOpen = comparisonState.comparedStations.some(
+          (station) => !(station.id in loaded)
+        );
+        const alreadyOnWindow =
+          comparisonState.timeStep === effectiveTimeStep &&
+          JSON.stringify(comparisonState.timeRange) ===
+            JSON.stringify(effectiveTimeRange);
+        if (willLoadOnOpen || alreadyOnWindow) return;
+      }
       onLoadComparisonData(
         comparisonState.comparedStations,
         comparisonState.selectedPollutant,
