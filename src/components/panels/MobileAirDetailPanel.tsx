@@ -106,6 +106,10 @@ const MobileAirDetailPanel: React.FC<MobileAirDetailPanelProps> = ({
   const [localSelectedPollutants, setLocalSelectedPollutants] = useState<string[]>([initialPollutant]);
   const chartRef = useRef<am5xy.XYChart | null>(null);
   const rootRef = useRef<am5.Root | null>(null);
+  // Sondage du curseur : un seul à la fois. Le graphique est recréé quand les
+  // polluants ou la langue changent ; sans arrêter le sondage précédent, il
+  // continuait de tourner sur un graphique détruit.
+  const cursorIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const seriesRefs = useRef<Map<string, am5xy.LineSeries>>(new Map());
   const routeIdRef = useRef<string | null>(null);
   const chartContainerRef = useRef<HTMLDivElement>(null);
@@ -553,7 +557,6 @@ const MobileAirDetailPanel: React.FC<MobileAirDetailPanelProps> = ({
       // Utiliser un intervalle pour vérifier la position du curseur
       // Cette approche fonctionne en vérifiant périodiquement la position du curseur
       let lastHoveredPoint: MobileAirDataPoint | null = null;
-      let cursorCheckInterval: any = null;
       
       const checkCursorPosition = () => {
         if (!cursor || !xAxis) return;
@@ -615,10 +618,10 @@ const MobileAirDetailPanel: React.FC<MobileAirDetailPanelProps> = ({
       };
 
       // Vérifier la position du curseur périodiquement (toutes les 100ms)
-      cursorCheckInterval = setInterval(checkCursorPosition, 100);
-      
-      // Stocker l'intervalle pour le nettoyage
-      (root as any).__cursorCheckInterval = cursorCheckInterval;
+      if (cursorIntervalRef.current) {
+        clearInterval(cursorIntervalRef.current);
+      }
+      cursorIntervalRef.current = setInterval(checkCursorPosition, 100);
 
       // Bulles signalements (après création du chart)
       paintReportBubbles();
@@ -629,11 +632,9 @@ const MobileAirDetailPanel: React.FC<MobileAirDetailPanelProps> = ({
   // Nettoyer l'intervalle du curseur au démontage
   useEffect(() => {
     return () => {
-      if (rootRef.current) {
-        const interval = (rootRef.current as any).__cursorCheckInterval;
-        if (interval) {
-          clearInterval(interval);
-        }
+      if (cursorIntervalRef.current) {
+        clearInterval(cursorIntervalRef.current);
+        cursorIntervalRef.current = null;
       }
     };
   }, []);

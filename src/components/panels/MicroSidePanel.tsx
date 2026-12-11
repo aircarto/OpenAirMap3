@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from "react";
+import React, { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import {
   StationInfo,
@@ -108,6 +108,11 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
     showCorrectionLevels && correctionLevelsAvailable;
   const [sensorTimeStep, setSensorTimeStep] = useState<number | null>(null);
   const stationIdRef = useRef<string | null>(null);
+  // Période historique (ou null) pour laquelle le panneau a été chargé.
+  const historicalKeyRef = useRef<string | null>(null);
+  // Chaque chargement complet prend un numéro ; une réponse arrivée après
+  // un chargement plus récent (autre capteur, autre période) est ignorée.
+  const requestIdRef = useRef(0);
 
   // États pour la modélisation
   const [showModeling, setShowModeling] = useState(false);
@@ -226,6 +231,9 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
       shouldLoadModeling: boolean = false,
       coords: { latitude: number; longitude: number } | null = null
     ) => {
+      const requestId = ++requestIdRef.current;
+      const isStale = () => requestId !== requestIdRef.current;
+
       setState((prev) => ({
         ...prev,
         loading: true,
@@ -248,6 +256,8 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
           });
           newHistoricalData[pollutant] = data;
         }
+
+        if (isStale()) return;
 
         const hasData = Object.values(newHistoricalData).some(
           (dataPoints) => dataPoints && dataPoints.length > 0
@@ -302,6 +312,7 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
             );
 
             const modelingResults = await Promise.all(modelingPromises);
+            if (isStale()) return;
             modelingResults.forEach((result) => {
               if (result && result.data.length > 0) {
                 newModelingData[`${result.pollutant}_modeling`] = result.data;
@@ -316,12 +327,15 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
             );
             setModelingData({});
           } finally {
-            setLoadingModeling(false);
+            if (!isStale()) setLoadingModeling(false);
           }
         } else if (!shouldLoadModeling) {
           // Si la modélisation est désactivée, vider les données
           setModelingData({});
+          setLoadingModeling(false);
         }
+
+        if (isStale()) return;
 
         // Les données affichées correspondent désormais à ce pas de temps.
         // Même lot de mises à jour que celui des données : le graphique ne voit
@@ -330,7 +344,10 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
 
         setState((prev) => ({
           ...prev,
-          historicalData: { ...prev.historicalData, ...newHistoricalData },
+          // Remplacer, pas fusionner : un polluant désélectionné garderait
+          // sinon les données de l'ancienne période et serait réaffiché tel
+          // quel à sa resélection.
+          historicalData: newHistoricalData,
           loading: false,
           error: null,
           infoMessage: hasData
@@ -342,6 +359,7 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
           "Erreur lors du chargement des données historiques:",
           error
         );
+        if (isStale()) return;
         setState((prev) => ({
           ...prev,
           loading: false,
@@ -353,9 +371,19 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
     [t, atmoMicroService, modelingService, getEffectiveDateRange]
   );
 
+  // Bornes de l'axe X. Calculées une fois par période et par chargement :
+  // recalculées à chaque rendu (`new Date()`), elles changeaient sans cesse et
+  // le graphique annulait le zoom de l'utilisateur.
+  const chartAxisRange = useMemo(
+    () => getEffectiveDateRange(state.chartControls.timeRange),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- historicalData : recaler la fenêtre glissante à chaque chargement
+    [getEffectiveDateRange, state.chartControls.timeRange, state.historicalData]
+  );
+
   // Mettre à jour l'état uniquement lors de l'ouverture du panel ou du changement de station
   useEffect(() => {
     if (!isOpen) {
+      requestIdRef.current++;
       // Réinitialiser la référence de station quand le panel est fermé
       stationIdRef.current = null;
       setState((prev) => ({
@@ -377,10 +405,14 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
 
     const currentStationId = selectedStation.id;
     const isNewStation = currentStationId !== stationIdRef.current;
+    const historicalKey = historicalMode
+      ? `${historicalMode.startDate}|${historicalMode.endDate}|${historicalMode.timeStep}`
+      : null;
 
     // Initialiser uniquement lors de l'ouverture du panel ou du changement de station
     if (isNewStation) {
       stationIdRef.current = currentStationId;
+      historicalKeyRef.current = historicalKey;
 
       // Déterminer quels polluants sont disponibles dans cette station
       const availablePollutants = getAvailablePollutants();
@@ -481,6 +513,47 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
           defaultTimeStep,
           false, // Ne pas charger la modélisation au chargement initial
           null
+        );
+      }
+    } else if (historicalKey !== historicalKeyRef.current) {
+      // Même capteur, mais le mode historique vient de changer (entrée, sortie
+      // ou autre période) : recharger sur la nouvelle période en gardant les
+      // polluants choisis, sans quoi le panneau verrouillé montrerait encore
+      // l'ancienne période.
+      historicalKeyRef.current = historicalKey;
+      const nextTimeRange: TimeRange = historicalMode
+        ? {
+            type: "custom",
+            custom: {
+              startDate: historicalMode.startDate.split("T")[0],
+              endDate: historicalMode.endDate.split("T")[0],
+            },
+          }
+        : { type: "preset", preset: "24h" };
+      const nextTimeStep = historicalMode
+        ? historicalMode.timeStep
+        : "heure";
+      const pollutants = state.chartControls.selectedPollutants;
+
+      setState((prev) => ({
+        ...prev,
+        isOpen,
+        selectedStation,
+        chartControls: {
+          ...prev.chartControls,
+          timeRange: nextTimeRange,
+          timeStep: nextTimeStep,
+        },
+      }));
+
+      if (pollutants.length > 0) {
+        loadHistoricalData(
+          selectedStation,
+          pollutants,
+          nextTimeRange,
+          nextTimeStep,
+          nextTimeStep === "heure" && showModeling,
+          stationCoordinates
         );
       }
     } else {
@@ -652,6 +725,7 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
             const { startDate, endDate } = getEffectiveDateRange(
               prev.chartControls.timeRange
             );
+            const requestId = requestIdRef.current;
             atmoMicroService
               .fetchHistoricalData({
                 siteId: selectedStation.id,
@@ -661,6 +735,7 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
                 endDate,
               })
               .then((data) => {
+                if (requestId !== requestIdRef.current) return;
                 setState((current) => ({
                   ...current,
                   historicalData: {
@@ -1076,27 +1151,6 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
                 </span>
               </div>
             </div>
-          ) : state.error ? (
-            <div className="flex h-[clamp(16rem,40vh,26rem)] shrink-0 items-center justify-center sm:h-[clamp(18rem,42vh,28rem)] rounded-[var(--r-md)] bg-red-50 sm:min-h-[18rem]">
-              <div className="text-center">
-                <svg
-                  className="w-6 h-6 sm:w-8 sm:h-8 text-red-400 mx-auto mb-2"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-                  />
-                </svg>
-                <p className="text-xs sm:text-sm text-red-600">
-                  {state.error}
-                </p>
-              </div>
-            </div>
           ) : (
             <>
               {/* Polluants et Options avancées — ligne compacte */}
@@ -1328,36 +1382,56 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
                 <CorrectionLevelsInfo className="shrink-0" />
               ) : null}
 
-              <PanelChartBlock
-                loading={state.loading}
-                data={state.historicalData}
-                selectedPollutants={state.chartControls.selectedPollutants}
-                source="atmoMicro"
-                onHasCorrectedDataChange={handleHasCorrectedDataChange}
-                showRawData={showRawData}
-                showCorrectionLevels={effectiveShowCorrectionLevels}
-                stationInfo={selectedStation}
-                timeStep={dataTimeStep}
-                sensorTimeStep={sensorTimeStep}
-                modelingData={
-                  showModeling && Object.keys(modelingData).length > 0
-                    ? modelingData
-                    : undefined
-                }
-                hideThresholdBackgroundForColorblind={
-                  hideThresholdBackgroundForColorblind
-                }
-                playbackMarkerDate={historicalMode?.currentDate}
-                xAxisMin={
-                  getEffectiveDateRange(state.chartControls.timeRange)
-                    .startDate
-                }
-                xAxisMax={
-                  getEffectiveDateRange(state.chartControls.timeRange).endDate
-                }
-                locationStays={locationStays}
-                highlightedLocationId={highlightedLocationId}
-              />
+              {/* Une erreur remplace le graphique seulement : les choix de
+                  polluants et de période restent disponibles pour réessayer. */}
+              {state.error ? (
+                <div className="flex h-[clamp(16rem,40vh,26rem)] shrink-0 items-center justify-center sm:h-[clamp(18rem,42vh,28rem)] rounded-[var(--r-md)] bg-red-50 sm:min-h-[18rem]">
+                  <div className="text-center">
+                    <svg
+                      className="w-6 h-6 sm:w-8 sm:h-8 text-red-400 mx-auto mb-2"
+                      fill="none"
+                      stroke="currentColor"
+                      viewBox="0 0 24 24"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth={2}
+                        d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
+                      />
+                    </svg>
+                    <p className="text-xs sm:text-sm text-red-600">
+                      {state.error}
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <PanelChartBlock
+                  loading={state.loading}
+                  data={state.historicalData}
+                  selectedPollutants={state.chartControls.selectedPollutants}
+                  source="atmoMicro"
+                  onHasCorrectedDataChange={handleHasCorrectedDataChange}
+                  showRawData={showRawData}
+                  showCorrectionLevels={effectiveShowCorrectionLevels}
+                  stationInfo={selectedStation}
+                  timeStep={dataTimeStep}
+                  sensorTimeStep={sensorTimeStep}
+                  modelingData={
+                    showModeling && Object.keys(modelingData).length > 0
+                      ? modelingData
+                      : undefined
+                  }
+                  hideThresholdBackgroundForColorblind={
+                    hideThresholdBackgroundForColorblind
+                  }
+                  playbackMarkerDate={historicalMode?.currentDate}
+                  xAxisMin={chartAxisRange.startDate}
+                  xAxisMax={chartAxisRange.endDate}
+                  locationStays={locationStays}
+                  highlightedLocationId={highlightedLocationId}
+                />
+              )}
 
               <ChartTimeControls
                 timeRange={state.chartControls.timeRange}
