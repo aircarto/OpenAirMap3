@@ -598,8 +598,10 @@ export const createSlimYScrollbar = (
     marginBottom: margins.bottom,
   });
 
+  // Typé Graphics, mais amCharts crée un RoundedRectangle (Scrollbar.js) :
+  // l'instanceof restreint le type pour les coins arrondis.
   const track = scrollbar.get('background');
-  if (track) {
+  if (track instanceof am5.RoundedRectangle) {
     track.setAll({
       fill: am5.color(0x94a3b8),
       fillOpacity: 0.18,
@@ -640,7 +642,7 @@ export const createSlimYScrollbar = (
     });
 
     const bg = grip.get('background');
-    if (bg) {
+    if (bg instanceof am5.RoundedRectangle) {
       bg.setAll({
         fill: am5.color(0x475569),
         fillOpacity: 0.85,

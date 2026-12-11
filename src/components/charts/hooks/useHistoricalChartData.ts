@@ -4,7 +4,7 @@
 
 import { useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { HistoricalDataPoint, StationInfo } from "../../../types";
+import { HistoricalDataPoint } from "../../../types";
 import {
   transformData,
   groupPollutantsByUnit,

@@ -522,8 +522,6 @@ export class AtmoMicroService extends BaseDataService {
   // Méthode pour récupérer tous les sites avec cache STATIQUE partagé et verrou
   private async getCachedAllSites(): Promise<AtmoMicroSite[]> {
     const now = Date.now();
-    const cacheAge = AtmoMicroService.lastSitesFetch ? 
-      Math.round((now - AtmoMicroService.lastSitesFetch) / 1000) : null;
     const cacheValid = AtmoMicroService.sitesCache &&
       now - AtmoMicroService.lastSitesFetch < AtmoMicroService.SITES_CACHE_DURATION;
 

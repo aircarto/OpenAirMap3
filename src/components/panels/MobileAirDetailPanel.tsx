@@ -195,13 +195,6 @@ const MobileAirDetailPanel: React.FC<MobileAirDetailPanelProps> = ({
     });
   }, [i18n.language]);
 
-  // Fonction pour générer un identifiant unique pour un point
-  const getPointId = (point: MobileAirDataPoint): string => {
-    return `${point.sensorId}-${point.sessionId}-${
-      point.time
-    }-${point.lat.toFixed(6)}-${point.lon.toFixed(6)}`;
-  };
-
   // Fonction pour comparer deux points avec une tolérance appropriée
   const isSamePoint = (
     point1: MobileAirDataPoint,
@@ -514,37 +507,6 @@ const MobileAirDetailPanel: React.FC<MobileAirDetailPanelProps> = ({
       cursor.lineX.set("strokeWidth", 2);
       cursor.lineX.set("strokeDasharray", [5, 5]);
 
-      // Fonction pour trouver et mettre en évidence le point le plus proche
-      const findAndHighlightPoint = (xValue: number) => {
-        let closestPoint: MobileAirDataPoint | null = null;
-        let minDistance = Infinity;
-
-        // Parcourir toutes les séries pour trouver le point le plus proche
-        chart.series.each((seriesItem) => {
-          const lineSeries = seriesItem as am5xy.LineSeries;
-          const dataItemsArray = Array.from(lineSeries.dataItems);
-          for (const dataItem of dataItemsArray) {
-            const itemX = (dataItem as any).get("valueX") as number;
-            if (itemX !== undefined) {
-              const distance = Math.abs(itemX - xValue);
-              if (distance < minDistance) {
-                minDistance = distance;
-                const data = dataItem.dataContext as { point: MobileAirDataPoint };
-                if (data && data.point) {
-                  closestPoint = data.point;
-                }
-              }
-            }
-          }
-        });
-
-        if (closestPoint) {
-          setHoveredPoint(closestPoint);
-          if (onPointHover) {
-            onPointHover(closestPoint);
-          }
-        }
-      };
 
       // Gérer les événements du curseur pour mettre en évidence les points
       // Ajouter des bullets interactifs sur chaque série

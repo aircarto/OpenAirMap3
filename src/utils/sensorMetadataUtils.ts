@@ -25,7 +25,6 @@ export const getSensorMetadata = async (
 ): Promise<SensorMetadata> => {
   const cacheKey = `${device.source}-${device.id}`;
 
-
   // Vérifier le cache
   if (metadataCache.has(cacheKey)) {
     return metadataCache.get(cacheKey)!;
@@ -124,12 +123,5 @@ export const getSensorMetadata = async (
   }, 30 * 60 * 1000); // 30 minutes - métadonnées changent rarement
 
   return metadata;
-};
-
-/**
- * Nettoie le cache des métadonnées
- */
-export const clearMetadataCache = (): void => {
-  metadataCache.clear();
 };
 

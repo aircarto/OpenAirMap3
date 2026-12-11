@@ -8,7 +8,7 @@ import {
   lastCompletedSlotInstant,
   type MapInstant,
 } from '../../utils/mapInstant';
-import type { TemporalDataPoint } from '../../types';
+import type { DataService, TemporalDataPoint } from '../../types';
 
 vi.mock('../../services/DataServiceFactory', () => ({
   DataServiceFactory: {
@@ -47,10 +47,12 @@ describe('useInstantSnapshot', () => {
     fetchTemporalData.mockReset();
     vi.mocked(DataServiceFactory.getService).mockImplementation(
       (code: string) => {
+        // DataService ne déclare que fetchData ; le hook appelle fetchTemporalData
+        // sur les services temporels.
         if (code === 'signalair') {
-          return { fetchData: vi.fn().mockResolvedValue([]) };
+          return { fetchData: vi.fn().mockResolvedValue([]) } as DataService;
         }
-        return { fetchTemporalData };
+        return { fetchTemporalData } as unknown as DataService;
       }
     );
   });

@@ -2,10 +2,8 @@ import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import {
   StationInfo,
-  ChartControls,
   HistoricalDataPoint,
   SidePanelState,
-  ATMOMICRO_POLLUTANT_MAPPING,
   DeviceLocationStay,
   CenterLocationRequest,
 } from "../../types";
@@ -545,9 +543,6 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
     // 4. Le pas de temps est horaire
     // 5. L'état a vraiment changé
 
-    const coordsKey = stationCoordinates
-      ? `${stationCoordinates.latitude},${stationCoordinates.longitude}`
-      : null;
     const currentState = {
       showModeling,
       hasCoords: !!stationCoordinates,

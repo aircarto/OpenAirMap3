@@ -4,15 +4,6 @@ import L from "leaflet";
 import { MeasurementDevice } from "../../types";
 import { getMarkerPath } from "../../utils";
 
-// Déclaration de type pour l'extension Geoportal
-declare module "leaflet" {
-  namespace L {
-    namespace geoportalControl {
-      function SearchEngine(options?: any): any;
-    }
-  }
-}
-
 interface SearchResult {
   type: "sensor" | "address";
   device?: MeasurementDevice;
@@ -386,14 +377,6 @@ const CustomSearchControl: React.FC<CustomSearchControlProps> = ({
           return 15;
         }
     }
-  };
-
-  // Formater la valeur d'un capteur pour l'affichage
-  const formatDeviceValue = (device: MeasurementDevice): string => {
-    if (device.status === "active" && device.value >= 0) {
-      return `${Math.round(device.value)} ${device.unit}`;
-    }
-    return t("search.noData");
   };
 
   // Composant pour afficher le marqueur avec la valeur

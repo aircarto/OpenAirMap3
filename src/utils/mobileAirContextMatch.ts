@@ -1,6 +1,5 @@
 import type {
   MobileAirContextRaw,
-  MobileAirContextType,
   MobileAirDataPoint,
   MobileAirMatchedReport,
   MobileAirRoute,
@@ -8,19 +7,6 @@ import type {
 
 /** Écart max pour apparier un signalement à un point (mail AirCarto). */
 export const MOBILE_AIR_CONTEXT_MATCH_MAX_MS = 2 * 60 * 1000;
-
-export const MOBILE_AIR_CONTEXT_TYPES: readonly MobileAirContextType[] = [
-  'fire',
-  'industrial',
-  'traffic',
-  'neighbourhood',
-  'works',
-  'cleaning',
-  'cooking',
-  'meeting',
-  'fault',
-  'other',
-] as const;
 
 export const mobileAirContextTypeI18nKey = (
   contextType: string
