@@ -76,6 +76,13 @@ const ComparisonSidePanel: React.FC<ComparisonSidePanelProps> = ({
 }) => {
   const { t } = useTranslation();
   const isHistoricalLocked = Boolean(historicalMode);
+  const failedStationIds = useMemo(
+    () => new Set(comparisonState.failedStationIds ?? []),
+    [comparisonState.failedStationIds]
+  );
+  const failedStations = comparisonState.comparedStations.filter((station) =>
+    failedStationIds.has(station.id)
+  );
   // Période et pas de temps à charger. En mode historique, ceux de la barre de
   // temps, sans attendre que l'état de la comparaison les ait enregistrés
   // (il ne le fait qu'à l'arrivée des données) : une station ajoutée ou un
@@ -679,6 +686,11 @@ const ComparisonSidePanel: React.FC<ComparisonSidePanelProps> = ({
                       <p className="truncate text-sm font-medium text-[color:var(--fg)]">
                         {station.name}
                       </p>
+                      {failedStationIds.has(station.id) && (
+                        <p className="truncate text-xs font-medium text-amber-700">
+                          {t("panels.comparisonSidePanel.stationDataUnavailable")}
+                        </p>
+                      )}
                       <p className="truncate text-xs text-[color:var(--fg-muted)]">
                         {station.source === "atmoRef"
                           ? t("panels.comparisonSidePanel.sourceAtmoRef")
@@ -781,27 +793,6 @@ const ComparisonSidePanel: React.FC<ComparisonSidePanelProps> = ({
                 <span className="text-xs text-[color:var(--fg-muted)] sm:text-sm">
                   {t("panels.loadingData")}
                 </span>
-              </div>
-            </div>
-          ) : comparisonState.error ? (
-            <div className="flex h-[clamp(16rem,40vh,26rem)] shrink-0 items-center justify-center sm:h-[clamp(18rem,42vh,28rem)] rounded-[var(--r-md)] bg-red-50 sm:min-h-[18rem]">
-              <div className="text-center">
-                <svg
-                  className="mx-auto mb-2 h-6 w-6 text-red-400 sm:h-8 sm:w-8"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-                  />
-                </svg>
-                <p className="text-xs text-red-600 sm:text-sm">
-                  {comparisonState.error}
-                </p>
               </div>
             </div>
           ) : (
@@ -967,25 +958,69 @@ const ComparisonSidePanel: React.FC<ComparisonSidePanelProps> = ({
                 </div>
               )}
 
-              <PanelChartBlock
-                loading={comparisonState.loading}
-                data={
-                  comparisonState.comparisonData[
-                    comparisonState.selectedPollutant
-                  ] || {}
-                }
-                selectedPollutants={[comparisonState.selectedPollutant]}
-                source="comparison"
-                stations={comparisonState.comparedStations}
-                timeStep={comparisonState.timeStep}
-                onHasCorrectedDataChange={handleHasCorrectedDataChange}
-                showRawData={showRawData}
-                locationStays={chartLocationStays}
-                highlightedLocationId={highlightedLocationId}
-                playbackMarkerDate={historicalMode?.currentDate}
-                xAxisMin={historicalMode?.startDate}
-                xAxisMax={historicalMode?.endDate}
-              />
+              {comparisonState.error ? (
+                <div
+                  role="alert"
+                  className="flex h-[clamp(16rem,40vh,26rem)] shrink-0 items-center justify-center sm:h-[clamp(18rem,42vh,28rem)] rounded-[var(--r-md)] bg-red-50 sm:min-h-[18rem]"
+                >
+                  <div className="text-center">
+                    <svg
+                      className="mx-auto mb-2 h-6 w-6 text-red-400 sm:h-8 sm:w-8"
+                      aria-hidden="true"
+                      fill="none"
+                      stroke="currentColor"
+                      viewBox="0 0 24 24"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth={2}
+                        d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
+                      />
+                    </svg>
+                    <p className="text-xs text-red-600 sm:text-sm">
+                      {t("panels.comparisonSidePanel.loadError")}
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  {/* Échec partiel : les stations chargées sont affichées */}
+                  {failedStations.length > 0 && (
+                    <div
+                      role="status"
+                      className="shrink-0 rounded-[var(--r-md)] border border-amber-200 bg-amber-50 p-2.5 sm:p-3"
+                    >
+                      <p className="text-xs text-amber-800 sm:text-sm">
+                        {t("panels.comparisonSidePanel.partialLoadWarning", {
+                          stations: failedStations
+                            .map((station) => station.name)
+                            .join(", "),
+                        })}
+                      </p>
+                    </div>
+                  )}
+                  <PanelChartBlock
+                    loading={comparisonState.loading}
+                    data={
+                      comparisonState.comparisonData[
+                        comparisonState.selectedPollutant
+                      ] || {}
+                    }
+                    selectedPollutants={[comparisonState.selectedPollutant]}
+                    source="comparison"
+                    stations={comparisonState.comparedStations}
+                    timeStep={comparisonState.timeStep}
+                    onHasCorrectedDataChange={handleHasCorrectedDataChange}
+                    showRawData={showRawData}
+                    locationStays={chartLocationStays}
+                    highlightedLocationId={highlightedLocationId}
+                    playbackMarkerDate={historicalMode?.currentDate}
+                    xAxisMin={historicalMode?.startDate}
+                    xAxisMax={historicalMode?.endDate}
+                  />
+                </>
+              )}
 
               <ChartTimeControls
                 timeRange={comparisonState.timeRange}
