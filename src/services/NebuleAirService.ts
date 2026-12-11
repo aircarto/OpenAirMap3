@@ -9,6 +9,10 @@ import {
 } from "../types";
 import { getAirQualityLevel } from "../utils";
 import { pollutants } from "../constants/pollutants";
+import {
+  extendNebuleAirDailyEnd,
+  normalizeNebuleAirDailyTimestamp,
+} from "../utils/nebuleAirDailyTimestamps";
 
 export class NebuleAirService extends BaseDataService {
   private readonly BASE_URL = this.getApiBaseUrl();
@@ -472,15 +476,18 @@ export class NebuleAirService extends BaseDataService {
       const timeDiffFromNow = Math.abs(now.getTime() - endDate.getTime());
       const fiveMinutes = 5 * 60 * 1000;
 
+      // Convertir le pas de temps au format de l'API
+      const freq = this.convertTimeStepToFreq(params.timeStep);
+      const isDaily = freq === "1d";
+
       let end: string;
       if (timeDiffFromNow <= fiveMinutes) {
         end = "now";
       } else {
-        end = this.formatDateForNebuleAirAPI(endDate);
+        end = this.formatDateForNebuleAirAPI(
+          isDaily ? extendNebuleAirDailyEnd(endDate, now) : endDate
+        );
       }
-
-      // Convertir le pas de temps au format de l'API
-      const freq = this.convertTimeStepToFreq(params.timeStep);
 
       // Construire l'URL pour les données historiques selon l'exemple fourni
       // Encoder les paramètres start et end pour l'URL
@@ -511,8 +518,15 @@ export class NebuleAirService extends BaseDataService {
           );
 
           // Extraire le timestamp (l'API NebuleAir utilise "time")
-          const timestamp =
+          const rawTimestamp =
             dataPoint.timestamp || dataPoint.time || dataPoint.date;
+          const timestamp =
+            isDaily && rawTimestamp
+              ? normalizeNebuleAirDailyTimestamp(
+                  rawTimestamp,
+                  startDate.getTime()
+                )
+              : rawTimestamp;
 
           if (value === null || value === undefined) {
             return null;
@@ -670,8 +684,11 @@ export class NebuleAirService extends BaseDataService {
       // Convertir en Date puis formater au format attendu par l'API NebuleAir (sans millisecondes)
       const startDate = new Date(startDateFormatted);
       const endDate = new Date(endDateFormatted);
+      const isDaily = freq === "1d";
       const start = this.formatDateForNebuleAirAPI(startDate);
-      const end = this.formatDateForNebuleAirAPI(endDate);
+      const end = this.formatDateForNebuleAirAPI(
+        isDaily ? extendNebuleAirDailyEnd(endDate) : endDate
+      );
 
       // Construire l'URL pour récupérer toutes les données des capteurs
       const url = `${
@@ -731,7 +748,14 @@ export class NebuleAirService extends BaseDataService {
         // Parcourir les données temporelles du capteur
         if (Array.isArray(sensorData)) {
           sensorData.forEach((dataPoint: any) => {
-            const timestamp = dataPoint.time || dataPoint.timestamp;
+            const rawTimestamp = dataPoint.time || dataPoint.timestamp;
+            const timestamp =
+              isDaily && rawTimestamp
+                ? normalizeNebuleAirDailyTimestamp(
+                    rawTimestamp,
+                    startDate.getTime()
+                  )
+                : rawTimestamp;
             if (!timestamp) return;
 
             // Extraire la valeur selon le polluant

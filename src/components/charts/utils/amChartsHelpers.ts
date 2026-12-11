@@ -193,6 +193,10 @@ export const createLineSeries = (
       yAxis: yAxis,
       valueYField: seriesConfig.dataKey,
       valueXField: "timestamp",
+      // Point sur sa date (défaut amCharts : milieu de l'intervalle de base,
+      // une demi-heure plus tard en horaire). Les valeurs sont datées en fin
+      // de créneau : la moyenne 10h–11h tombe sur la graduation 11:00.
+      locationX: 0,
       stroke: am5.color(seriesConfig.color),
       visible: true,
     })
@@ -258,6 +262,7 @@ export const createLineSeries = (
     });
     
     return am5.Bullet.new(root, {
+      locationX: 0,
       sprite: circle,
     });
   });
