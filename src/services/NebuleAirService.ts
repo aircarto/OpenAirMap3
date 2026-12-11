@@ -3,7 +3,6 @@ import { isDevRuntime } from "../lib/env";
 import {
   MeasurementDevice,
   NebuleAirSensor,
-  NebuleAirMetadataResponse,
   NEBULEAIR_POLLUTANT_MAPPING,
   NEBULEAIR_TIMESTEP_MAPPING,
   TemporalDataPoint,
@@ -70,8 +69,6 @@ export class NebuleAirService extends BaseDataService {
 
       // Transformer les données en MeasurementDevice
       const devices: MeasurementDevice[] = [];
-      let sensorsWithData = 0;
-      let sensorsWithoutData = 0;
 
       for (const sensor of sensorsData) {
         // Vérifier si le capteur doit être affiché sur la carte
@@ -103,7 +100,6 @@ export class NebuleAirService extends BaseDataService {
 
         if (value === null || value === -1 || !isDataRecent) {
           // Capteur sans donnée valide ou donnée trop ancienne - utiliser le marqueur par défaut
-          sensorsWithoutData++;
           devices.push({
             id: sensor.sensorId,
             name: `NebuleAir ${sensor.sensorId}`,
@@ -119,13 +115,11 @@ export class NebuleAirService extends BaseDataService {
           } as MeasurementDevice & { qualityLevel: string });
         } else {
           // Capteur avec donnée valide et récente - considérer comme actif
-          sensorsWithData++;
           const pollutant = pollutants[params.pollutant];
-          // Utiliser la valeur arrondie pour la cohérence avec l'affichage
-          const roundedValue = Math.round(value);
+          // Qualifiée sur la valeur brute, comme les autres sources
           const qualityLevel =
             pollutant && pollutant.thresholds
-              ? getAirQualityLevel(roundedValue, pollutant.thresholds)
+              ? getAirQualityLevel(value, pollutant.thresholds)
               : "default";
 
           devices.push({
@@ -837,8 +831,6 @@ export class NebuleAirService extends BaseDataService {
   // Méthode pour récupérer les métadonnées avec cache STATIQUE partagé et verrou
   private async getCachedSensorsMetadata(): Promise<NebuleAirSensor[]> {
     const now = Date.now();
-    const cacheAge = NebuleAirService.lastMetadataFetch ? 
-      Math.round((now - NebuleAirService.lastMetadataFetch) / 1000) : null;
     const cacheValid = NebuleAirService.sensorsMetadataCache &&
       now - NebuleAirService.lastMetadataFetch < NebuleAirService.METADATA_CACHE_DURATION;
 

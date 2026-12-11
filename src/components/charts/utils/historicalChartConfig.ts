@@ -4,7 +4,6 @@
 
 import type { TFunction } from "i18next";
 import { pollutants } from "../../../constants/pollutants";
-import { QUALITY_COLORS } from "../../../constants/qualityColors";
 import { areThresholdsEqual } from "./historicalChartUtils";
 import { getPollutantColor } from "./historicalChartUtils";
 

@@ -37,9 +37,6 @@ import {
   isPollutantSupportedForTimeStep,
   getSupportedPollutantsForTimeStep,
 } from "./constants/pollutants";
-import {
-  pasDeTemps,
-} from "./constants/timeSteps";
 import { resolveDomainConfig } from "./lib/domain";
 import {
   buildAppUrlDefaults,
@@ -133,14 +130,6 @@ const AppContent: React.FC = () => {
 
   // Hook pour les notifications toast
   const { toasts, addToast, removeToast } = useToast();
-
-  // Trouver le pas de temps activé par défaut (calculé une seule fois)
-  const defaultTimeStep = useMemo(() => {
-    const defaultTimeStep = Object.entries(pasDeTemps).find(
-      ([_, timeStep]) => timeStep.activated,
-    );
-    return defaultTimeStep ? defaultTimeStep[0] : "heure";
-  }, []);
 
   // Période par défaut MobileAir (SignalAir suit désormais la TimeBar)
   const defaultMobileAirPeriod = useMemo(() => {

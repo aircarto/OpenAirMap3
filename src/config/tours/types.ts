@@ -24,11 +24,6 @@ export const TOUR_SELECTORS = {
   mapTimebar: '[data-tour="map-timebar"]',
   mapTimebarPeriod: '[data-tour="map-timebar-period"]',
   mapTimebarPlay: '[data-tour="map-timebar-play"]',
-  historicalToggle: '[data-tour="historical-toggle"]',
-  historicalDatePanel: '[data-tour="historical-date-panel"]',
-  historicalDateRange: '[data-tour="historical-date-range"]',
-  historicalLoadData: '[data-tour="historical-load-data"]',
-  historicalPlayback: '[data-tour="historical-playback"]',
   globalPollutant: '[data-tour="global-pollutant"]',
   globalSources: '[data-tour="global-sources"]',
   globalTimeStep: '[data-tour="global-timestep"]',
@@ -45,14 +40,3 @@ export const HISTORICAL_TOUR_STEP = {
 export type HistoricalTourStepIndex =
   (typeof HISTORICAL_TOUR_STEP)[keyof typeof HISTORICAL_TOUR_STEP];
 
-export const APP_OVERVIEW_TOUR_STEP = {
-  welcome: 0,
-  pollutant: 1,
-  sources: 2,
-  timeStep: 3,
-  search: 4,
-  legend: 5,
-} as const;
-
-export type AppOverviewTourStepIndex =
-  (typeof APP_OVERVIEW_TOUR_STEP)[keyof typeof APP_OVERVIEW_TOUR_STEP];

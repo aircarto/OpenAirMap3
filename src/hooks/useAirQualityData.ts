@@ -109,6 +109,9 @@ export const useAirQualityData = ({
   const lastFetchParamsRef = useRef<string>("");
   // Référence pour stocker fetchData et éviter les dépendances circulaires
   const fetchDataRef = useRef<(() => Promise<void>) | undefined>(undefined);
+  // Numéro du dernier chargement : les mesures d'un chargement dépassé (autre
+  // polluant, autre pas de temps) arrivées en retard sont ignorées.
+  const fetchRequestIdRef = useRef(0);
 
   const hasMobileAirSensors = selectedMobileAirSensors.length > 0;
   const shouldFetchLive =
@@ -117,6 +120,8 @@ export const useAirQualityData = ({
     !hasMobileAirSensors;
 
   const fetchData = useCallback(async () => {
+    const requestId = ++fetchRequestIdRef.current;
+    const isStale = () => requestId !== fetchRequestIdRef.current;
     const now = new Date();
     setLastRefresh(now);
 
@@ -315,6 +320,8 @@ export const useAirQualityData = ({
             selectedSensors: selectedMobileAirSensors,
           });
 
+          if (isStale()) continue;
+
           // Séparer les appareils de mesure des signalements
           if (Array.isArray(data)) {
             const measurementDevices: MeasurementDevice[] = [];
@@ -371,6 +378,7 @@ export const useAirQualityData = ({
             );
           }
         } catch (err) {
+          if (isStale()) continue;
           console.error(
             `❌ Erreur lors de la récupération des données pour ${sourceCode}:`,
             err
@@ -385,10 +393,13 @@ export const useAirQualityData = ({
 
           // En cas d'erreur, on garde les données existantes mais on retire la source du loading
         } finally {
-          // Retirer cette source de la liste des sources en cours
-          setLoadingSources((prev) =>
-            prev.filter((source) => source !== sourceCode)
-          );
+          // Retirer cette source de la liste des sources en cours (celle d'un
+          // chargement dépassé appartient désormais au chargement suivant)
+          if (!isStale()) {
+            setLoadingSources((prev) =>
+              prev.filter((source) => source !== sourceCode)
+            );
+          }
         }
       }
 
@@ -561,10 +572,12 @@ export const useAirQualityData = ({
           : "Erreur lors de la récupération des données"
       );
     } finally {
-      setLoading(false);
-      setLoadingSources((prev) =>
-        prev.filter((source) => source !== MOBILEAIR_LIVE_SOURCE)
-      );
+      if (!isStale()) {
+        setLoading(false);
+        setLoadingSources((prev) =>
+          prev.filter((source) => source !== MOBILEAIR_LIVE_SOURCE)
+        );
+      }
     }
   }, [
     selectedPollutant,
@@ -598,6 +611,20 @@ export const useAirQualityData = ({
     };
   }, []);
 
+  // Signature des paramètres qui déclenchent vraiment un rechargement
+  const fetchParamsKey = JSON.stringify({
+    selectedPollutant,
+    selectedSources,
+    selectedTimeStep,
+    signalAirPeriod,
+    mobileAirPeriod,
+    selectedMobileAirSensors,
+    mobileAirPartialRefetchToken,
+    signalAirFetchToken: signalAirOptions?.fetchToken,
+    signalAirIsSelected: signalAirOptions?.isSourceSelected,
+    mobileAirLiveEnabled,
+  });
+
   // Effet pour gérer l'auto-refresh
   useEffect(() => {
     // Nettoyer l'intervalle précédent s'il existe
@@ -622,8 +649,12 @@ export const useAirQualityData = ({
     // Récupérer l'intervalle de rafraîchissement selon le pas de temps
     const refreshInterval = getRefreshInterval(selectedTimeStep);
 
-    // Mise à jour immédiate des sources au moment où l'utilisateur active l'auto-refresh
-    fetchData();
+    // Mise à jour immédiate (activation de l'auto-refresh, paramètre changé),
+    // sauf si l'effet de chargement ci-dessous va charger dans la foulée : les
+    // deux appels doublaient chaque requête.
+    if (lastFetchParamsRef.current === fetchParamsKey) {
+      fetchData();
+    }
 
     // Démarrer l'intervalle d'auto-refresh
     intervalRef.current = setInterval(() => {
@@ -642,6 +673,7 @@ export const useAirQualityData = ({
     selectedSources,
     autoRefreshEnabled,
     fetchData,
+    fetchParamsKey,
     mobileAirLiveEnabled,
     hasMobileAirSensors,
   ]);
@@ -649,19 +681,7 @@ export const useAirQualityData = ({
   // Effet pour le chargement initial
   // Utiliser un ref pour éviter les appels multiples causés par la recréation de fetchData
   useEffect(() => {
-    // Créer une signature des paramètres qui déclenchent vraiment un rechargement
-    const fetchParams = JSON.stringify({
-      selectedPollutant,
-      selectedSources,
-      selectedTimeStep,
-      signalAirPeriod,
-      mobileAirPeriod,
-      selectedMobileAirSensors,
-      mobileAirPartialRefetchToken,
-      signalAirFetchToken: signalAirOptions?.fetchToken,
-      signalAirIsSelected: signalAirOptions?.isSourceSelected,
-      mobileAirLiveEnabled,
-    });
+    const fetchParams = fetchParamsKey;
 
     // Si c'est le premier montage ou si les paramètres ont vraiment changé
     if (!hasMountedRef.current || lastFetchParamsRef.current !== fetchParams) {
@@ -676,20 +696,9 @@ export const useAirQualityData = ({
       // Ne pas réinitialiser hasMountedRef ici car on veut éviter les appels multiples
       // même lors du remontage en StrictMode si les paramètres n'ont pas changé
     };
-  }, [
-    selectedPollutant,
-    selectedSources,
-    selectedTimeStep,
-    signalAirPeriod,
-    mobileAirPeriod,
-    selectedMobileAirSensors,
-    mobileAirPartialRefetchToken,
-    signalAirOptions?.fetchToken,
-    signalAirOptions?.isSourceSelected,
-    mobileAirLiveEnabled,
-    // Note: on utilise les dépendances réelles au lieu de fetchData
-    // pour éviter les appels multiples quand fetchData est recréé avec les mêmes paramètres
-  ]);
+    // La signature regroupe les paramètres qui déclenchent vraiment un
+    // rechargement (pas fetchData, recréé plus souvent).
+  }, [fetchParamsKey]);
 
   const isMobileAirLoading = selectedMobileAirSensors.some(
     (id) => mobileAirSensorStatus[id] === "loading"

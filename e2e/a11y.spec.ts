@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { clearToursCompleted, seedToursCompleted } from "./tourSetup";
+import { appUrl } from "./appUrl";
 
 test.describe("Accessibilité (a11y)", () => {
   test.beforeEach(async ({ page }) => {
@@ -8,7 +9,7 @@ test.describe("Accessibilité (a11y)", () => {
   });
 
   test("page principale : pas de violations axe critiques", async ({ page }) => {
-    await page.goto("/");
+    await page.goto(appUrl());
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 15000 });
 
     const results = await new AxeBuilder({ page })
@@ -23,7 +24,7 @@ test.describe("Accessibilité (a11y)", () => {
   });
 
   test("modale d’information : pas de violations axe critiques", async ({ page }) => {
-    await page.goto("/");
+    await page.goto(appUrl());
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 15000 });
 
     const infoButton = page.getByTestId("rail-info-button");
@@ -47,7 +48,7 @@ test.describe("Accessibilité (a11y)", () => {
   test("side panel station : pas de violations axe critiques (si marqueur présent)", async ({
     page,
   }) => {
-    await page.goto("/");
+    await page.goto(appUrl());
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 15000 });
     const marker = page.locator(".leaflet-marker-icon").first();
     try {
@@ -84,7 +85,7 @@ test.describe("Accessibilité (a11y)", () => {
   test("TimeBar : pas de violations axe critiques", async ({
     page,
   }) => {
-    await page.goto("/");
+    await page.goto(appUrl());
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 15000 });
     const timebar = page.getByTestId("map-timebar");
     await expect(timebar).toBeVisible({ timeout: 8000 });
@@ -104,7 +105,7 @@ test.describe("Accessibilité (a11y)", () => {
   test("rail de contrôles : pas de violations axe critiques", async ({
     page,
   }) => {
-    await page.goto("/");
+    await page.goto(appUrl());
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible({
       timeout: 15000,
     });
@@ -123,7 +124,7 @@ test.describe("Accessibilité (a11y)", () => {
   });
 
   test("rail : chaque déclencheur a un nom accessible", async ({ page }) => {
-    await page.goto("/");
+    await page.goto(appUrl());
     await expect(page.getByTestId("map-control-rail")).toBeVisible({
       timeout: 15000,
     });
@@ -152,7 +153,7 @@ test.describe("Accessibilité (a11y)", () => {
   test("tutoriel mode historique actif : pas de violations axe critiques", async ({
     page,
   }) => {
-    await page.goto("/");
+    await page.goto(appUrl());
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible({
       timeout: 15000,
     });

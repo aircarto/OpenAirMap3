@@ -38,7 +38,6 @@ const nextConfig: NextConfig = {
   eslint: {
     ignoreDuringBuilds: true,
   },
-  transpilePackages: ['geoportal-extensions-leaflet'],
   // Proxies same-origin vers les APIs qui bloquent le CORS navigateur.
   async rewrites() {
     return {

@@ -1,4 +1,4 @@
-import { User, UserManager, WebStorageStateStore } from 'oidc-client-ts';
+import { UserManager, WebStorageStateStore } from 'oidc-client-ts';
 import {
   getKeycloakAuthority,
   getKeycloakClientId,
@@ -46,9 +46,3 @@ export const getUserManager = (): UserManager | null => {
   return userManager;
 };
 
-/** Remet le singleton à null (tests). */
-export const resetUserManagerForTests = (): void => {
-  userManager = null;
-};
-
-export type { User };

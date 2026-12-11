@@ -9,6 +9,7 @@ import {
   ATMOMICRO_POLLUTANT_MAPPING,
 } from "../types";
 import { getAirQualityLevel } from "../utils";
+import { dedupeTemporalPoints } from "../utils/temporalPoints";
 import { pollutants } from "../constants/pollutants";
 import { featureFlags } from "../config/featureFlags";
 import {
@@ -182,9 +183,15 @@ export class AtmoMicroService extends BaseDataService {
         return [];
       }
 
-      const measuresList: AtmoMicroMeasure[] = Array.isArray(measuresResponse)
-        ? measuresResponse
-        : [];
+      // Une mesure sans aucune valeur exploitable vaut « pas de mesure » : le
+      // site passe à l'étape 2 (marqueur gris) au lieu d'afficher un faux 0.
+      const measuresList: AtmoMicroMeasure[] = (
+        Array.isArray(measuresResponse) ? measuresResponse : []
+      ).filter(
+        (measure) =>
+          this.resolveMeasureValues(measure, timeStepConfig.aggregation)
+            .displayValue !== undefined
+      );
       if (!Array.isArray(measuresResponse)) {
         this.lastMeasuresUnavailable = true;
         console.warn(
@@ -522,8 +529,6 @@ export class AtmoMicroService extends BaseDataService {
   // Méthode pour récupérer tous les sites avec cache STATIQUE partagé et verrou
   private async getCachedAllSites(): Promise<AtmoMicroSite[]> {
     const now = Date.now();
-    const cacheAge = AtmoMicroService.lastSitesFetch ? 
-      Math.round((now - AtmoMicroService.lastSitesFetch) / 1000) : null;
     const cacheValid = AtmoMicroService.sitesCache &&
       now - AtmoMicroService.lastSitesFetch < AtmoMicroService.SITES_CACHE_DURATION;
 
@@ -746,25 +751,29 @@ export class AtmoMicroService extends BaseDataService {
         return [];
       }
 
-      // Transformer les données historiques
-      const historicalData = response.map((measure: any) => {
+      // Transformer les données historiques. Un pas de temps sans aucune
+      // valeur est un trou dans la courbe, pas un point à 0.
+      const historicalData = response.flatMap((measure: any) => {
         const {
           displayValue,
           correctedValue,
           rawValue,
           hasCorrection,
         } = this.resolveMeasureValues(measure, timeStepConfig.aggregation);
-        const value = displayValue ?? 0;
+        if (displayValue === undefined) return [];
+        const value = displayValue;
 
-        return {
-          timestamp: measure.time,
-          value,
-          unit: measure.unite,
-          // Propriétés pour les données corrigées
-          corrected_value: correctedValue,
-          raw_value: rawValue,
-          has_correction: hasCorrection,
-        };
+        return [
+          {
+            timestamp: measure.time,
+            value,
+            unit: measure.unite,
+            // Propriétés pour les données corrigées
+            corrected_value: correctedValue,
+            raw_value: rawValue,
+            has_correction: hasCorrection,
+          },
+        ];
       });
 
       return historicalData;
@@ -895,8 +904,11 @@ export class AtmoMicroService extends BaseDataService {
         start.getTime() + i * chunkSize * 24 * 60 * 60 * 1000
       );
 
+      // La tranche finit là où commence la suivante : avec `chunkSize - 1`, il
+      // manquait 24 h à chaque jonction. Le point de jonction, s'il revient
+      // dans les deux tranches, est dédoublonné après la boucle.
       const chunkEnd = new Date(
-        chunkStart.getTime() + (chunkSize - 1) * 24 * 60 * 60 * 1000
+        chunkStart.getTime() + chunkSize * 24 * 60 * 60 * 1000
       );
 
       // S'assurer qu'on ne dépasse pas la date de fin
@@ -1050,11 +1062,12 @@ export class AtmoMicroService extends BaseDataService {
     }
 
     // Trier les points temporels par timestamp
-    temporalDataPoints.sort(
+    const uniquePoints = dedupeTemporalPoints(temporalDataPoints);
+    uniquePoints.sort(
       (a, b) =>
         new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime()
     );
 
-    return temporalDataPoints;
+    return uniquePoints;
   }
 }

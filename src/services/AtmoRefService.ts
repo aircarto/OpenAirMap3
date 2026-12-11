@@ -9,6 +9,7 @@ import {
   TemporalDataPoint,
 } from "../types";
 import { getAirQualityLevel } from "../utils";
+import { dedupeTemporalPoints } from "../utils/temporalPoints";
 import { pollutants } from "../constants/pollutants";
 
 export class AtmoRefService extends BaseDataService {
@@ -313,8 +314,6 @@ export class AtmoRefService extends BaseDataService {
   // Méthode pour récupérer toutes les stations avec cache STATIQUE partagé et verrou
   private async getCachedAllStations(): Promise<AtmoRefStation[]> {
     const now = Date.now();
-    const cacheAge = AtmoRefService.lastStationsFetch ? 
-      Math.round((now - AtmoRefService.lastStationsFetch) / 1000) : null;
     const cacheValid = AtmoRefService.stationsCache &&
       now - AtmoRefService.lastStationsFetch < AtmoRefService.STATIONS_CACHE_DURATION;
 
@@ -473,7 +472,10 @@ export class AtmoRefService extends BaseDataService {
         // CORRECTION : Utiliser UTC pour éviter les décalages de fuseau horaire
         const chunkStart = new Date(start.getTime() + i * chunkSize * 24 * 60 * 60 * 1000);
         
-        const chunkEnd = new Date(chunkStart.getTime() + (chunkSize - 1) * 24 * 60 * 60 * 1000);
+        // La tranche finit là où commence la suivante : avec `chunkSize - 1`, il
+        // manquait 24 h à chaque jonction. Le point de jonction, s'il revient
+        // dans les deux tranches, est dédoublonné après la boucle.
+        const chunkEnd = new Date(chunkStart.getTime() + chunkSize * 24 * 60 * 60 * 1000);
 
         // S'assurer qu'on ne dépasse pas la date de fin
         if (chunkEnd > end) {
@@ -512,12 +514,13 @@ export class AtmoRefService extends BaseDataService {
       }
 
       // Trier les données par timestamp
-      temporalData.sort(
+      const uniqueData = dedupeTemporalPoints(temporalData);
+      uniqueData.sort(
         (a, b) =>
           new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime()
       );
 
-      return temporalData;
+      return uniqueData;
     } catch (error) {
       console.error(
         "Erreur lors de la récupération des données temporelles AtmoRef:",

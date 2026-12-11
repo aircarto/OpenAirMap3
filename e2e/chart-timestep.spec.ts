@@ -1,5 +1,6 @@
 import { test, expect, Page } from "@playwright/test";
 import { seedToursCompleted } from "./tourSetup";
+import { appUrl } from "./appUrl";
 
 /**
  * Non-régression : au changement de pas de temps (heure <-> 15 min) dans le side
@@ -105,7 +106,7 @@ test("side panel station : la courbe reste affichée au changement de pas de tem
 
   await seedToursCompleted(page);
 
-  await page.goto("/?pollutant=o3&sources=atmoRef");
+  await page.goto(appUrl({ pollutant: "o3", sources: "atmoRef" }));
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible({
     timeout: 20000,
   });
@@ -207,7 +208,7 @@ test("side panel microcapteur : voile de chargement sans remontage du graphique"
     await route.continue();
   });
 
-  await page.goto("/?pollutant=pm25&sources=atmoMicro");
+  await page.goto(appUrl({ pollutant: "pm25", sources: "atmoMicro" }));
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible({
     timeout: 20000,
   });

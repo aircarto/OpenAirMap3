@@ -106,6 +106,10 @@ const MobileAirDetailPanel: React.FC<MobileAirDetailPanelProps> = ({
   const [localSelectedPollutants, setLocalSelectedPollutants] = useState<string[]>([initialPollutant]);
   const chartRef = useRef<am5xy.XYChart | null>(null);
   const rootRef = useRef<am5.Root | null>(null);
+  // Sondage du curseur : un seul à la fois. Le graphique est recréé quand les
+  // polluants ou la langue changent ; sans arrêter le sondage précédent, il
+  // continuait de tourner sur un graphique détruit.
+  const cursorIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const seriesRefs = useRef<Map<string, am5xy.LineSeries>>(new Map());
   const routeIdRef = useRef<string | null>(null);
   const chartContainerRef = useRef<HTMLDivElement>(null);
@@ -194,13 +198,6 @@ const MobileAirDetailPanel: React.FC<MobileAirDetailPanelProps> = ({
       minute: "2-digit",
     });
   }, [i18n.language]);
-
-  // Fonction pour générer un identifiant unique pour un point
-  const getPointId = (point: MobileAirDataPoint): string => {
-    return `${point.sensorId}-${point.sessionId}-${
-      point.time
-    }-${point.lat.toFixed(6)}-${point.lon.toFixed(6)}`;
-  };
 
   // Fonction pour comparer deux points avec une tolérance appropriée
   const isSamePoint = (
@@ -514,37 +511,6 @@ const MobileAirDetailPanel: React.FC<MobileAirDetailPanelProps> = ({
       cursor.lineX.set("strokeWidth", 2);
       cursor.lineX.set("strokeDasharray", [5, 5]);
 
-      // Fonction pour trouver et mettre en évidence le point le plus proche
-      const findAndHighlightPoint = (xValue: number) => {
-        let closestPoint: MobileAirDataPoint | null = null;
-        let minDistance = Infinity;
-
-        // Parcourir toutes les séries pour trouver le point le plus proche
-        chart.series.each((seriesItem) => {
-          const lineSeries = seriesItem as am5xy.LineSeries;
-          const dataItemsArray = Array.from(lineSeries.dataItems);
-          for (const dataItem of dataItemsArray) {
-            const itemX = (dataItem as any).get("valueX") as number;
-            if (itemX !== undefined) {
-              const distance = Math.abs(itemX - xValue);
-              if (distance < minDistance) {
-                minDistance = distance;
-                const data = dataItem.dataContext as { point: MobileAirDataPoint };
-                if (data && data.point) {
-                  closestPoint = data.point;
-                }
-              }
-            }
-          }
-        });
-
-        if (closestPoint) {
-          setHoveredPoint(closestPoint);
-          if (onPointHover) {
-            onPointHover(closestPoint);
-          }
-        }
-      };
 
       // Gérer les événements du curseur pour mettre en évidence les points
       // Ajouter des bullets interactifs sur chaque série
@@ -591,7 +557,6 @@ const MobileAirDetailPanel: React.FC<MobileAirDetailPanelProps> = ({
       // Utiliser un intervalle pour vérifier la position du curseur
       // Cette approche fonctionne en vérifiant périodiquement la position du curseur
       let lastHoveredPoint: MobileAirDataPoint | null = null;
-      let cursorCheckInterval: any = null;
       
       const checkCursorPosition = () => {
         if (!cursor || !xAxis) return;
@@ -653,10 +618,10 @@ const MobileAirDetailPanel: React.FC<MobileAirDetailPanelProps> = ({
       };
 
       // Vérifier la position du curseur périodiquement (toutes les 100ms)
-      cursorCheckInterval = setInterval(checkCursorPosition, 100);
-      
-      // Stocker l'intervalle pour le nettoyage
-      (root as any).__cursorCheckInterval = cursorCheckInterval;
+      if (cursorIntervalRef.current) {
+        clearInterval(cursorIntervalRef.current);
+      }
+      cursorIntervalRef.current = setInterval(checkCursorPosition, 100);
 
       // Bulles signalements (après création du chart)
       paintReportBubbles();
@@ -667,11 +632,9 @@ const MobileAirDetailPanel: React.FC<MobileAirDetailPanelProps> = ({
   // Nettoyer l'intervalle du curseur au démontage
   useEffect(() => {
     return () => {
-      if (rootRef.current) {
-        const interval = (rootRef.current as any).__cursorCheckInterval;
-        if (interval) {
-          clearInterval(interval);
-        }
+      if (cursorIntervalRef.current) {
+        clearInterval(cursorIntervalRef.current);
+        cursorIntervalRef.current = null;
       }
     };
   }, []);

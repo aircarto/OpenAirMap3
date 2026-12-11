@@ -112,7 +112,10 @@ export const useMapLayers = ({
   }
 
   // Fonction pour charger la modélisation de vent
-  const loadWindModeling = useCallback(async () => {
+  // `isCancelled` : vrai si l'utilisateur a quitté le vent (ou changé de
+  // couche) pendant le chargement. La couche n'est alors pas ajoutée, sinon
+  // elle restait affichée sans pouvoir être retirée.
+  const loadWindModeling = useCallback(async (isCancelled: () => boolean) => {
     if (!mapRef.current) return;
 
     try {
@@ -136,6 +139,7 @@ export const useMapLayers = ({
 
       // Charger les données de vent depuis AtmoSud
       const data = await loadWindFromAtmoSud(dateStr, HH);
+      if (isCancelled()) return;
 
       // Créer le LayerGroup pour le vent
       const windLayerGroup = L.layerGroup();
@@ -165,6 +169,7 @@ export const useMapLayers = ({
         windLayerGroupRef.current = windLayerGroup;
       }
     } catch (error) {
+      if (isCancelled()) return;
       console.error(
         "❌ [WIND] Erreur lors du chargement des données de vent:",
         error
@@ -224,8 +229,16 @@ export const useMapLayers = ({
 
     // Pour le vent, pas besoin de vérifier isModelingAvailable car il utilise une API différente
     if (currentModelingLayer === "vent") {
-      loadWindModeling();
-      return;
+      let windCancelled = false;
+      loadWindModeling(() => windCancelled);
+      return () => {
+        windCancelled = true;
+        if (windLayerGroupRef.current) {
+          map.removeLayer(windLayerGroupRef.current);
+          windLayerGroupRef.current = null;
+          windLayerRef.current = null;
+        }
+      };
     }
 
     // Vérifier si les modélisations sont disponibles pour ce pas de temps (pour pollutant)
@@ -410,6 +423,10 @@ export const useMapLayers = ({
       }
       removeHotspotsLayer();
       setEffisHotspotsStats(null);
+      // Le `finally` d'un chargement annulé ne remet pas l'indicateur à
+      // faux : sans cette ligne, couper la couche pendant le chargement
+      // laissait le spinner affiché.
+      setIsEffisHotspotsLoading(false);
     };
   }, [
     isEffisHotspotsEnabled,
@@ -471,6 +488,10 @@ export const useMapLayers = ({
       abortController.abort();
       removeBurnedAreasLayer();
       setEffisBurnedAreasStats(null);
+      // Le `finally` d'un chargement annulé ne remet pas l'indicateur à
+      // faux : sans cette ligne, couper la couche pendant le chargement
+      // laissait le spinner affiché.
+      setIsEffisBurnedAreasLoading(false);
     };
   }, [
     isEffisBurnedAreasEnabled,

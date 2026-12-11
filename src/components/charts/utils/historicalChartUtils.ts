@@ -30,29 +30,6 @@ export const getPollutantColor = (pollutant: string, index: number): string => {
 };
 
 /**
- * Fonction pour obtenir l'ordre de priorité d'un polluant dans le tooltip
- */
-export const getPollutantOrder = (pollutantKey: string): number => {
-  // Extraire le code du polluant (enlever les suffixes _corrected ou _raw)
-  const basePollutantKey = pollutantKey.replace(/_corrected$|_raw$/, "");
-  
-  // Ordre de priorité : PM10 en premier, puis PM2.5, puis PM1, puis les autres
-  const orderMap: Record<string, number> = {
-    pm10: 1,
-    pm25: 2,
-    pm1: 3,
-  };
-  
-  // Si le polluant est dans la liste de priorité, retourner son ordre
-  if (orderMap[basePollutantKey] !== undefined) {
-    return orderMap[basePollutantKey];
-  }
-  
-  // Pour les autres polluants, retourner un ordre élevé (ils apparaîtront après)
-  return 100;
-};
-
-/**
  * Fonction pour encoder les unités en notation scientifique
  */
 export const encodeUnit = (unit: string): string => {

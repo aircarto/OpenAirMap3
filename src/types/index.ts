@@ -50,13 +50,6 @@ export interface Pollutant {
   category: PollutantCategory;
 }
 
-// Types pour les pas de temps
-export interface TimeStep {
-  name: string;
-  code: string;
-  value: number; // en minutes
-}
-
 // Types pour les appareils de mesure
 export interface MeasurementDevice {
   id: string;
@@ -77,32 +70,6 @@ export interface MeasurementDevice {
   corrected_value?: number; // Valeur corrigée si disponible
   raw_value?: number; // Valeur brute originale
   has_correction?: boolean; // Indique si une correction a été appliquée
-}
-
-// Types spécifiques pour SignalAir
-export interface SignalAirProperties {
-  signalType: string;
-  signalCreatedAt: string;
-  signalDate?: string;
-  signalDuration: string;
-  signalHasSymptoms: string;
-  signalSymptoms: string;
-  signalDescription: string;
-  symptomsDetails?: string;
-  nuisanceOrigin?: string;
-  nuisanceOriginDescription?: string;
-  nuisanceLevel?: string;
-  industrialSource?: string;
-  city?: string;
-  cityCode?: string;
-  postalCode?: string;
-  countryCode?: string;
-  locationHint?: string;
-  groupName?: string;
-  groupId?: string;
-  declarationId?: string;
-  photoUrl?: string;
-  remarks?: string;
 }
 
 // Nouveau type pour les signalements SignalAir
@@ -474,7 +441,10 @@ export interface ComparisonState {
   };
   timeStep: string;
   loading: boolean;
+  /** Échec du chargement de toutes les stations (le message est traduit par le panneau). */
   error: string | null;
+  /** Stations dont le dernier chargement a échoué alors que d'autres ont réussi. */
+  failedStationIds?: string[];
 }
 
 // Types spécifiques pour AtmoMicro
@@ -731,67 +701,6 @@ export interface AtmoMicroLikeService {
   isMeasuresUnavailableIncident(): boolean;
 }
 
-// Types pour le clustering
-export interface ClusterConfig {
-  enabled: boolean;
-  maxClusterRadius: number;
-  spiderfyOnMaxZoom: boolean;
-  showCoverageOnHover: boolean;
-  zoomToBoundsOnClick: boolean;
-  animate: boolean;
-  animateAddingMarkers: boolean;
-}
-
-// Types pour le spiderfier indépendant
-export interface SpiderfyConfig {
-  enabled: boolean;
-  autoSpiderfy: boolean;
-  autoSpiderfyZoomThreshold: number;
-}
-
-// Types pour les statistiques
-export interface MapStatistics {
-  totalDevices: number;
-  totalReports: number;
-  devicesBySource: Record<string, number>;
-  reportsByType: Record<string, number>;
-  qualityLevels: Record<string, number>;
-  averageValue: number;
-  minValue: number;
-  maxValue: number;
-  activeDevices: number;
-  inactiveDevices: number;
-}
-
-// Types pour les contrôles de clustering
-export interface ClusterControlProps {
-  config: ClusterConfig;
-  onConfigChange: (config: ClusterConfig) => void;
-}
-
-// Types pour les contrôles de statistiques
-export interface StatisticsControlProps {
-  statistics: MapStatistics;
-  isVisible: boolean;
-  onToggleVisibility: () => void;
-}
-
-// Types pour la visualisation temporelle
-export interface TemporalVisualizationState {
-  isActive: boolean;
-  startDate: string;
-  endDate: string;
-  currentDate: string;
-  isPlaying: boolean;
-  playbackSpeed: number; // 1x, 2x, 4x, 8x
-  timeStep: string; // Pas de temps pour la navigation
-  data: TemporalDataPoint[];
-  loading: boolean;
-  error: string | null;
-  /** Signalements SignalAir chargés pour la période historique (traitement à part) */
-  historicalSignalAirReports: SignalAirReport[];
-}
-
 export interface TemporalDataPoint {
   timestamp: string;
   devices: MeasurementDevice[];
@@ -799,46 +708,6 @@ export interface TemporalDataPoint {
   deviceCount: number;
   averageValue: number;
   qualityLevels: Record<string, number>;
-}
-
-export interface TemporalControls {
-  startDate: string;
-  endDate: string;
-  currentDate: string;
-  isPlaying: boolean;
-  playbackSpeed: number;
-  timeStep: string;
-  onStartDateChange: (date: string) => void;
-  onEndDateChange: (date: string) => void;
-  onCurrentDateChange: (date: string) => void;
-  onPlayPause: () => void;
-  onSpeedChange: (speed: number) => void;
-  onTimeStepChange: (timeStep: string) => void;
-  onReset: () => void;
-}
-
-// Types pour les contrôles de mode historique
-export interface HistoricalModeButtonProps {
-  isActive: boolean;
-  onToggle: () => void;
-  /** Désactive le bouton (ex. pas de temps Scan ou ≤2 min) */
-  disabled?: boolean;
-}
-
-export interface HistoricalControlPanelProps {
-  isVisible: boolean;
-  onToggleHistoricalMode?: () => void;
-  state: TemporalVisualizationState;
-  controls: TemporalControls;
-}
-
-export interface DateRangeSelectorProps {
-  startDate: string;
-  endDate: string;
-  onStartDateChange: (date: string) => void;
-  onEndDateChange: (date: string) => void;
-  maxDateRange: number; // Limite en jours (ex: 365)
-  disabled?: boolean;
 }
 
 // Types spécifiques pour NebuleAir
@@ -881,14 +750,6 @@ export interface NebuleAirSensor {
   etage: string | null;
 }
 
-export interface NebuleAirMetadataResponse {
-  sensors: NebuleAirSensor[];
-}
-
-export interface NebuleAirDataResponse {
-  data: NebuleAirSensor[];
-}
-
 // Mapping des polluants NebuleAir vers nos codes
 export const NEBULEAIR_POLLUTANT_MAPPING: Record<string, string> = {
   PM1: "pm1",
@@ -929,10 +790,6 @@ export interface MobileAirSensor {
   displayMap: boolean;
 }
 
-export interface MobileAirMetadataResponse {
-  sensors: MobileAirSensor[];
-}
-
 /** Mode de mobilité MobileAir (app Cyan Sensor). 4 = mesure fixe. */
 export type MobileAirMovingMode = 0 | 1 | 2 | 3 | 4;
 
@@ -950,10 +807,6 @@ export interface MobileAirDataPoint {
   lon: number;
   acc?: number | null;
   moving?: MobileAirMovingMode | null;
-}
-
-export interface MobileAirDataResponse {
-  data: MobileAirDataPoint[];
 }
 
 // Type pour représenter un parcours MobileAir (session)
@@ -1001,6 +854,11 @@ export interface MobileAirContextRaw {
   comments?: string;
   resolved?: boolean;
   photos?: MobileAirContextPhoto[];
+  /**
+   * Capteur qui a émis le signalement. Absent de la réponse get_context
+   * (interrogée capteur par capteur) : renseigné par le client.
+   */
+  sensorId?: string;
 }
 
 /** Signalement apparié à un point dataMobileAir (écart ≤ 2 min). */
@@ -1078,10 +936,6 @@ export interface SensorCommunityDataPoint {
   };
 }
 
-export interface SensorCommunityResponse {
-  data: SensorCommunityDataPoint[];
-}
-
 // Mapping des polluants Sensor Community vers nos codes
 export const SENSORCOMMUNITY_POLLUTANT_MAPPING: Record<string, string> = {
   P0: "pm1", // PM1 (particules fines < 1µm)
@@ -1097,11 +951,3 @@ export const SENSORCOMMUNITY_POLLUTANT_REVERSE_MAPPING: Record<string, string> =
     pm25: "P2",
   };
 
-// Mapping des pas de temps Sensor Community vers les paramètres d'API
-export const SENSORCOMMUNITY_TIMESTEP_MAPPING: Record<string, string> = {
-  instantane: "1min",
-  deuxMin: "2min",
-  quartHeure: "15min",
-  heure: "1h",
-  jour: "1d",
-};

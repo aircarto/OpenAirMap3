@@ -8,10 +8,8 @@ import React, {
 import { useTranslation } from "react-i18next";
 import {
   StationInfo,
-  ChartControls,
   HistoricalDataPoint,
   SidePanelState,
-  NEBULEAIR_POLLUTANT_MAPPING,
 } from "../../types";
 import { pollutants } from "../../constants/pollutants";
 import { NebuleAirService } from "../../services/NebuleAirService";
@@ -125,10 +123,13 @@ const NebuleAirSidePanel: React.FC<NebuleAirSidePanelProps> = ({
   });
 
   const [showPollutantsList, setShowPollutantsList] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
-  const loadingRef = useRef(false);
   const initialLoadDoneRef = useRef<string | null>(null);
   const stationIdRef = useRef<string | null>(null);
+  // Période historique (ou null) pour laquelle le panneau a été chargé.
+  const historicalKeyRef = useRef<string | null>(null);
+  // Chaque chargement complet prend un numéro ; une réponse arrivée après
+  // un chargement plus récent (autre capteur, autre période) est ignorée.
+  const requestIdRef = useRef(0);
 
   // États pour la modélisation
   const [showModeling, setShowModeling] = useState(false);
@@ -242,6 +243,9 @@ const NebuleAirSidePanel: React.FC<NebuleAirSidePanelProps> = ({
       shouldLoadModeling: boolean = false,
       coords: { latitude: number; longitude: number } | null = null
     ) => {
+      const requestId = ++requestIdRef.current;
+      const isStale = () => requestId !== requestIdRef.current;
+
       setState((prev) => ({ ...prev, loading: true, error: null }));
 
       try {
@@ -260,6 +264,8 @@ const NebuleAirSidePanel: React.FC<NebuleAirSidePanelProps> = ({
 
           newHistoricalData[pollutant] = data;
         }
+
+        if (isStale()) return;
 
         // Charger les données de modélisation si demandé et si on a les coordonnées
         const newModelingData: Record<string, HistoricalDataPoint[]> = {};
@@ -307,6 +313,7 @@ const NebuleAirSidePanel: React.FC<NebuleAirSidePanelProps> = ({
             });
 
             const modelingResults = await Promise.all(modelingPromises);
+            if (isStale()) return;
             modelingResults.forEach((result) => {
               if (result && result.data.length > 0) {
                 newModelingData[`${result.pollutant}_modeling`] = result.data;
@@ -321,12 +328,15 @@ const NebuleAirSidePanel: React.FC<NebuleAirSidePanelProps> = ({
             );
             setModelingData({});
           } finally {
-            setLoadingModeling(false);
+            if (!isStale()) setLoadingModeling(false);
           }
         } else if (!shouldLoadModeling) {
           // Si la modélisation est désactivée, vider les données
           setModelingData({});
+          setLoadingModeling(false);
         }
+
+        if (isStale()) return;
 
         // Les données affichées correspondent désormais à ce pas de temps.
         // Même lot de mises à jour que celui des données : le graphique ne voit
@@ -335,27 +345,23 @@ const NebuleAirSidePanel: React.FC<NebuleAirSidePanelProps> = ({
 
         setState((prev) => ({
           ...prev,
-          historicalData: { ...prev.historicalData, ...newHistoricalData },
+          // Remplacer, pas fusionner : un polluant désélectionné garderait
+          // sinon les données de l'ancienne période et serait réaffiché tel
+          // quel à sa resélection.
+          historicalData: newHistoricalData,
           loading: false,
         }));
-
-        // Réinitialiser le flag de chargement
-        setIsLoading(false);
-        loadingRef.current = false;
       } catch (error) {
         console.error(
           "❌ [NebuleAirSidePanel] Erreur lors du chargement des données historiques:",
           error
         );
+        if (isStale()) return;
         setState((prev) => ({
           ...prev,
           loading: false,
           error: t("panels.stationSidePanel.historicalDataLoadError"),
         }));
-
-        // Réinitialiser le flag de chargement en cas d'erreur
-        setIsLoading(false);
-        loadingRef.current = false;
       }
     },
     [t, nebuleAirService, modelingService, getEffectiveDateRange]
@@ -364,6 +370,7 @@ const NebuleAirSidePanel: React.FC<NebuleAirSidePanelProps> = ({
   // Mettre à jour l'état uniquement lors de l'ouverture du panel ou du changement de station
   useEffect(() => {
     if (!isOpen) {
+      requestIdRef.current++;
       // Réinitialiser les références quand le panel est fermé
       stationIdRef.current = null;
       setState((prev) => ({
@@ -374,8 +381,6 @@ const NebuleAirSidePanel: React.FC<NebuleAirSidePanelProps> = ({
         loading: false,
         error: null,
       }));
-      setIsLoading(false);
-      loadingRef.current = false;
       initialLoadDoneRef.current = null;
       // Réinitialiser les états de modélisation quand le panel est fermé
       setShowModeling(false);
@@ -389,10 +394,14 @@ const NebuleAirSidePanel: React.FC<NebuleAirSidePanelProps> = ({
 
     const currentStationId = selectedStation.id;
     const isNewStation = currentStationId !== stationIdRef.current;
+    const historicalKey = historicalMode
+      ? `${historicalMode.startDate}|${historicalMode.endDate}|${historicalMode.timeStep}`
+      : null;
 
     // Initialiser uniquement lors de l'ouverture du panel ou du changement de station
     if (isNewStation) {
       stationIdRef.current = currentStationId;
+      historicalKeyRef.current = historicalKey;
 
       // Déterminer quels polluants sont disponibles dans cette station
       const availablePollutants = getAvailablePollutants();
@@ -452,7 +461,7 @@ const NebuleAirSidePanel: React.FC<NebuleAirSidePanelProps> = ({
 
       // Charger les données historiques initiales si des polluants sont disponibles
       // Utiliser setTimeout pour s'assurer que l'état est bien mis à jour
-      if (selectedPollutants.length > 0 && !loadingRef.current) {
+      if (selectedPollutants.length > 0) {
         const loadKey = `${selectedStation.id}-${selectedPollutants.join(
           ","
         )}-${
@@ -463,9 +472,7 @@ const NebuleAirSidePanel: React.FC<NebuleAirSidePanelProps> = ({
         if (initialLoadDoneRef.current !== loadKey) {
           // Utiliser requestAnimationFrame pour s'assurer que le rendu est terminé
           requestAnimationFrame(() => {
-            if (!loadingRef.current && initialLoadDoneRef.current !== loadKey) {
-              loadingRef.current = true;
-              setIsLoading(true);
+            if (initialLoadDoneRef.current !== loadKey) {
               initialLoadDoneRef.current = loadKey;
               loadHistoricalData(
                 selectedStation,
@@ -478,6 +485,50 @@ const NebuleAirSidePanel: React.FC<NebuleAirSidePanelProps> = ({
             }
           });
         }
+      }
+    } else if (historicalKey !== historicalKeyRef.current) {
+      // Même capteur, mais le mode historique vient de changer (entrée, sortie
+      // ou autre période) : recharger sur la nouvelle période en gardant les
+      // polluants choisis, sans quoi le panneau verrouillé montrerait encore
+      // l'ancienne période.
+      historicalKeyRef.current = historicalKey;
+      const nextTimeRange: TimeRange = historicalMode
+        ? {
+            type: "custom",
+            custom: {
+              startDate: historicalMode.startDate.split("T")[0],
+              endDate: historicalMode.endDate.split("T")[0],
+            },
+          }
+        : { type: "preset", preset: "24h" };
+      const nextTimeStep = historicalMode
+        ? historicalMode.timeStep
+        : getInitialTimeStepForPollutants(
+              state.chartControls.selectedPollutants,
+              state.chartControls.timeStep
+            );
+      const pollutants = state.chartControls.selectedPollutants;
+
+      setState((prev) => ({
+        ...prev,
+        isOpen,
+        selectedStation,
+        chartControls: {
+          ...prev.chartControls,
+          timeRange: nextTimeRange,
+          timeStep: nextTimeStep,
+        },
+      }));
+
+      if (pollutants.length > 0) {
+        loadHistoricalData(
+          selectedStation,
+          pollutants,
+          nextTimeRange,
+          nextTimeStep,
+          nextTimeStep === "heure" && showModeling,
+          stationCoordinates
+        );
       }
     } else {
       // Si c'est la même station, juste mettre à jour isOpen et selectedStation sans réinitialiser les polluants
@@ -544,9 +595,6 @@ const NebuleAirSidePanel: React.FC<NebuleAirSidePanelProps> = ({
     // 4. Le pas de temps est horaire
     // 5. L'état a vraiment changé
 
-    const coordsKey = stationCoordinates
-      ? `${stationCoordinates.latitude},${stationCoordinates.longitude}`
-      : null;
     const currentState = {
       showModeling,
       hasCoords: !!stationCoordinates,
@@ -656,6 +704,7 @@ const NebuleAirSidePanel: React.FC<NebuleAirSidePanelProps> = ({
             const { startDate, endDate } = getEffectiveDateRange(
               prev.chartControls.timeRange
             );
+            const requestId = requestIdRef.current;
             nebuleAirService
               .fetchHistoricalData({
                 sensorId: selectedStation.id,
@@ -665,6 +714,7 @@ const NebuleAirSidePanel: React.FC<NebuleAirSidePanelProps> = ({
                 endDate,
               })
               .then((data) => {
+                if (requestId !== requestIdRef.current) return;
                 setState((current) => ({
                   ...current,
                   historicalData: {
@@ -990,23 +1040,17 @@ const NebuleAirSidePanel: React.FC<NebuleAirSidePanelProps> = ({
             <button
               type="button"
               onClick={() => {
-                if (isHistoricalLocked) {
-                  return;
-                }
                 const currentPollutant =
                   state.chartControls.selectedPollutants[0] ||
                   initialPollutant;
                 onComparisonModeToggle(currentPollutant);
               }}
-              disabled={isHistoricalLocked}
               className={cn(
                 'flex min-h-11 shrink-0 items-center rounded-[var(--r-sm)] px-2.5 text-xs transition-all duration-200',
                 'motion-reduce:transition-none',
-                isHistoricalLocked
-                  ? 'cursor-not-allowed border border-[rgb(16_32_56_/_0.09)] bg-[rgb(16_32_56_/_0.03)] text-[color:var(--fg-muted)] opacity-50'
-                  : isComparisonMode
-                    ? 'border border-green-200 bg-green-50 text-green-700'
-                    : 'border border-[rgb(16_32_56_/_0.09)] text-[color:var(--fg-muted)] hover:bg-black/5'
+                isComparisonMode
+                  ? 'border border-green-200 bg-green-50 text-green-700'
+                  : 'border border-[rgb(16_32_56_/_0.09)] text-[color:var(--fg-muted)] hover:bg-black/5'
               )}
             >
               <svg
@@ -1052,27 +1096,6 @@ const NebuleAirSidePanel: React.FC<NebuleAirSidePanelProps> = ({
                 <span className="text-xs sm:text-sm text-[color:var(--fg-muted)]">
                   {t("panels.loadingData")}
                 </span>
-              </div>
-            </div>
-          ) : state.error ? (
-            <div className="flex h-[clamp(16rem,40vh,26rem)] shrink-0 items-center justify-center sm:h-[clamp(18rem,42vh,28rem)] rounded-[var(--r-md)] bg-red-50 sm:min-h-[18rem]">
-              <div className="text-center">
-                <svg
-                  className="w-6 h-6 sm:w-8 sm:h-8 text-red-400 mx-auto mb-2"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-                  />
-                </svg>
-                <p className="text-xs sm:text-sm text-red-600">
-                  {state.error}
-                </p>
               </div>
             </div>
           ) : (
@@ -1303,25 +1326,50 @@ const NebuleAirSidePanel: React.FC<NebuleAirSidePanelProps> = ({
                 </div>
               )}
 
-              <PanelChartBlock
-                loading={state.loading}
-                data={state.historicalData}
-                selectedPollutants={state.chartControls.selectedPollutants}
-                source="nebuleAir"
-                stationInfo={selectedStation}
-                timeStep={dataTimeStep}
-                modelingData={
-                  showModeling && Object.keys(modelingData).length > 0
-                    ? modelingData
-                    : undefined
-                }
-                hideThresholdBackgroundForColorblind={
-                  hideThresholdBackgroundForColorblind
-                }
-                playbackMarkerDate={historicalMode?.currentDate}
-                xAxisMin={historicalMode?.startDate}
-                xAxisMax={historicalMode?.endDate}
-              />
+              {/* Une erreur remplace le graphique seulement : les choix de
+                  polluants et de période restent disponibles pour réessayer. */}
+              {state.error ? (
+                <div className="flex h-[clamp(16rem,40vh,26rem)] shrink-0 items-center justify-center sm:h-[clamp(18rem,42vh,28rem)] rounded-[var(--r-md)] bg-red-50 sm:min-h-[18rem]">
+                  <div className="text-center">
+                    <svg
+                      className="w-6 h-6 sm:w-8 sm:h-8 text-red-400 mx-auto mb-2"
+                      fill="none"
+                      stroke="currentColor"
+                      viewBox="0 0 24 24"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth={2}
+                        d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
+                      />
+                    </svg>
+                    <p className="text-xs sm:text-sm text-red-600">
+                      {state.error}
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <PanelChartBlock
+                  loading={state.loading}
+                  data={state.historicalData}
+                  selectedPollutants={state.chartControls.selectedPollutants}
+                  source="nebuleAir"
+                  stationInfo={selectedStation}
+                  timeStep={dataTimeStep}
+                  modelingData={
+                    showModeling && Object.keys(modelingData).length > 0
+                      ? modelingData
+                      : undefined
+                  }
+                  hideThresholdBackgroundForColorblind={
+                    hideThresholdBackgroundForColorblind
+                  }
+                  playbackMarkerDate={historicalMode?.currentDate}
+                  xAxisMin={historicalMode?.startDate}
+                  xAxisMax={historicalMode?.endDate}
+                />
+              )}
 
               <ChartTimeControls
                 timeRange={state.chartControls.timeRange}

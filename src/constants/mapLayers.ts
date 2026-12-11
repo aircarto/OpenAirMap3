@@ -86,8 +86,3 @@ export const createBaseLayer = (key: BaseLayerKey): L.Layer => {
 export type ModelingLayerType =
   | 'pollutant' // Modélisation polluant sélectionné
   | 'vent'; // Vent
-
-export const modelingLayers: Record<ModelingLayerType, string> = {
-  pollutant: 'Modélisation polluant sélectionné',
-  vent: 'Vent',
-};

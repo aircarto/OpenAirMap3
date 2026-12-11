@@ -133,3 +133,32 @@ describe("AtmoRefService", () => {
   });
 });
 
+
+describe("AtmoRefService.fetchTemporalData : découpage en tranches", () => {
+  it("enchaîne les tranches de 30 jours sans trou entre elles", async () => {
+    const service = new AtmoRefService();
+    vi.spyOn(service as any, "fetchStations").mockResolvedValue({
+      stations: [buildStation()],
+    } as any);
+    const chunkSpy = vi
+      .spyOn(service as any, "fetchTemporalDataChunk")
+      .mockResolvedValue([]);
+
+    await service.fetchTemporalData({
+      pollutant: "pm25",
+      timeStep: "heure",
+      sources: ["atmoRef"],
+      startDate: "2026-01-01",
+      endDate: "2026-03-15",
+    } as any);
+
+    const ranges = chunkSpy.mock.calls.map((call) => ({
+      start: new Date(call[2] as string).getTime(),
+      end: new Date(call[3] as string).getTime(),
+    }));
+    expect(ranges.length).toBeGreaterThan(2);
+    for (let i = 1; i < ranges.length; i++) {
+      expect(ranges[i].start).toBe(ranges[i - 1].end);
+    }
+  });
+});

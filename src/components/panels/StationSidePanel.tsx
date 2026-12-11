@@ -2,7 +2,6 @@ import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import {
   StationInfo,
-  ChartControls,
   HistoricalDataPoint,
   SidePanelState,
   ATMOREF_POLLUTANT_MAPPING,
@@ -87,6 +86,8 @@ const StationSidePanel: React.FC<StationSidePanelProps> = ({
   const [showModeling, setShowModeling] = useState(false);
   const [loadingModeling, setLoadingModeling] = useState(false);
   const stationIdRef = useRef<string | null>(null);
+  // Période historique (ou null) pour laquelle le panneau a été chargé.
+  const historicalKeyRef = useRef<string | null>(null);
   const [modelingData, setModelingData] = useState<
     Record<string, HistoricalDataPoint[]>
   >({});
@@ -164,10 +165,14 @@ const StationSidePanel: React.FC<StationSidePanelProps> = ({
 
     const currentStationId = selectedStation.id;
     const isNewStation = currentStationId !== stationIdRef.current;
+    const historicalKey = historicalMode
+      ? `${historicalMode.startDate}|${historicalMode.endDate}|${historicalMode.timeStep}`
+      : null;
 
     // Initialiser uniquement lors de l'ouverture du panel ou du changement de station
     if (isNewStation) {
       stationIdRef.current = currentStationId;
+      historicalKeyRef.current = historicalKey;
 
       // Déterminer quels polluants sont disponibles dans cette station
       const availablePollutants = getAvailablePollutants();
@@ -225,6 +230,47 @@ const StationSidePanel: React.FC<StationSidePanelProps> = ({
           defaultTimeStep,
           false, // Ne pas charger la modélisation au chargement initial
           null
+        );
+      }
+    } else if (historicalKey !== historicalKeyRef.current) {
+      // Même capteur, mais le mode historique vient de changer (entrée, sortie
+      // ou autre période) : recharger sur la nouvelle période en gardant les
+      // polluants choisis, sans quoi le panneau verrouillé montrerait encore
+      // l'ancienne période.
+      historicalKeyRef.current = historicalKey;
+      const nextTimeRange: TimeRange = historicalMode
+        ? {
+            type: "custom",
+            custom: {
+              startDate: historicalMode.startDate.split("T")[0],
+              endDate: historicalMode.endDate.split("T")[0],
+            },
+          }
+        : { type: "preset", preset: "24h" };
+      const nextTimeStep = historicalMode
+        ? historicalMode.timeStep
+        : "heure";
+      const pollutants = state.chartControls.selectedPollutants;
+
+      setState((prev) => ({
+        ...prev,
+        isOpen,
+        selectedStation,
+        chartControls: {
+          ...prev.chartControls,
+          timeRange: nextTimeRange,
+          timeStep: nextTimeStep,
+        },
+      }));
+
+      if (pollutants.length > 0) {
+        loadHistoricalData(
+          selectedStation,
+          pollutants,
+          nextTimeRange,
+          nextTimeStep,
+          nextTimeStep === "heure" && showModeling,
+          stationCoordinates
         );
       }
     } else {
@@ -911,23 +957,17 @@ const StationSidePanel: React.FC<StationSidePanelProps> = ({
             <button
               type="button"
               onClick={() => {
-                if (isHistoricalLocked) {
-                  return;
-                }
                 const currentPollutant =
                   state.chartControls.selectedPollutants[0] ||
                   initialPollutant;
                 onComparisonModeToggle(currentPollutant);
               }}
-              disabled={isHistoricalLocked}
               className={cn(
                 'flex min-h-11 shrink-0 items-center rounded-[var(--r-sm)] px-2.5 text-xs transition-all duration-200',
                 'motion-reduce:transition-none',
-                isHistoricalLocked
-                  ? 'cursor-not-allowed border border-[rgb(16_32_56_/_0.09)] bg-[rgb(16_32_56_/_0.03)] text-[color:var(--fg-muted)] opacity-50'
-                  : isComparisonMode
-                    ? 'border border-green-200 bg-green-50 text-green-700'
-                    : 'border border-[rgb(16_32_56_/_0.09)] text-[color:var(--fg-muted)] hover:bg-black/5'
+                isComparisonMode
+                  ? 'border border-green-200 bg-green-50 text-green-700'
+                  : 'border border-[rgb(16_32_56_/_0.09)] text-[color:var(--fg-muted)] hover:bg-black/5'
               )}
             >
               <svg
@@ -973,25 +1013,6 @@ const StationSidePanel: React.FC<StationSidePanelProps> = ({
                 <span className="text-xs text-[color:var(--fg-muted)] sm:text-sm">
                   {t('panels.loadingData')}
                 </span>
-              </div>
-            </div>
-          ) : state.error ? (
-            <div className="flex h-[clamp(16rem,40vh,26rem)] shrink-0 items-center justify-center sm:h-[clamp(18rem,42vh,28rem)] rounded-[var(--r-md)] bg-red-50 sm:min-h-[18rem]">
-              <div className="text-center">
-                <svg
-                  className="mx-auto mb-2 h-6 w-6 text-red-400 sm:h-8 sm:w-8"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-                  />
-                </svg>
-                <p className="text-xs text-red-600 sm:text-sm">{state.error}</p>
               </div>
             </div>
           ) : (
@@ -1229,25 +1250,48 @@ const StationSidePanel: React.FC<StationSidePanelProps> = ({
                 </div>
               )}
 
-              <PanelChartBlock
-                loading={state.loading}
-                data={state.historicalData}
-                selectedPollutants={state.chartControls.selectedPollutants}
-                source="atmoRef"
-                stationInfo={selectedStation}
-                timeStep={dataTimeStep}
-                modelingData={
-                  showModeling && Object.keys(modelingData).length > 0
-                    ? modelingData
-                    : undefined
-                }
-                hideThresholdBackgroundForColorblind={
-                  hideThresholdBackgroundForColorblind
-                }
-                playbackMarkerDate={historicalMode?.currentDate}
-                xAxisMin={historicalMode?.startDate}
-                xAxisMax={historicalMode?.endDate}
-              />
+              {/* Une erreur remplace le graphique seulement : les choix de
+                  polluants et de période restent disponibles pour réessayer. */}
+              {state.error ? (
+                <div className="flex h-[clamp(16rem,40vh,26rem)] shrink-0 items-center justify-center sm:h-[clamp(18rem,42vh,28rem)] rounded-[var(--r-md)] bg-red-50 sm:min-h-[18rem]">
+                  <div className="text-center">
+                    <svg
+                      className="mx-auto mb-2 h-6 w-6 text-red-400 sm:h-8 sm:w-8"
+                      fill="none"
+                      stroke="currentColor"
+                      viewBox="0 0 24 24"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth={2}
+                        d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
+                      />
+                    </svg>
+                    <p className="text-xs text-red-600 sm:text-sm">{state.error}</p>
+                  </div>
+                </div>
+              ) : (
+                <PanelChartBlock
+                  loading={state.loading}
+                  data={state.historicalData}
+                  selectedPollutants={state.chartControls.selectedPollutants}
+                  source="atmoRef"
+                  stationInfo={selectedStation}
+                  timeStep={dataTimeStep}
+                  modelingData={
+                    showModeling && Object.keys(modelingData).length > 0
+                      ? modelingData
+                      : undefined
+                  }
+                  hideThresholdBackgroundForColorblind={
+                    hideThresholdBackgroundForColorblind
+                  }
+                  playbackMarkerDate={historicalMode?.currentDate}
+                  xAxisMin={historicalMode?.startDate}
+                  xAxisMax={historicalMode?.endDate}
+                />
+              )}
 
               <ChartTimeControls
                 timeRange={state.chartControls.timeRange}

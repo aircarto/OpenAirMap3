@@ -16,19 +16,10 @@ import {
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import "maplibre-gl/dist/maplibre-gl.css";
-import "geoportal-extensions-leaflet";
 import "leaflet-velocity";
 import "leaflet-velocity/dist/leaflet-velocity.css";
 import { DomainConfig } from "../../config/domainConfig";
 
-// Déclaration de type pour l'extension Geoportal
-declare module "leaflet" {
-  namespace L {
-    namespace geoportalControl {
-      function SearchEngine(options?: any): any;
-    }
-  }
-}
 import {
   MeasurementDevice,
   SignalAirReport,
@@ -50,13 +41,7 @@ import { useMapControls } from "../../contexts/mapControlsContext";
 import ScaleControl from "../controls/ScaleControl";
 import NorthArrow from "../controls/NorthArrow";
 import MapTimeBar from "../controls/MapTimeBar";
-import Legend from "./Legend";
 import MapReadyNotifier from "./MapReadyNotifier";
-import MobileAirRoutes from "./MobileAirRoutes";
-import CustomSpiderfiedMarkers from "./CustomSpiderfiedMarkers";
-import CustomSpiderfiedSignalAirMarkers from "./CustomSpiderfiedSignalAirMarkers";
-import MarkerWithTooltip from "./MarkerWithTooltip";
-import DeviceStatistics from "./DeviceStatistics";
 import MapPanelsContainer from "./MapPanelsContainer";
 import MapDataMarkers from "./MapDataMarkers";
 import MapOverlays from "./MapOverlays";
@@ -81,7 +66,6 @@ import { useMapAttribution } from "./hooks/useMapAttribution";
 import { useSidePanels } from "./hooks/useSidePanels";
 import { useSignalAir } from "./hooks/useSignalAir";
 import { useMobileAir } from "./hooks/useMobileAir";
-import { useMarkerTooltip } from "./hooks/useMarkerTooltip";
 import { useVisibleDevices } from "./hooks/useVisibleDevices";
 import { getObservedDailyPeriodStart } from "../../utils/dataPeriodUtils";
 import { useMapSurfaceHints } from "./hooks/useMapSurfaceHints";
@@ -92,12 +76,10 @@ import {
   createSignalIcon,
   createWildfireIcon,
   getMarkerKey,
-  isDeviceSelected,
   sortDevicesByPriority,
   calculateZIndexOffset,
   isValidLatLng,
 } from "./utils/mapIconUtils";
-import { getOptimalZoomLevel } from "./utils/mapMarkerUtils";
 import {
   createLoadComparisonDataHandler,
   createRemoveStationFromComparisonHandler,
@@ -276,7 +258,7 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
   const mapControls = useMapControls();
   const mapColumnRef = useRef<HTMLDivElement | null>(null);
   // Configuration du spiderfier
-  const [spiderfyConfig, setSpiderfyConfig] = useState(defaultSpiderfyConfig);
+  const [spiderfyConfig] = useState(defaultSpiderfyConfig);
   const [currentBaseLayer, setCurrentBaseLayer] =
     useState<BaseLayerKey>("Carte standard");
   const [mapReadyVersion, setMapReadyVersion] = useState(0);
@@ -410,12 +392,6 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
     sensorVisibility: mobileAirSensorVisibility,
     preferredSessionsBySensor: preferredMobileAirSessions,
   });
-
-  // Hook pour gérer le tooltip au hover sur les marqueurs (désactivé - on utilise les tooltips Leaflet natifs maintenant)
-  // const { tooltip, showTooltip, hideTooltip, isHidden } = useMarkerTooltip({
-  //   minZoom: 11,
-  //   mapRef: mapView.mapRef,
-  // });
 
   // Hook pour filtrer les appareils visibles dans le viewport
   // OPTIMISATION : Récupère aussi les statistiques pré-calculées
@@ -586,9 +562,6 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
     mapReadyVersion
   );
 
-  const handleBaseLayerChange = (layerKey: BaseLayerKey) => {
-    setCurrentBaseLayer(layerKey);
-  };
 
   // Handlers pour la comparaison
   const handleLoadComparisonData = createLoadComparisonDataHandler(

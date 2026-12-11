@@ -4,15 +4,6 @@ import L from "leaflet";
 import { MeasurementDevice } from "../../types";
 import { getMarkerPath } from "../../utils";
 
-// Déclaration de type pour l'extension Geoportal
-declare module "leaflet" {
-  namespace L {
-    namespace geoportalControl {
-      function SearchEngine(options?: any): any;
-    }
-  }
-}
-
 interface SearchResult {
   type: "sensor" | "address";
   device?: MeasurementDevice;
@@ -140,12 +131,19 @@ const CustomSearchControl: React.FC<CustomSearchControlProps> = ({
     []
   );
 
+  // Numéro de la dernière recherche : une réponse d'adresse plus lente qu'une
+  // frappe suivante (« mars » après « marseille ») n'écrase plus les résultats.
+  const searchRequestIdRef = useRef(0);
+
   // Fonction de recherche combinée
   const performSearch = useCallback(
     async (query: string) => {
+      const requestId = ++searchRequestIdRef.current;
       if (!query || query.length < 2) {
         setResults([]);
         setIsOpen(false);
+        // Une recherche en cours, désormais ignorée, ne l'éteindra plus.
+        setIsSearching(false);
         return;
       }
 
@@ -156,6 +154,7 @@ const CustomSearchControl: React.FC<CustomSearchControlProps> = ({
 
       // Rechercher les adresses (asynchrone)
       const addressResults = await searchAddresses(query);
+      if (requestId !== searchRequestIdRef.current) return;
 
       // Combiner les résultats : d'abord les capteurs, puis les adresses
       const combinedResults = [...sensorResults, ...addressResults].slice(0, 10);
@@ -386,14 +385,6 @@ const CustomSearchControl: React.FC<CustomSearchControlProps> = ({
           return 15;
         }
     }
-  };
-
-  // Formater la valeur d'un capteur pour l'affichage
-  const formatDeviceValue = (device: MeasurementDevice): string => {
-    if (device.status === "active" && device.value >= 0) {
-      return `${Math.round(device.value)} ${device.unit}`;
-    }
-    return t("search.noData");
   };
 
   // Composant pour afficher le marqueur avec la valeur

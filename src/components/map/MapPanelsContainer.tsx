@@ -133,6 +133,7 @@ const MapPanelsContainer: React.FC<MapPanelsContainerProps> = ({
             onComparisonModeToggle={sidePanels.handleComparisonModeToggle}
             onLoadComparisonData={handleLoadComparisonData}
             onCenterLocation={onCenterLocation}
+            historicalMode={historicalMode}
           />
         )}
 

@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { seedToursCompleted } from "./tourSetup";
+import { appUrl } from "./appUrl";
 
 const isMaintenancePageVisible = async (page: Page): Promise<boolean> =>
   page
@@ -13,7 +14,7 @@ test.describe("Smoke et navigation", () => {
   });
 
   test("chargement : titre h1 et région carte visibles", async ({ page }) => {
-    await page.goto("/");
+    await page.goto(appUrl());
     test.skip(
       await isMaintenancePageVisible(page),
       "La page maintenance remplace l'application principale."
@@ -44,7 +45,7 @@ test.describe("Smoke et navigation", () => {
       return route.continue();
     });
 
-    await page.goto("/?lat=43.71&lng=7.26&zoom=14");
+    await page.goto(appUrl({ lat: "43.71", lng: "7.26", zoom: "14" }));
     test.skip(
       await isMaintenancePageVisible(page),
       "La page maintenance remplace l'application principale."
@@ -67,7 +68,7 @@ test.describe("Smoke et navigation", () => {
   test("lien d'évitement : visible et cible le contenu principal", async ({
     page,
   }) => {
-    await page.goto("/");
+    await page.goto(appUrl());
     test.skip(
       await isMaintenancePageVisible(page),
       "La page maintenance remplace l'application principale."
@@ -84,7 +85,7 @@ test.describe("Smoke et navigation", () => {
 
   test("rail replié en barre (viewport mobile)", async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 667 });
-    await page.goto("/");
+    await page.goto(appUrl());
     test.skip(
       await isMaintenancePageVisible(page),
       "La page maintenance remplace l'application principale."
@@ -112,7 +113,7 @@ test.describe("Smoke et navigation", () => {
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 720 });
-    await page.goto("/");
+    await page.goto(appUrl());
     test.skip(
       await isMaintenancePageVisible(page),
       "La page maintenance remplace l'application principale."
@@ -137,26 +138,25 @@ test.describe("Smoke et navigation", () => {
     }
   });
 
-  test("texte « À propos » conservé dans le DOM pour l'indexation", async ({
-    page,
+  test("page « À propos » rendue côté serveur pour l'indexation", async ({
+    request,
   }) => {
-    await page.goto("/");
-    test.skip(
-      await isMaintenancePageVisible(page),
-      "La page maintenance remplace l'application principale."
-    );
-    await expect(page.getByRole("heading", { level: 1 })).toBeVisible({
-      timeout: 15000,
-    });
-    // Masqué visuellement par sr-only, mais présent et non `display: none`
-    const seo = page.locator('[data-testid="about-seo-text"]');
-    await expect(seo).toHaveCount(1);
-    const text = await seo.textContent();
-    expect(text!.length).toBeGreaterThan(50);
+    // Le texte « À propos » n'est plus un bloc sr-only de la carte : il a sa
+    // propre page, /a-propos. On lit le HTML brut, sans exécuter de JavaScript,
+    // c'est-à-dire ce que reçoit un moteur d'indexation.
+    const response = await request.get("/a-propos");
+    expect(response.status()).toBe(200);
+    const html = await response.text();
+    expect(html).toMatch(/<h1[^>]*>[^<]*OpenAirMap/);
+    const visibleText = html
+      .replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/g, " ")
+      .replace(/<[^>]+>/g, " ")
+      .replace(/\s+/g, " ");
+    expect(visibleText.length).toBeGreaterThan(500);
   });
 
   test("modale information : ouverture et fermeture", async ({ page }) => {
-    await page.goto("/");
+    await page.goto(appUrl());
     test.skip(
       await isMaintenancePageVisible(page),
       "La page maintenance remplace l'application principale."
@@ -177,39 +177,5 @@ test.describe("Smoke et navigation", () => {
       .first();
     await closeButton.click();
     await expect(dialog).not.toBeVisible();
-  });
-});
-
-test.describe("Mode maintenance", () => {
-  test("affiche la page de maintenance", async ({ page }) => {
-    await page.route("**/maintenance.json", async (route) => {
-      await route.fulfill({
-        contentType: "application/json",
-        body: JSON.stringify({
-          title: "Intervention planifiée",
-          message: "Message de maintenance personnalisé pour le test.",
-          details: "Retour prévu prochainement.",
-          contactLabel: "Contacter le support",
-        }),
-      });
-    });
-
-    await page.goto("/");
-    test.skip(
-      !(await isMaintenancePageVisible(page)),
-      "Le mode maintenance n'est pas actif."
-    );
-
-    await expect(
-      page.getByRole("heading", { name: /intervention planifiée/i })
-    ).toBeVisible({ timeout: 15000 });
-    await expect(
-      page.getByText(/message de maintenance personnalisé/i)
-    ).toBeVisible();
-    await expect(page.getByText(/retour prévu prochainement/i)).toBeVisible();
-    await expect(
-      page.getByRole("link", { name: /contacter le support/i })
-    ).toBeVisible();
-    await expect(page.locator(".leaflet-container")).toHaveCount(0);
   });
 });

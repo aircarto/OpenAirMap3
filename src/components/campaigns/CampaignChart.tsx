@@ -177,6 +177,11 @@ export const CampaignChart: React.FC<CampaignChartProps> = ({ series, unit, empt
         strokeDasharray: s.dashed ? [6, 3] : [],
       });
       entry.line.set('stroke', am5.color(s.color));
+      // Le libellé peut changer sans que les données changent (adresse BAN
+      // arrivée après les coordonnées, changement de langue) : le recopier à
+      // chaque passage, comme l'unité de l'infobulle.
+      entry.line.set('name', s.label);
+      entry.line.get('tooltip')?.set('labelText', `{name}: {valueY} ${unit}`);
     }
     legend.data.setAll(chart.series.values);
   }, [series, unit]);

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useCallback } from "react";
-import { Marker, Polyline, CircleMarker } from "react-leaflet";
+import { Polyline, CircleMarker } from "react-leaflet";
 import L from "leaflet";
 import { MeasurementDevice } from "../../types";
 import { useCustomSpiderfier } from "../../hooks/useCustomSpiderfier";
@@ -137,10 +137,8 @@ const CustomSpiderfiedMarkers: React.FC<CustomSpiderfiedMarkersProps> = ({
                       click: clickHandler(device),
                     }
               }
-              // La gestion interne de la ref (marker Leaflet et tooltips) est faite par MarkerWithTooltip.
-              // On garde une ref locale uniquement pour pouvoir ajuster la position via Leaflet.
-              // @ts-expect-error MarkerWithTooltip ne déclare pas explicitement la prop ref dans ses props,
-              // mais React.forwardRef/l'implémentation interne la supporte au runtime.
+              // MarkerWithTooltip relaie cette ref au marqueur Leaflet ; on la garde pour
+              // repositionner les marqueurs éclatés (setLatLng dans l'effet ci-dessus).
               ref={(marker) => {
                 if (marker) {
                   markerRefs.current.set(device.id, marker);

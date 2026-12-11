@@ -11,6 +11,7 @@ import { ToggleGroup, ToggleGroupItem } from "../ui/button-group";
 import { cn } from "../../lib/utils";
 import type { TimeRange } from "../../utils/historicalTimeRange";
 import { getMaxHistoryDays } from "../../utils/historicalTimeRange";
+import { toLocalDateInput } from "../../utils/dateUtils";
 import {
   chartSegmentGroupClass,
   chartSegmentItemClass,
@@ -144,7 +145,7 @@ const HistoricalTimeRangeSelector: React.FC<
     if (!maxDays) return null;
     const now = new Date();
     const maxDate = new Date(now.getTime() - maxDays * 24 * 60 * 60 * 1000);
-    return maxDate.toISOString().split("T")[0];
+    return toLocalDateInput(maxDate);
   }, [maxDays]);
 
   // Initialiser les dates personnalisées si elles existent
@@ -159,8 +160,8 @@ const HistoricalTimeRangeSelector: React.FC<
       const now = new Date();
       const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000);
 
-      setCustomStartDate(yesterday.toISOString().split("T")[0]);
-      setCustomEndDate(now.toISOString().split("T")[0]);
+      setCustomStartDate(toLocalDateInput(yesterday));
+      setCustomEndDate(toLocalDateInput(now));
       setCustomStartTime("00:00");
       setCustomEndTime("23:59");
     }
@@ -370,12 +371,8 @@ const HistoricalTimeRangeSelector: React.FC<
       }
     }
 
-    const formatDateForInput = (date: Date): string => {
-      return date.toISOString().split("T")[0];
-    };
-
-    const startDateStr = formatDateForInput(start);
-    const endDateStr = formatDateForInput(end);
+    const startDateStr = toLocalDateInput(start);
+    const endDateStr = toLocalDateInput(end);
 
     // Vérifier la limite si elle existe
     if (maxDays) {
@@ -383,7 +380,7 @@ const HistoricalTimeRangeSelector: React.FC<
       if (daysDiff > maxDays) {
         // Ajuster automatiquement à la limite maximale
         const adjustedStart = new Date(end.getTime() - maxDays * 24 * 60 * 60 * 1000);
-        const adjustedStartStr = formatDateForInput(adjustedStart);
+        const adjustedStartStr = toLocalDateInput(adjustedStart);
         setCustomStartDate(adjustedStartStr);
         setCustomEndDate(endDateStr);
         flashValidationError(
@@ -674,7 +671,7 @@ const HistoricalTimeRangeSelector: React.FC<
                       disabled={disabled}
                       className={dateFieldClass}
                       max={
-                        customEndDate || new Date().toISOString().split("T")[0]
+                        customEndDate || toLocalDateInput(new Date())
                       }
                       min={maxStartDate || undefined}
                     />
@@ -708,7 +705,7 @@ const HistoricalTimeRangeSelector: React.FC<
                       disabled={disabled}
                       className={dateFieldClass}
                       min={customStartDate}
-                      max={new Date().toISOString().split("T")[0]}
+                      max={toLocalDateInput(new Date())}
                     />
                     <input
                       type="time"

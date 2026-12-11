@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { seedToursCompleted } from "./tourSetup";
+import { appUrl } from "./appUrl";
 
 /**
  * Un panneau latéral défile DANS sa propre zone ; il ne rend jamais la page
@@ -38,6 +39,11 @@ const geometry = (page: Page) =>
     };
   }, PANELS);
 
+// Attentes cumulées au-delà des 30 s par défaut : chargement de la carte, puis
+// marqueurs venus des API live (jusqu'à 25 s). À ramener au défaut une fois
+// les sources de données simulées.
+test.describe.configure({ timeout: 90_000 });
+
 for (const { name, width, height } of [
   { name: "bureau", width: 1440, height: 900 },
   { name: "mobile", width: 390, height: 780 },
@@ -45,7 +51,7 @@ for (const { name, width, height } of [
   test(`panneau ouvert (${name}) : la page ne défile pas`, async ({ page }) => {
     await seedToursCompleted(page);
     await page.setViewportSize({ width, height });
-    await page.goto("/");
+    await page.goto(appUrl());
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible({
       timeout: 15000,
     });

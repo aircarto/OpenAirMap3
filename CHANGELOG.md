@@ -3,6 +3,37 @@
 Toutes les évolutions notables d'OpenAirMap, générées depuis les messages de commit.
 Les nouveautés destinées aux utilisateurs sont présentées dans l'application.
 
+## [4.3.0](https://github.com/aircarto/OpenAirMap3/releases/tag/v4.3.0) — 2026-12-11
+
+### ✨ Nouveautés
+
+- **comparaison** : Comparaison disponible en mode historique ([#44](https://github.com/aircarto/OpenAirMap3/pull/44))
+
+### 🐛 Corrections
+
+- **comparaison** : Une station en échec n'empêche plus d'afficher les autres ([#45](https://github.com/aircarto/OpenAirMap3/pull/45))
+- **charts** : Mesures isolées dessinées par un point, date seule au pas journalier ([#43](https://github.com/aircarto/OpenAirMap3/pull/43))
+- **carte** : Valeurs des mesures justes (capteur sans valeur, mesures à 0, NebuleAir) ([#37](https://github.com/aircarto/OpenAirMap3/pull/37))
+- **a11y** : Focus, visite guidée, signalements MobileAir et légende des campagnes ([#42](https://github.com/aircarto/OpenAirMap3/pull/42))
+- **carte** : Les réponses périmées n'écrasent plus les plus récentes ([#41](https://github.com/aircarto/OpenAirMap3/pull/41))
+- **carte** : Marqueurs et couches à jour après rafraîchissement ou annulation ([#40](https://github.com/aircarto/OpenAirMap3/pull/40))
+- **panels** : Chargements des panneaux capteur fiabilisés ([#39](https://github.com/aircarto/OpenAirMap3/pull/39))
+- **historique** : Périodes complètes et dates en heure locale ([#38](https://github.com/aircarto/OpenAirMap3/pull/38))
+
+### ♻️ Refactoring
+
+- **carte** : Code mort supprimé
+
+### 📝 Documentation
+
+- **ci** : Statut des corrections dans l'audit, E4, E13 et C4 écartés
+- **ci** : Audit du code
+
+### 🔧 Outillage
+
+- **ci** : Erreurs TypeScript corrigées (tsc à 0)
+- **deps** : Knip ajouté pour détecter le code mort
+
 ## [4.2.0](https://github.com/aircarto/OpenAirMap3/releases/tag/v4.2.0) — 2026-12-09
 
 ### ✨ Nouveautés

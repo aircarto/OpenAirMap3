@@ -268,6 +268,21 @@ describe('mode historique : cache journalier et fenêtre glissante', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it('demande 7 jours en arrière pour la période 7d, sans réutiliser le seau 24 h', async () => {
+    await createEffisHotspotsGeoJSONLayer(PACA_BOUNDS, '24h', {
+      referenceDate: new Date('2026-07-15T12:00:00Z'),
+    });
+    const { stats } = await createEffisHotspotsGeoJSONLayer(PACA_BOUNDS, '7d', {
+      referenceDate: new Date('2026-07-15T12:00:00Z'),
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const filter = new URL(fetchMock.mock.calls[1][0] as string).searchParams.get('FILTER');
+    expect(filter).toContain('<LowerBoundary><Literal>2026-07-08 00:00:00</Literal>');
+    // La détection du 14/07 06:00, hors fenêtre 24 h, entre dans la fenêtre 7 jours.
+    expect(stats.displayed).toBe(3);
+  });
+
   it('refait une requête en changeant de journée', async () => {
     await createEffisHotspotsGeoJSONLayer(PACA_BOUNDS, '24h', {
       referenceDate: new Date('2026-07-15T12:00:00Z'),

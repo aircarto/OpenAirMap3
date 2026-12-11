@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useMemo } from "react";
+import { useEffect, useState, useMemo } from "react";
 import { useMap } from "react-leaflet";
 import { MeasurementDevice } from "../types";
 
@@ -38,7 +38,6 @@ export const useCustomSpiderfier = ({
     Map<number, [number, number]>
   >(new Map());
   const [currentZoom, setCurrentZoom] = useState<number>(map?.getZoom() || 0);
-  const markerRefs = useRef<Map<string, any>>(new Map());
 
   // Écouter les changements de zoom
   useEffect(() => {

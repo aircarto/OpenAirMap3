@@ -26,6 +26,36 @@ export const getCustomRangeISO = (
   };
 };
 
+/**
+ * Plage du mode historique (ISO UTC) exprimée en plage personnalisée locale.
+ *
+ * La fin de la fenêtre historique tombe sur xx:59:59.999 : à la minute près,
+ * `getCustomRangeISO` redonne exactement les mêmes bornes, si bien qu'un
+ * panneau qui ne charge que par `TimeRange` (la comparaison) couvre la même
+ * fenêtre que ceux qui reçoivent les ISO directement.
+ */
+export const isoRangeToCustomTimeRange = (
+  startIso: string,
+  endIso: string
+): TimeRange => {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const localDate = (d: Date) =>
+    `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const localTime = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const start = new Date(startIso);
+  const end = new Date(endIso);
+
+  return {
+    type: 'custom',
+    custom: {
+      startDate: localDate(start),
+      startTime: localTime(start),
+      endDate: localDate(end),
+      endTime: localTime(end),
+    },
+  };
+};
+
 const PRESET_HOURS: Record<NonNullable<TimeRange["preset"]>, number> = {
   "3h": 3,
   "24h": 24,
