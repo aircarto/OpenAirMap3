@@ -95,6 +95,16 @@ describe("NebuleAirService", () => {
     });
   });
 
+  it("qualifie sur la valeur brute, comme les autres sources (6,4 > seuil bon de 6)", async () => {
+    vi.spyOn(service as any, "fetchSensorsData").mockResolvedValue([
+      buildSensor({ PM25_qh: "6.4" }),
+    ]);
+
+    const [device] = await service.fetchData(baseParams);
+
+    expect(device).toMatchObject({ value: 6.4, qualityLevel: "moyen" });
+  });
+
   it("crée un device inactif quand la donnée est obsolète ou absente", async () => {
     vi.spyOn(service as any, "fetchSensorsData").mockResolvedValue([
       buildSensor({

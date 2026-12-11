@@ -183,9 +183,15 @@ export class AtmoMicroService extends BaseDataService {
         return [];
       }
 
-      const measuresList: AtmoMicroMeasure[] = Array.isArray(measuresResponse)
-        ? measuresResponse
-        : [];
+      // Une mesure sans aucune valeur exploitable vaut « pas de mesure » : le
+      // site passe à l'étape 2 (marqueur gris) au lieu d'afficher un faux 0.
+      const measuresList: AtmoMicroMeasure[] = (
+        Array.isArray(measuresResponse) ? measuresResponse : []
+      ).filter(
+        (measure) =>
+          this.resolveMeasureValues(measure, timeStepConfig.aggregation)
+            .displayValue !== undefined
+      );
       if (!Array.isArray(measuresResponse)) {
         this.lastMeasuresUnavailable = true;
         console.warn(
@@ -745,25 +751,29 @@ export class AtmoMicroService extends BaseDataService {
         return [];
       }
 
-      // Transformer les données historiques
-      const historicalData = response.map((measure: any) => {
+      // Transformer les données historiques. Un pas de temps sans aucune
+      // valeur est un trou dans la courbe, pas un point à 0.
+      const historicalData = response.flatMap((measure: any) => {
         const {
           displayValue,
           correctedValue,
           rawValue,
           hasCorrection,
         } = this.resolveMeasureValues(measure, timeStepConfig.aggregation);
-        const value = displayValue ?? 0;
+        if (displayValue === undefined) return [];
+        const value = displayValue;
 
-        return {
-          timestamp: measure.time,
-          value,
-          unit: measure.unite,
-          // Propriétés pour les données corrigées
-          corrected_value: correctedValue,
-          raw_value: rawValue,
-          has_correction: hasCorrection,
-        };
+        return [
+          {
+            timestamp: measure.time,
+            value,
+            unit: measure.unite,
+            // Propriétés pour les données corrigées
+            corrected_value: correctedValue,
+            raw_value: rawValue,
+            has_correction: hasCorrection,
+          },
+        ];
       });
 
       return historicalData;

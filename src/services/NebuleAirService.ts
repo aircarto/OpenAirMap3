@@ -116,11 +116,10 @@ export class NebuleAirService extends BaseDataService {
         } else {
           // Capteur avec donnée valide et récente - considérer comme actif
           const pollutant = pollutants[params.pollutant];
-          // Utiliser la valeur arrondie pour la cohérence avec l'affichage
-          const roundedValue = Math.round(value);
+          // Qualifiée sur la valeur brute, comme les autres sources
           const qualityLevel =
             pollutant && pollutant.thresholds
-              ? getAirQualityLevel(roundedValue, pollutant.thresholds)
+              ? getAirQualityLevel(value, pollutant.thresholds)
               : "default";
 
           devices.push({

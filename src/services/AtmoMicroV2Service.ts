@@ -617,7 +617,13 @@ export class AtmoMicroV2Service
         // `value_ref` est la meilleure valeur disponible (corrigée sinon brute)
         // et n'est jamais nulle quand une mesure existe : plus besoin de la
         // cascade ni du cas particulier quart-horaire de l'ancien service.
-        const displayValue = observation.value_ref ?? 0;
+        // Nulle, il n'y a pas de mesure (pas de temps « R » reconstruit, toujours
+        // vide) : le capteur n'est pas marqué vu et passe à l'étape 2, en gris,
+        // au lieu d'afficher un faux 0 « actif ».
+        if (observation.value_ref === null || observation.value_ref === undefined) {
+          continue;
+        }
+        const displayValue = observation.value_ref;
 
         // Détection de correction : `value_raw` est renseigné sur 100 % des
         // lignes dès lors qu'on demande include=raw_value, donc `value` non nul
