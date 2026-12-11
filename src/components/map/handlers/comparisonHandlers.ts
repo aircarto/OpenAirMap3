@@ -52,6 +52,9 @@ export const getDateRange = (
  */
 let latestComparisonRequestId = 0;
 
+/** Code d'erreur d'un chargement de comparaison entièrement en échec (texte traduit par le panneau). */
+export const COMPARISON_LOAD_ERROR = "comparison_load_failed";
+
 /**
  * Charge les mesures d'une station pour la comparaison.
  */
@@ -117,8 +120,9 @@ export const createLoadComparisonDataHandler = (
     try {
       const { startDate, endDate } = getDateRange(timeRange);
 
-      // Stations chargées en parallèle (elles l'étaient l'une après l'autre).
-      const results = await Promise.all(
+      // Stations chargées en parallèle. Une station en échec ne fait plus
+      // échouer les autres : seules les stations chargées sont affichées.
+      const results = await Promise.allSettled(
         stations.map((station) =>
           fetchStationComparisonData(
             station,
@@ -131,11 +135,26 @@ export const createLoadComparisonDataHandler = (
       );
       if (isStale()) return;
 
-      const newComparisonData: Record<string, Record<string, any[]>> = {};
+      const newComparisonData: Record<string, Record<string, any[]>> = {
+        [pollutant]: {},
+      };
+      const failedStationIds: string[] = [];
       stations.forEach((station, index) => {
-        newComparisonData[pollutant] ??= {};
-        newComparisonData[pollutant][station.id] = results[index];
+        const result = results[index];
+        if (result.status === "fulfilled") {
+          newComparisonData[pollutant][station.id] = result.value;
+        } else {
+          failedStationIds.push(station.id);
+          console.error(
+            `Erreur lors du chargement de la station ${station.id} pour la comparaison:`,
+            result.reason
+          );
+        }
       });
+
+      if (stations.length > 0 && failedStationIds.length === stations.length) {
+        throw new Error("Aucune station de la comparaison n'a pu être chargée");
+      }
 
       setComparisonState((prev) => ({
         ...prev,
@@ -144,6 +163,7 @@ export const createLoadComparisonDataHandler = (
         timeRange,
         timeStep,
         loading: false,
+        failedStationIds,
       }));
     } catch (error) {
       if (isStale()) return;
@@ -154,7 +174,8 @@ export const createLoadComparisonDataHandler = (
       setComparisonState((prev) => ({
         ...prev,
         loading: false,
-        error: "Erreur lors du chargement des données de comparaison",
+        error: COMPARISON_LOAD_ERROR,
+        failedStationIds: [],
       }));
     }
   };

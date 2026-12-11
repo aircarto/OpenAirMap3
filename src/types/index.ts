@@ -441,7 +441,10 @@ export interface ComparisonState {
   };
   timeStep: string;
   loading: boolean;
+  /** Échec du chargement de toutes les stations (le message est traduit par le panneau). */
   error: string | null;
+  /** Stations dont le dernier chargement a échoué alors que d'autres ont réussi. */
+  failedStationIds?: string[];
 }
 
 // Types spécifiques pour AtmoMicro
