@@ -131,12 +131,19 @@ const CustomSearchControl: React.FC<CustomSearchControlProps> = ({
     []
   );
 
+  // Numéro de la dernière recherche : une réponse d'adresse plus lente qu'une
+  // frappe suivante (« mars » après « marseille ») n'écrase plus les résultats.
+  const searchRequestIdRef = useRef(0);
+
   // Fonction de recherche combinée
   const performSearch = useCallback(
     async (query: string) => {
+      const requestId = ++searchRequestIdRef.current;
       if (!query || query.length < 2) {
         setResults([]);
         setIsOpen(false);
+        // Une recherche en cours, désormais ignorée, ne l'éteindra plus.
+        setIsSearching(false);
         return;
       }
 
@@ -147,6 +154,7 @@ const CustomSearchControl: React.FC<CustomSearchControlProps> = ({
 
       // Rechercher les adresses (asynchrone)
       const addressResults = await searchAddresses(query);
+      if (requestId !== searchRequestIdRef.current) return;
 
       // Combiner les résultats : d'abord les capteurs, puis les adresses
       const combinedResults = [...sensorResults, ...addressResults].slice(0, 10);

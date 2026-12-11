@@ -36,6 +36,11 @@ const mobileAirDevice = (
     mobileAirRoute: { sensorId: string; sessionId: number };
   };
 
+// Listes stables : le hook réagit à chaque nouvelle référence.
+const ATMOREF_ONLY = ["atmoRef"];
+const NO_SENSORS: string[] = [];
+const NO_PERIODS = {};
+
 describe("useAirQualityData", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -185,5 +190,81 @@ describe("useAirQualityData", () => {
       selectedSensors: ["sensor-a"],
       mobileAirPartialReplace: true,
     });
+  });
+
+  it("ne charge qu'une fois au montage avec l'auto-refresh actif", async () => {
+    const service = {
+      fetchData: vi.fn().mockResolvedValue([]),
+      isMeasuresUnavailableIncident: vi.fn().mockReturnValue(false),
+    };
+    vi.mocked(DataServiceFactory.getServices).mockReturnValue([service as any]);
+
+    const { result } = renderHook(() =>
+      useAirQualityData({
+        selectedPollutant: "pm25",
+        selectedSources: ATMOREF_ONLY,
+        selectedTimeStep: "heure",
+        // Comme dans l'application : des références stables d'un rendu à l'autre
+        selectedMobileAirSensors: NO_SENSORS,
+        mobileAirPartialRefetchSensors: NO_SENSORS,
+        mobileAirSensorPeriods: NO_PERIODS,
+        autoRefreshEnabled: true,
+      })
+    );
+
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+    expect(service.fetchData).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignore la réponse tardive d'un polluant abandonné", async () => {
+    const device = (pollutant: string): MeasurementDevice => ({
+      id: "FR001",
+      name: "Station",
+      latitude: 43.3,
+      longitude: 5.4,
+      source: "atmoRef",
+      pollutant,
+      value: 10,
+      unit: "µg/m³",
+      timestamp: "2026-12-10T10:00:00Z",
+      status: "active",
+    });
+    let resolvePm25: (devices: MeasurementDevice[]) => void = () => undefined;
+    const service = {
+      fetchData: vi.fn((params: { pollutant: string }) =>
+        params.pollutant === "pm25"
+          ? new Promise<MeasurementDevice[]>((resolve) => {
+              resolvePm25 = resolve;
+            })
+          : Promise.resolve([device(params.pollutant)])
+      ),
+    };
+    vi.mocked(DataServiceFactory.getServices).mockReturnValue([service as any]);
+
+    const { result, rerender } = renderHook(
+      ({ pollutant }) =>
+        useAirQualityData({
+          selectedPollutant: pollutant,
+          selectedSources: ATMOREF_ONLY,
+          selectedTimeStep: "heure",
+          autoRefreshEnabled: false,
+        }),
+      { initialProps: { pollutant: "pm25" } }
+    );
+
+    rerender({ pollutant: "pm10" });
+    await waitFor(() => {
+      expect(result.current.devices[0]?.pollutant).toBe("pm10");
+    });
+
+    await act(async () => {
+      resolvePm25([device("pm25")]);
+    });
+
+    expect(result.current.devices).toHaveLength(1);
+    expect(result.current.devices[0].pollutant).toBe("pm10");
+    expect(result.current.loading).toBe(false);
   });
 });
