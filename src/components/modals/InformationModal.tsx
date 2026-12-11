@@ -141,6 +141,11 @@ const InformationModal: React.FC<InformationModalProps> = ({
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const previousActiveRef = useRef<HTMLElement | null>(null);
+  // `onClose` est souvent une fonction fléchée recréée à chaque rendu du
+  // parent : lue via une ref, elle ne relance pas l'effet clavier, dont le
+  // nettoyage rendait le focus à la page à chaque rafraîchissement des données.
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   const legal = domainConfig.legal;
   // Les formulations « observatoire agréé » et « Cloud XPR » ne valent que pour AtmoSud.
   const isAtmoSudInstance = domainConfig.organization === 'AtmoSud';
@@ -169,7 +174,7 @@ const InformationModal: React.FC<InformationModalProps> = ({
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (e.key !== 'Tab' || !dialogRef.current) return;
@@ -196,7 +201,7 @@ const InformationModal: React.FC<InformationModalProps> = ({
         previousActiveRef.current.focus({ preventScroll: true });
       }
     };
-  }, [isOpen, onClose, getFocusables]);
+  }, [isOpen, getFocusables]);
 
   if (!isOpen) {
     return null;

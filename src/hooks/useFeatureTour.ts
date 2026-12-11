@@ -41,11 +41,15 @@ export const useFeatureTour = (): UseFeatureTourResult => {
   const [activeStepIndex, setActiveStepIndex] = useState<number | null>(null);
 
   const destroyDriver = useCallback(() => {
-    driverRef.current?.destroy();
+    // Références remises à zéro AVANT destroy() : onDestroyed sait ainsi que
+    // l'arrêt vient du code (déjà mémorisé par stopTour, ou changement de
+    // visite) et ne le compte pas une seconde fois.
+    const instance = driverRef.current;
     driverRef.current = null;
     activeTourIdRef.current = null;
     setActiveTourId(null);
     setActiveStepIndex(null);
+    instance?.destroy();
   }, []);
 
   const stopTour = useCallback(
@@ -71,6 +75,9 @@ export const useFeatureTour = (): UseFeatureTourResult => {
           ? buildHistoricalModeTourSteps(t)
           : buildAppOverviewTourSteps(t);
 
+      const lastStepIndex = steps.length - 1;
+      let lastHighlightedIndex = -1;
+
       const instance = driver({
         animate: !prefersReducedMotion(),
         allowClose: true,
@@ -90,6 +97,16 @@ export const useFeatureTour = (): UseFeatureTourResult => {
           stopTour({ skipped: !activeDriver.isLastStep() });
         },
         onDestroyed: () => {
+          // « Terminer » sur la dernière étape détruit la visite sans passer par
+          // onCloseClick : sans cela, elle revenait à la visite suivante.
+          const tourId = activeTourIdRef.current;
+          if (tourId && lastHighlightedIndex === lastStepIndex) {
+            markTourCompleted(tourId, false);
+            trackFeatureUsage("tour_completed", {
+              tourId,
+              locale: i18n.language,
+            });
+          }
           activeTourIdRef.current = null;
           setActiveTourId(null);
           setActiveStepIndex(null);
@@ -98,6 +115,7 @@ export const useFeatureTour = (): UseFeatureTourResult => {
         onHighlighted: (_element, _step, { driver: activeDriver }) => {
           const index = activeDriver.getActiveIndex();
           setActiveStepIndex(index ?? null);
+          lastHighlightedIndex = index ?? -1;
 
           const tourId = activeTourIdRef.current;
           if (tourId && index !== undefined) {
@@ -159,6 +177,8 @@ export const useFeatureTour = (): UseFeatureTourResult => {
 
   useEffect(() => {
     return () => {
+      // Démontage : ne rien mémoriser, la visite n'a pas été terminée.
+      activeTourIdRef.current = null;
       driverRef.current?.destroy();
       driverRef.current = null;
     };
