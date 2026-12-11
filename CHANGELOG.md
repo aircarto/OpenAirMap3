@@ -3,6 +3,12 @@
 Toutes les évolutions notables d'OpenAirMap, générées depuis les messages de commit.
 Les nouveautés destinées aux utilisateurs sont présentées dans l'application.
 
+## [4.3.1](https://github.com/aircarto/OpenAirMap3/releases/tag/v4.3.1) — 2026-12-11
+
+### 🐛 Corrections
+
+- **historique** : Chaque créneau affiche sa propre moyenne ([#46](https://github.com/aircarto/OpenAirMap3/pull/46))
+
 ## [4.3.0](https://github.com/aircarto/OpenAirMap3/releases/tag/v4.3.0) — 2026-12-11
 
 ### ✨ Nouveautés
