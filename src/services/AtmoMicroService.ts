@@ -9,6 +9,7 @@ import {
   ATMOMICRO_POLLUTANT_MAPPING,
 } from "../types";
 import { getAirQualityLevel } from "../utils";
+import { dedupeTemporalPoints } from "../utils/temporalPoints";
 import { pollutants } from "../constants/pollutants";
 import { featureFlags } from "../config/featureFlags";
 import {
@@ -893,8 +894,11 @@ export class AtmoMicroService extends BaseDataService {
         start.getTime() + i * chunkSize * 24 * 60 * 60 * 1000
       );
 
+      // La tranche finit là où commence la suivante : avec `chunkSize - 1`, il
+      // manquait 24 h à chaque jonction. Le point de jonction, s'il revient
+      // dans les deux tranches, est dédoublonné après la boucle.
       const chunkEnd = new Date(
-        chunkStart.getTime() + (chunkSize - 1) * 24 * 60 * 60 * 1000
+        chunkStart.getTime() + chunkSize * 24 * 60 * 60 * 1000
       );
 
       // S'assurer qu'on ne dépasse pas la date de fin
@@ -1048,11 +1052,12 @@ export class AtmoMicroService extends BaseDataService {
     }
 
     // Trier les points temporels par timestamp
-    temporalDataPoints.sort(
+    const uniquePoints = dedupeTemporalPoints(temporalDataPoints);
+    uniquePoints.sort(
       (a, b) =>
         new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime()
     );
 
-    return temporalDataPoints;
+    return uniquePoints;
   }
 }
