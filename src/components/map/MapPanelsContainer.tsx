@@ -15,6 +15,7 @@ import ComparisonSidePanel from "../panels/ComparisonSidePanel";
 import MobileAirDetailPanel from "../panels/MobileAirDetailPanel";
 import SignalAirDetailPanel from "../panels/SignalAirDetailPanel";
 import type { TimeRange } from "../../utils/historicalTimeRange";
+import { slotDataIsoFromLocalIso } from "../../utils/mapInstant";
 
 // Chargés à la demande : absents du téléchargement initial sur les déploiements
 // qui n'activent pas ces fonctionnalités.
@@ -113,7 +114,10 @@ const MapPanelsContainer: React.FC<MapPanelsContainerProps> = ({
           startDate: historicalStartDate,
           endDate: historicalEndDate,
           timeStep: historicalTimeStep,
-          currentDate: historicalPlaybackDate,
+          // Ligne de lecture sur la valeur du créneau (sa fin en 15 min / heure).
+          currentDate: historicalPlaybackDate
+            ? slotDataIsoFromLocalIso(historicalPlaybackDate, historicalTimeStep)
+            : undefined,
         }
       : null;
 

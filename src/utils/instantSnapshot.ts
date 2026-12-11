@@ -139,6 +139,41 @@ export const devicesForSlotWindow = (
   return [...byId.values()];
 };
 
+/** Valeurs de `device.source` des sources servies par le snapshot. */
+const SNAPSHOT_DEVICE_SOURCES = new Set(['atmoMicro', 'atmoRef', 'nebuleair']);
+
+/**
+ * Complète les appareils d'un créneau avec ceux de la liste live qui n'y ont
+ * pas de valeur, en gris (inactifs) au lieu de les retirer de la carte :
+ * par exemple une station AtmoRef dont l'heure n'est pas encore validée.
+ */
+export const withMissingDevicesAsInactive = (
+  slotDevices: MeasurementDevice[],
+  liveDevices: MeasurementDevice[]
+): MeasurementDevice[] => {
+  const present = new Set(
+    slotDevices.map((device) => `${device.source}:${device.id}`)
+  );
+  const missing = liveDevices
+    .filter(
+      (device) =>
+        SNAPSHOT_DEVICE_SOURCES.has(device.source) &&
+        !present.has(`${device.source}:${device.id}`)
+    )
+    .map(
+      (device): MeasurementDevice => ({
+        ...device,
+        value: 0,
+        status: 'inactive',
+        qualityLevel: 'default',
+        corrected_value: undefined,
+        raw_value: undefined,
+        has_correction: undefined,
+      })
+    );
+  return missing.length > 0 ? [...slotDevices, ...missing] : slotDevices;
+};
+
 export const isHttpNotFound = (error: unknown): boolean => {
   const message = error instanceof Error ? error.message : String(error);
   return /\b404\b/.test(message);

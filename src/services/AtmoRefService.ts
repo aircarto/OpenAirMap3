@@ -291,9 +291,18 @@ export class AtmoRefService extends BaseDataService {
         return [];
       }
 
+      // L'API ramène date_debut à l'heure pleine : la mesure datée de cette
+      // heure, qui appartient au créneau précédent, revient en trop.
+      const startMs = Date.parse(formattedStartDate);
+
       // Transformer les données historiques
       const historicalData = response.mesures
-      .filter((measure: AtmoRefMeasure) => measure.valeur !== null && measure.valeur !== undefined).map(
+      .filter(
+        (measure: AtmoRefMeasure) =>
+          measure.valeur !== null &&
+          measure.valeur !== undefined &&
+          !(Date.parse(measure.date_debut) < startMs)
+      ).map(
         (measure: AtmoRefMeasure) => ({
           timestamp: measure.date_debut,
           value: measure.valeur,
@@ -605,7 +614,12 @@ export class AtmoRefService extends BaseDataService {
         return [];
       }
 
-      const measures = response.mesures;
+      // L'API ramène date_debut à l'heure pleine : écarter ce qui précède la
+      // borne demandée (valeur du créneau précédent, datée en fin de créneau).
+      const startMs = Date.parse(formattedStartDate);
+      const measures = response.mesures.filter(
+        (measure: any) => !(Date.parse(measure.date_debut) < startMs)
+      );
 
       // Grouper les mesures par timestamp
       const measuresByTimestamp = new Map<string, any[]>();
