@@ -956,7 +956,8 @@ export const useAmChartsChart = ({
       source,
       selectedPollutants,
       showRawData,
-      amChartsData
+      amChartsData,
+      seriesConfigs.map((config) => config.dataKey)
     );
     if (!dataKey) {
       clearPlaybackMarker();
