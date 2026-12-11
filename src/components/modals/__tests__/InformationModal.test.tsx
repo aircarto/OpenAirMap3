@@ -1,6 +1,6 @@
 import React from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { I18nextProvider } from "react-i18next";
 import i18n, { ensureI18n } from "../../../i18n";
 import InformationModal from "../InformationModal";
@@ -73,5 +73,26 @@ describe("InformationModal", () => {
 
     expect(document.activeElement).toBe(opener);
     opener.remove();
+  });
+
+  it.each([
+    ["fr", "Pierre-Charles MARIA, Président", "Dominique ROBIN, Directeur général", "Denis PLANAT, Directeur général"],
+    ["en", "Pierre-Charles MARIA, President", "Dominique ROBIN, Managing Director", "Denis PLANAT, Managing Director"],
+  ])("affiche la fonction des responsables dans les mentions légales (%s)", async (lang, ...roles) => {
+    await act(async () => {
+      await i18n.changeLanguage(lang);
+    });
+    const { unmount } = render(
+      <I18nextProvider i18n={i18n}>
+        <InformationModal isOpen onClose={() => undefined} domainConfig={DOMAIN_CONFIG.atmosud} />
+      </I18nextProvider>
+    );
+    fireEvent.click(screen.getByRole("button", { name: i18n.t("infoModal.legal.link") }));
+    const text = screen.getByRole("dialog").textContent ?? "";
+    roles.forEach((role) => expect(text).toContain(role));
+    unmount();
+    await act(async () => {
+      await i18n.changeLanguage("fr");
+    });
   });
 });
