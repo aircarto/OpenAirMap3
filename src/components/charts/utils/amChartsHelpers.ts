@@ -12,11 +12,101 @@ import { getLuminance } from "./historicalChartUtils";
 import { SeriesConfig } from "./historicalChartConfig";
 
 /**
+ * Date de l'infobulle d'un point.
+ *
+ * En pas de temps journalier, la date seule : la moyenne du jour est datée de
+ * minuit UTC, et l'heure affichée (01:00 l'hiver, 02:00 l'été à Paris) laissait
+ * croire à une mesure ponctuelle.
+ */
+export const formatTooltipDate = (
+  timestamp: number | string,
+  locale: string,
+  timeStep?: string
+): string => {
+  const date = new Date(timestamp);
+  if (isNaN(date.getTime())) return "";
+  return date.toLocaleString(locale, {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    ...(timeStep === "jour" ? {} : { hour: "2-digit", minute: "2-digit" }),
+  });
+};
+
+/**
+ * Points qu'aucun segment de la ligne ne relie à un voisin.
+ *
+ * Reprend la règle de tracé d'amCharts (`LineSeries`) : sans `connect`, la
+ * ligne est coupée sur un point sans valeur et entre deux points plus éloignés
+ * que `maxGapMs`. Un point coupé des deux côtés donne un segment de longueur
+ * nulle, invisible, alors que l'infobulle le trouve. Avec `connect`, seul un
+ * point unique dans toute la série est dans ce cas.
+ */
+export const findIsolatedPointIndices = (
+  points: ReadonlyArray<{ x: number | null | undefined; y: number | null | undefined }>,
+  connect: boolean,
+  maxGapMs: number | null
+): Set<number> => {
+  const isValid = (i: number) => {
+    const p = points[i];
+    return p !== undefined && p.x != null && p.y != null && Number.isFinite(p.y);
+  };
+  const isolated = new Set<number>();
+
+  if (connect) {
+    const valid = points.map((_, i) => i).filter(isValid);
+    if (valid.length === 1) isolated.add(valid[0]);
+    return isolated;
+  }
+
+  const linked = (a: number, b: number) =>
+    isValid(a) &&
+    isValid(b) &&
+    (maxGapMs === null || (points[b].x as number) - (points[a].x as number) <= maxGapMs);
+
+  points.forEach((_, i) => {
+    if (isValid(i) && !linked(i - 1, i) && !linked(i, i + 1)) {
+      isolated.add(i);
+    }
+  });
+  return isolated;
+};
+
+/** Points isolés par série, recalculés quand les données de la série changent. */
+const isolatedPointsCache = new WeakMap<am5xy.LineSeries, Map<unknown, boolean>>();
+
+const isIsolatedDataItem = (series: am5xy.LineSeries, dataItem: unknown): boolean => {
+  let byItem = isolatedPointsCache.get(series);
+  // Les data items sont recréés à chaque `data.setAll` : un item inconnu
+  // signale de nouvelles données.
+  if (!byItem || !byItem.has(dataItem)) {
+    const items = series.dataItems;
+    const xAxis = series.get("xAxis") as am5xy.DateAxis<am5xy.AxisRendererX> | undefined;
+    const baseDuration =
+      xAxis && typeof xAxis.baseDuration === "function" ? xAxis.baseDuration() : null;
+    const maxGapMs =
+      baseDuration !== null ? baseDuration * series.get("autoGapCount", 1.1) : null;
+    const isolated = findIsolatedPointIndices(
+      items.map((item) => ({
+        x: item.get("valueX") as number | null | undefined,
+        y: item.get("valueY") as number | null | undefined,
+      })),
+      series.get("connect", true),
+      maxGapMs
+    );
+    byItem = new Map(items.map((item, i) => [item, isolated.has(i)]));
+    isolatedPointsCache.set(series, byItem);
+  }
+  return byItem.get(dataItem) === true;
+};
+
+/**
  * Configure le tooltip pour une série
  */
 export const createSeriesTooltip = (
   root: am5.Root,
-  seriesConfig: SeriesConfig
+  seriesConfig: SeriesConfig,
+  timeStep?: string
 ): am5.Tooltip => {
   const seriesTooltip = am5.Tooltip.new(root, {
     getFillFromSprite: false,
@@ -42,20 +132,9 @@ export const createSeriesTooltip = (
     
     // Formater la date (locale courante)
     const locale = i18n.language?.startsWith("fr") ? "fr-FR" : i18n.language?.startsWith("en") ? "en-GB" : i18n.language?.startsWith("es") ? "es-ES" : i18n.language?.startsWith("it") ? "it-IT" : i18n.language?.startsWith("de") ? "de-DE" : i18n.language?.startsWith("ar") ? "ar-SA" : "fr-FR";
-    let dateStr = "";
-    if (data?.timestamp) {
-      const timestampValue = data.timestamp;
-      const date = typeof timestampValue === "number" ? new Date(timestampValue) : new Date(timestampValue);
-      if (!isNaN(date.getTime())) {
-        dateStr = date.toLocaleString(locale, {
-          year: "numeric",
-          month: "2-digit",
-          day: "2-digit",
-          hour: "2-digit",
-          minute: "2-digit",
-        });
-      }
-    }
+    const dateStr = data?.timestamp
+      ? formatTooltipDate(data.timestamp, locale, timeStep)
+      : "";
 
     // Obtenir le nom du polluant (traduit)
     const isModeling = seriesConfig.dataKey.endsWith("_modeling");
@@ -153,10 +232,11 @@ export const createLineSeries = (
   lineSeries.set("connect", shouldConnect);
 
   // Configurer le tooltip
-  const seriesTooltip = createSeriesTooltip(root, seriesConfig);
+  const seriesTooltip = createSeriesTooltip(root, seriesConfig, timeStep);
   lineSeries.set("tooltip", seriesTooltip);
 
-  // Ajouter des bullets invisibles pour l'interaction
+  // Bullets pour l'interaction : invisibles, sauf sur un point isolé, que la
+  // ligne seule ne dessinerait pas (voir findIsolatedPointIndices).
   // Ne créer des bullets que pour les points valides (pas undefined/null)
   lineSeries.bullets.push((root, series, dataItem) => {
     const data = dataItem.dataContext as any;
@@ -167,10 +247,13 @@ export const createLineSeries = (
       return undefined;
     }
     
+    const isolated = isIsolatedDataItem(series as am5xy.LineSeries, dataItem);
     const circle = am5.Circle.new(root, {
-      radius: 3,
+      // Point isolé : à peine plus épais que la ligne (2 px), pour rester
+      // discret à côté des segments.
+      radius: isolated ? 2 : 3,
       fill: am5.color(seriesConfig.color),
-      fillOpacity: 0,
+      fillOpacity: isolated ? 1 : 0,
       strokeOpacity: 0,
     });
     
