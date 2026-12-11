@@ -21,19 +21,22 @@ Ce rapport **ne corrige rien**. Chaque correction retenue fera l'objet d'une PR 
 
 | Gravité | Nombre | Dont plausibles | Priorité suggérée |
 |---|---|---|---|
-| 1. Bug avéré : données fausses affichées | 13 | 0 | Haute |
-| 2. Bug avéré : comportement cassé | 16 | 0 | Haute à moyenne |
+| 1. Bug avéré : données fausses affichées | 12 | 0 | Haute |
+| 2. Bug avéré : comportement cassé | 14 | 0 | Haute à moyenne |
 | 3. Sécurité et données | 9 | 3 | Moyenne |
 | 4. Incohérence | 11 | 3 | Basse à moyenne |
 | 5. Dette et performance | 9 | 3 | Basse, sauf C1, A1 et A2 |
-| **Total retenu** | **58** | **9** | |
+| **Total retenu** | **55** | **9** | |
 
 Les 63 constats bruts se répartissent ainsi :
-- **58 retenus** ;
-- **3 écartés** :
+- **55 retenus** ;
+- **6 écartés** :
   - A5 : le clic sur un marqueur ne lance aucune requête, donc aucune course n'est possible ;
   - A6 : la copie divergente de `fetchStationInfo` est introuvable, et a sans doute disparu avec le code mort ;
   - B7 : les coordonnées précises des capteurs (environ 1 m) ne posent pas de problème, car leur diffusion est couverte par le consentement des propriétaires de capteurs ;
+  - E13 (écarté à la correction) : les dates de période MobileAir reçues de l'API sont des dates ISO complètes, avec l'heure, et la fonction citée ne sert qu'à l'affichage. Aucune mesure n'est exclue ;
+  - C4 (écarté à la correction) : la série du marqueur de lecture n'apparaît pas dans la légende. Le correctif proposé, qui vide les séries (`chart.series.clear()`), supprimerait au contraire le marqueur ;
+  - E4 (écarté à la correction) : dans `src/constants/sources.ts`, `activated` désigne les sources cochées au premier chargement, pas les sources désactivées. PurpleAir, Sensor.Community et SignalAir se cochent dans le menu. Les filtrer dans l'URL ferait perdre ces sources aux destinataires d'un lien partagé ;
 - **2 fusions** :
   - C2 est fusionné dans B5 ;
   - B13 est fusionné dans A12.
@@ -44,6 +47,28 @@ Les 63 constats bruts se répartissent ainsi :
 3. **A3** : des marqueurs aux valeurs périmées après un rafraîchissement.
 4. **E2, B3 et A4** : une réponse lente écrase une réponse récente (le même correctif `requestId` s'applique aux trois).
 5. **C7** : le sélecteur de dates en UTC interdit « aujourd'hui » entre 0 h et 1 h ou 2 h, heure de Paris.
+
+## Suivi des corrections (2026-12-11)
+
+Les sections 1 et 2 (bugs avérés) sont corrigées, une PR par thème, chacune avec ses tests de non-régression :
+
+| Branche | Points corrigés |
+|---|---|
+| `fix/valeurs-mesures` | D1, E7, E11, D9 |
+| `fix/periodes-dates` | D4, D2, C7 |
+| `fix/panneaux` | B1, B2, B3, B4, B5, B6, B8 |
+| `fix/couches-carte` | A3, A7, A8 |
+| `fix/courses-requetes` | E1, E2, E3, A4, C8 |
+| `fix/graphiques-divers` | B10, E5, E6, E12 |
+
+Écarts par rapport aux corrections proposées :
+- **E11** : filtrer sur `value != null` aurait compté le faux capteur MobileAir à 0. Une mesure à 0 est comptée quand elle a un niveau de qualité réel (autre que `default`).
+- **B2** : fait pour les trois panneaux capteur. Passer `historicalMode` à `ComparisonSidePanel` reste à faire.
+- **A4** : le dernier polluant demandé l'emporte et les stations se chargent en parallèle. L'échec d'une station fait toujours échouer toute la comparaison : le signaler station par station changerait l'affichage, c'est à décider à part.
+- **A7** : l'`alert()` est conservée, mais n'apparaît plus après une annulation.
+- **E5** : la visite est aussi mémorisée quand on la ferme avec Échap sur la dernière étape.
+
+Les sections 3 à 5 ne sont pas encore traitées.
 
 ---
 
@@ -62,7 +87,6 @@ Les 63 constats bruts se répartissent ainsi :
 | A3 | `src/components/map/hooks/useVisibleDevices.ts:69` | Le hash qui décide de reconstruire la grille spatiale ne porte que sur les 10 premiers appareils. Si un rafraîchissement change les valeurs des appareils suivants (micro-capteurs au quart d'heure) mais pas des 10 premiers, la grille garde les anciens objets et les marqueurs restent sur les valeurs périmées. | Reconstruire à chaque nouvelle référence de `devices`, ce qui est peu coûteux, ou hacher toute la liste. | S |
 | E7 | `src/utils/exportUtils.ts:664-671` | `valeur \|\| ""` : une mesure à 0 est exportée comme une cellule vide dans le CSV. | `valeur ?? ""`. | S |
 | E11 | `src/utils/deviceStatisticsUtils.ts:87, 172` | `value > 0` exclut les mesures nulles des statistiques, ce qui fausse les moyennes et les comptes. | Filtrer sur `value != null`. | S |
-| E13 | `src/utils/mobileAirPeriodUtils.ts:62-63` | `new Date('YYYY-MM-DD')` est interprété en UTC. À Paris, la période commence à 1 h ou 2 h du matin, et les premières mesures du jour sont exclues. | Construire la date en heure locale (`new Date(y, m - 1, d)`) ou passer par les utilitaires de `dateUtils`. | S |
 | E6 | `src/components/panels/MobileAirDetailPanel.tsx:206` | L'appariement des points MobileAir se fait sur `sessionId` seul, sur toutes les routes. Deux capteurs qui partagent un identifiant de session voient leurs points mélangés. | Apparier sur le couple (capteur, session). | S |
 
 ## 2. Bug avéré : comportement cassé
@@ -78,11 +102,9 @@ Les 63 constats bruts se répartissent ainsi :
 | A4 | `map/handlers/comparisonHandlers.ts:51-120` | Pas d'identifiant de requête, et les stations sont chargées l'une après l'autre. Si l'on change de polluant pendant un chargement, la réponse la plus lente gagne et le polluant sélectionné revient à l'ancien. L'échec d'une seule station fait échouer toute la comparaison. | Ajouter un `requestId`, utiliser `Promise.allSettled` et signaler les erreurs station par station. | M |
 | A7 | `map/hooks/useMapLayers.ts:115-165, 226` | `loadWindModeling` est asynchrone et non annulable. Si l'utilisateur quitte le vent avant la fin du chargement, le nettoyage passe (il n'y a encore rien à retirer), puis la couche vent s'ajoute quand même et reste affichée. | Ajouter un drapeau d'annulation dans l'effet, comme pour EFFIS. Remplacer aussi l'`alert()` par l'affichage d'erreur commun. | S |
 | A8 | `map/hooks/useMapLayers.ts:386-390` | Si l'on désactive les points de chaleur EFFIS pendant leur chargement, le `finally` ne remet pas `loading` à faux (annulé) et le passage suivant de l'effet non plus. Le spinner reste affiché. | Remettre `setIsEffisHotspotsLoading(false)` dans le nettoyage. Même vérification à faire pour les surfaces brûlées. | S |
-| C4 | `charts/hooks/useAmChartsChart.ts:752` (à comparer avec la ligne 1050) | La mise à jour de la légende à la ligne 752 ne filtre pas la série du marqueur de lecture, contrairement à la ligne 1050. En mode historique, une entrée parasite apparaît dans la légende après un changement de données. Le curseur s'y accroche aussi (`snapToSeries`). | Filtrer `PLAYBACK_MARKER_SERIES_ID` dans un utilitaire commun aux deux endroits. | S |
 | C7 | `controls/HistoricalTimeRangeSelector.tsx:147, 162, 711` | `toISOString().split("T")[0]` donne la date UTC. Entre 0 h et 1 h ou 2 h, heure de Paris, « aujourd'hui » vaut hier : la date maximale est fausse et la période par défaut est décalée d'un jour. | Formater la date en heure locale (un utilitaire `toLocalDateInput`). | S |
 | C8 | `controls/CustomSearchControl.tsx:135-160` | La recherche d'adresse n'a pas de garde. Une réponse lente pour « mars » peut arriver après celle de « marseille » et l'écraser. Si l'on efface la saisie pendant un appel, la liste se rouvre. | Ajouter un `AbortController` ou un identifiant de requête dans `performSearch`. | S |
 | E3 | `src/hooks/useAirQualityData.ts:626` | `fetchData` est appelé deux fois au montage, par l'effet d'intervalle et par l'effet initial (via `fetchDataRef`). Toutes les requêtes initiales sont doublées. | Un seul déclencheur initial. | S |
-| E4 | `src/utils/appUrlParams.ts:61` | `getAllValidSourceCodes` ignore `activated`. Une URL partagée peut réactiver `purpleair` ou `sensorCommunity`, désactivées dans la configuration. | Filtrer sur `activated`. | S |
 | E5 | `src/hooks/useFeatureTour.ts:89` | Seul `onCloseClick` mémorise que la visite a été faite. Le bouton « Terminer » de driver.js appelle `destroy`, et `onDestroyed` ne mémorise rien : la visite revient à chaque visite de l'utilisateur. | Mémoriser dans `onDestroyed`. | S |
 | E12 | `components/campaigns/CampaignChart.tsx:157` | Le nom de la série est fixé à la création du graphique et ne suit pas les changements de libellé qui arrivent ensuite. | Mettre à jour le `name` des séries dans l'effet de données. | S |
 
