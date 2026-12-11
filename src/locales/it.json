@@ -663,7 +663,11 @@
       "openSourceText": "OpenAirMap è un progetto open source di AirCarto e AtmoSud. Il codice sorgente può essere consultato e riutilizzato secondo i termini della sua licenza. I dati visualizzati sulla mappa restano di proprietà dei rispettivi fornitori e sono soggetti alle loro condizioni d'uso.",
       "personalDataTitle": "Dati personali",
       "personalDataText": "OpenAirMap non prevede account utente. Cookie o tracker tecnici (in particolare per la misurazione dell'audience tramite Matomo) possono essere utilizzati per garantire il corretto funzionamento e il miglioramento del servizio.",
-      "privacyPolicyLink": "Informativa sulla privacy di AtmoSud"
+      "privacyPolicyLink": "Informativa sulla privacy di AtmoSud",
+      "roles": {
+        "president": "Presidente",
+        "generalDirector": "Direttore generale"
+      }
     },
     "tourTitle": "Per iniziare",
     "tourText": "Rilancia il tutorial guidato per scoprire i controlli della mappa, le fonti di dati e la modalità storica.",

@@ -1,10 +1,12 @@
-# Exemple Nginx : reverse-proxy vers Next.js (standalone) sur 127.0.0.1:3000
+# Exemple Nginx : reverse-proxy vers Next.js (standalone) lancé avec HOSTNAME=localhost
 # Remplacer server_name et chemins selon l'instance.
 #
 # Après cutover : plus de try_files SPA / dist/ — tout passe par Node.
 
 upstream openairmap_next {
-  server 127.0.0.1:3000;
+  # Adresse exacte que montre `ss -ltnp | grep :3000` ([::1]:3000 sur Debian 12).
+  # Pas `localhost:3000` : nginx essaierait aussi 127.0.0.1, où rien n'écoute.
+  server [::1]:3000;
   keepalive 32;
 }
 
