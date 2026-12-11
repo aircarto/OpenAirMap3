@@ -579,20 +579,82 @@ export const instantToIsoLocal = (instant: MapInstant): string => {
 };
 
 /**
- * Bornes ISO UTC d’un créneau, pour fetchTemporalData.
- * Réutilise la conversion locale→UTC de getCustomRangeISO.
+ * AtmoRef, microspot et AirCarto datent leurs moyennes 15 min et horaires
+ * en FIN de créneau : la valeur datée 11:00 est la moyenne 10:00–11:00.
+ * Au pas journalier, la valeur datée J est la moyenne du jour J lui-même.
+ * Vérifié en recalculant les agrégats depuis les données fines des trois API.
+ */
+export const isEndLabeledTimeStep = (timeStep: string): boolean =>
+  timeStep !== 'jour';
+
+/**
+ * Bornes (incluses) des horodatages qui portent la valeur d’un créneau
+ * [S, S+pas[ : ]S, S+pas] en 15 min et en heure, [S, S+pas[ en jour.
+ */
+export const getSlotDataRangeMs = (
+  instant: MapInstant,
+  timeStep: string
+): { fromMs: number; toMs: number } => {
+  const start = instantToLocalDate(instant);
+  const end = new Date(start);
+  if (timeStep === 'jour') {
+    // Par le calendrier : un jour de changement d'heure dure 23 h ou 25 h.
+    end.setDate(end.getDate() + 1);
+  } else {
+    end.setMinutes(end.getMinutes() + getSlotStepMinutes(timeStep));
+  }
+  const startMs = start.getTime();
+  const endMs = end.getTime();
+  return isEndLabeledTimeStep(timeStep)
+    ? { fromMs: startMs + 1, toMs: endMs }
+    : { fromMs: startMs, toMs: endMs - 1 };
+};
+
+/**
+ * Horodatage attendu de la valeur d’un créneau : sa fin en 15 min et en
+ * heure, son début en jour.
+ */
+export const getSlotDataTimestampMs = (
+  instant: MapInstant,
+  timeStep: string
+): number => {
+  const { fromMs, toMs } = getSlotDataRangeMs(instant, timeStep);
+  return isEndLabeledTimeStep(timeStep) ? toMs : fromMs;
+};
+
+/**
+ * Horodatage ISO UTC de la valeur d’un créneau, à partir de son début en
+ * heure locale (`instantToIsoLocal`). Sert à placer la ligne de lecture des
+ * graphiques sur le point affiché par la carte. undefined si illisible.
+ */
+export const slotDataIsoFromLocalIso = (
+  isoLocal: string,
+  timeStep: string
+): string | undefined => {
+  const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})/.exec(isoLocal);
+  if (!match) return undefined;
+  const instant: MapInstant = {
+    date: match[1],
+    hour: Number(match[2]),
+    minute: Number(match[3]),
+  };
+  return new Date(getSlotDataTimestampMs(instant, timeStep)).toISOString();
+};
+
+/**
+ * Bornes ISO UTC des valeurs d’un créneau, pour fetchTemporalData.
+ * `targetMs` : horodatage attendu, pour le repli sur le point le plus proche.
  */
 export const buildSlotFetchWindow = (
   instant: MapInstant,
   timeStep: string
 ): { startDate: string; endDate: string; targetMs: number } => {
-  const start = instantToLocalDate(instant);
-  const step = getSlotStepMinutes(timeStep);
-  const end = new Date(start.getTime() + step * 60 * 1000 - 1);
-  const startDate = start.toISOString();
-  const endDate = end.toISOString();
-  const targetMs = start.getTime() + (step * 60 * 1000) / 2;
-  return { startDate, endDate, targetMs };
+  const { fromMs, toMs } = getSlotDataRangeMs(instant, timeStep);
+  return {
+    startDate: new Date(fromMs).toISOString(),
+    endDate: new Date(toMs).toISOString(),
+    targetMs: getSlotDataTimestampMs(instant, timeStep),
+  };
 };
 
 export const getSnapshotBufferSpanMinutes = (timeStep: string): number =>
@@ -616,35 +678,17 @@ export const buildSnapshotBufferWindow = (
   now: Date = new Date(),
   navigableRange?: TimeBarCustomRange | null
 ): SnapshotBufferWindow => {
-  if (navigableRange) {
-    const range = clampCustomRange(navigableRange, timeStep, now);
-    const endExclusive = addMinutesToInstant(
-      range.end,
-      getSlotStepMinutes(timeStep),
-      timeStep
-    );
-    const endDate = new Date(instantToLocalDate(endExclusive).getTime() - 1);
-    return {
-      startInstant: range.start,
-      endInstant: range.end,
-      startDate: instantToLocalDate(range.start).toISOString(),
-      endDate: endDate.toISOString(),
-    };
-  }
+  const { start, end } = navigableRange
+    ? clampCustomRange(navigableRange, timeStep, now)
+    : resolveBlockBounds(instant, timeStep, now);
 
-  const { start, end } = resolveBlockBounds(instant, timeStep, now);
-  const endExclusive = addMinutesToInstant(
-    end,
-    getSlotStepMinutes(timeStep),
-    timeStep
-  );
-  const endDate = new Date(instantToLocalDate(endExclusive).getTime() - 1);
-
+  // De la valeur du premier créneau à celle du dernier : en 15 min et en
+  // heure, juste après le début du premier jusqu'à la fin du dernier.
   return {
     startInstant: start,
     endInstant: end,
-    startDate: instantToLocalDate(start).toISOString(),
-    endDate: endDate.toISOString(),
+    startDate: new Date(getSlotDataRangeMs(start, timeStep).fromMs).toISOString(),
+    endDate: new Date(getSlotDataRangeMs(end, timeStep).toMs).toISOString(),
   };
 };
 

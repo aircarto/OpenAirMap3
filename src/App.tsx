@@ -75,6 +75,7 @@ import {
   type ModelingKind,
   type TimeBarCustomRange,
 } from "./utils/mapInstant";
+import { withMissingDevicesAsInactive } from "./utils/instantSnapshot";
 import {
   extendSignalAirFetchStart,
   filterReportsByDisplayWindow,
@@ -1146,10 +1147,20 @@ const AppContent: React.FC = () => {
     }
   }, [atmoMicroOutage]);
 
+  // Historique : les appareils sans valeur pour le créneau restent en gris,
+  // sauf pendant un chargement bloquant (créneau pas encore en cache).
+  const historicalDevices = useMemo(
+    () =>
+      snapshotLoading && snapshotDevices.length === 0
+        ? snapshotDevices
+        : withMissingDevicesAsInactive(snapshotDevices, normalDevices),
+    [snapshotDevices, normalDevices, snapshotLoading],
+  );
+
   const devices = hideMeasurementsForForecast
     ? []
     : snapshotEnabled
-      ? snapshotDevices
+      ? historicalDevices
       : normalDevices;
 
   const devicesForMap = useMemo(() => {

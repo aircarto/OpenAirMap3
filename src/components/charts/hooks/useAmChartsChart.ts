@@ -988,6 +988,16 @@ export const useAmChartsChart = ({
       return;
     }
 
+    // Le graphique a pu être reconstruit depuis le dernier passage : une ligne
+    // restée sur l'ancien axe ne s'afficherait plus, il faut la recréer.
+    if (
+      playbackRangeRef.current &&
+      !xAxis.axisRanges.contains(playbackRangeRef.current)
+    ) {
+      playbackRangeRef.current = null;
+      playbackRangeDataItemRef.current = null;
+    }
+
     if (!playbackRangeDataItemRef.current || !playbackRangeRef.current) {
       const rangeDataItem = xAxis.makeDataItem({
         value: playbackTimestamp,
@@ -1000,6 +1010,9 @@ export const useAmChartsChart = ({
         visible: true,
         location: 0,
       });
+      // Pas d'étiquette : entre deux graduations, elle chevaucherait leurs
+      // dates ; la TimeBar affiche déjà le créneau.
+      range.get("label")?.set("forceHidden", true);
       playbackRangeDataItemRef.current = rangeDataItem;
       playbackRangeRef.current = range;
     } else {
@@ -1024,12 +1037,14 @@ export const useAmChartsChart = ({
           yAxis,
           valueYField: "value",
           valueXField: "timestamp",
+          locationX: 0,
         })
       );
       playbackSeries.strokes.template.set("strokeOpacity", 0);
       playbackSeries.set("connect", false);
       playbackSeries.bullets.push(() =>
         am5.Bullet.new(root, {
+          locationX: 0,
           sprite: am5.Circle.new(root, {
             radius: 6,
             fill: am5.color(markerColor),
