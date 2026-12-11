@@ -12,7 +12,11 @@ import { MAX_COMPARISON_STATIONS } from "../../constants/comparison";
 import { DataServiceFactory } from "../../services/DataServiceFactory";
 import PanelChartBlock from "../charts/PanelChartBlock";
 import ChartTimeControls from "../controls/ChartTimeControls";
-import { getMaxHistoryDays, type TimeRange } from "../../utils/historicalTimeRange";
+import {
+  getMaxHistoryDays,
+  isoRangeToCustomTimeRange,
+  type TimeRange,
+} from "../../utils/historicalTimeRange";
 import { sources } from "../../constants/sources";
 import SidePanelShell, {
   CHART_PANEL_BODY_CLASS,
@@ -40,6 +44,13 @@ interface ComparisonSidePanelProps {
   ) => Promise<void>;
   panelSize: PanelSize;
   onCenterLocation?: (request: CenterLocationRequest) => void;
+  /** Mode historique actif : période et pas de temps imposés, comme pour les panneaux capteur. */
+  historicalMode?: {
+    startDate: string;
+    endDate: string;
+    timeStep: string;
+    currentDate?: string;
+  } | null;
 }
 
 const COMPARISON_TIME_STEP_PRIORITY = ["heure", "quartHeure", "instantane", "jour"] as const;
@@ -61,8 +72,20 @@ const ComparisonSidePanel: React.FC<ComparisonSidePanelProps> = ({
   onLoadComparisonData,
   panelSize,
   onCenterLocation,
+  historicalMode = null,
 }) => {
   const { t } = useTranslation();
+  const isHistoricalLocked = Boolean(historicalMode);
+  // Période et pas de temps à charger. En mode historique, ceux de la barre de
+  // temps, sans attendre que l'état de la comparaison les ait enregistrés
+  // (il ne le fait qu'à l'arrivée des données) : une station ajoutée ou un
+  // polluant changé pendant ce chargement repartirait sinon sur « 24 h ».
+  const effectiveTimeRange: TimeRange = historicalMode
+    ? isoRangeToCustomTimeRange(historicalMode.startDate, historicalMode.endDate)
+    : comparisonState.timeRange;
+  const effectiveTimeStep = historicalMode
+    ? historicalMode.timeStep
+    : comparisonState.timeStep;
   const [showPollutantsList, setShowPollutantsList] = useState(false);
   const [hasCorrectedData, setHasCorrectedData] = useState(false);
   const [showRawData, setShowRawData] = useState(false);
@@ -245,8 +268,8 @@ const ComparisonSidePanel: React.FC<ComparisonSidePanelProps> = ({
         onLoadComparisonData(
           comparisonState.comparedStations,
           selectedPollutant,
-          comparisonState.timeRange,
-          comparisonState.timeStep
+          effectiveTimeRange,
+          effectiveTimeStep
         );
       }
 
@@ -268,13 +291,65 @@ const ComparisonSidePanel: React.FC<ComparisonSidePanelProps> = ({
     comparisonState.selectedPollutant,
   ]);
 
+  // Mode historique : la comparaison suit la période et le pas de temps de la
+  // barre de temps, comme les panneaux capteur. À la sortie, retour à la
+  // période par défaut (24 h, pas horaire).
+  const historicalKey = historicalMode
+    ? `${historicalMode.startDate}|${historicalMode.endDate}|${historicalMode.timeStep}`
+    : null;
+  // undefined : l'effet n'a pas encore tourné depuis le montage.
+  const lastHistoricalKeyRef = useRef<string | null | undefined>(undefined);
+
+  useEffect(() => {
+    if (!isOpen || comparisonState.comparedStations.length === 0) return;
+    if (historicalKey === lastHistoricalKeyRef.current) return;
+
+    const isFirstRun = lastHistoricalKeyRef.current === undefined;
+    const wasHistorical = Boolean(lastHistoricalKeyRef.current);
+    lastHistoricalKeyRef.current = historicalKey;
+
+    if (historicalMode) {
+      if (isFirstRun) {
+        // Au montage, rien à faire si l'effet d'ouverture charge déjà (données
+        // manquantes, chargées sur la période effective) ou si les données
+        // affichées couvrent déjà cette fenêtre (panneau masqué puis rouvert).
+        const loaded =
+          comparisonState.comparisonData[comparisonState.selectedPollutant] ?? {};
+        const willLoadOnOpen = comparisonState.comparedStations.some(
+          (station) => !(station.id in loaded)
+        );
+        const alreadyOnWindow =
+          comparisonState.timeStep === effectiveTimeStep &&
+          JSON.stringify(comparisonState.timeRange) ===
+            JSON.stringify(effectiveTimeRange);
+        if (willLoadOnOpen || alreadyOnWindow) return;
+      }
+      onLoadComparisonData(
+        comparisonState.comparedStations,
+        comparisonState.selectedPollutant,
+        effectiveTimeRange,
+        effectiveTimeStep
+      );
+    } else if (wasHistorical) {
+      onLoadComparisonData(
+        comparisonState.comparedStations,
+        comparisonState.selectedPollutant,
+        { type: "preset", preset: "24h" },
+        "heure"
+      );
+    }
+    // Ne réagit qu'aux changements de mode historique : les changements de
+    // stations ou de polluant ont leur propre chargement, sur la période en cours.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [historicalKey, isOpen]);
+
   const handlePollutantChange = (pollutant: string) => {
     // Charger les données pour le nouveau polluant
     onLoadComparisonData(
       comparisonState.comparedStations,
       pollutant,
-      comparisonState.timeRange,
-      comparisonState.timeStep
+      effectiveTimeRange,
+      effectiveTimeStep
     );
   };
 
@@ -365,6 +440,10 @@ const ComparisonSidePanel: React.FC<ComparisonSidePanelProps> = ({
   };
 
   const handleTimeRangeChange = (timeRange: TimeRange) => {
+    if (isHistoricalLocked) {
+      return;
+    }
+
     // Vérifier et ajuster la période si nécessaire selon le pas de temps actuel
     const { adjustedRange: validatedTimeRange } = adjustTimeRangeIfNeeded(
       timeRange,
@@ -467,6 +546,9 @@ const ComparisonSidePanel: React.FC<ComparisonSidePanelProps> = ({
   };
 
   const handleTimeStepChange = (timeStep: string) => {
+    if (isHistoricalLocked) {
+      return;
+    }
     if (!isTimeStepSupportedByComparedStations(timeStep)) {
       return;
     }
@@ -900,6 +982,9 @@ const ComparisonSidePanel: React.FC<ComparisonSidePanelProps> = ({
                 showRawData={showRawData}
                 locationStays={chartLocationStays}
                 highlightedLocationId={highlightedLocationId}
+                playbackMarkerDate={historicalMode?.currentDate}
+                xAxisMin={historicalMode?.startDate}
+                xAxisMax={historicalMode?.endDate}
               />
 
               <ChartTimeControls
@@ -907,7 +992,7 @@ const ComparisonSidePanel: React.FC<ComparisonSidePanelProps> = ({
                 onTimeRangeChange={handleTimeRangeChange}
                 timeStep={comparisonState.timeStep}
                 onTimeStepChange={handleTimeStepChange}
-                disabled={chartControlsDisabled}
+                disabled={isHistoricalLocked || chartControlsDisabled}
                 timeStepOptions={COMPARISON_TIME_STEP_OPTIONS.map(
                   ({ key, labelKey }) => {
                     const isDisabledByRange =

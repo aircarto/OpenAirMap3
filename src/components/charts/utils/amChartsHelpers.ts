@@ -588,12 +588,17 @@ const isValidChartValue = (value: unknown): boolean =>
 
 /**
  * Détermine la clé de la série principale pour le marqueur de lecture.
+ *
+ * En comparaison, les séries portent l'identifiant des stations et non le
+ * polluant : le marqueur se pose sur la première série tracée qui a des
+ * données (`seriesDataKeys`, dans l'ordre des stations).
  */
 export const getPrimaryPlaybackDataKey = (
   source: string,
   selectedPollutants: string[],
   showRawData: boolean,
-  chartData: any[]
+  chartData: any[],
+  seriesDataKeys: string[] = []
 ): string | null => {
   if (!selectedPollutants.length || !chartData.length) {
     return null;
@@ -601,6 +606,14 @@ export const getPrimaryPlaybackDataKey = (
 
   const pollutant = selectedPollutants[0];
   const normalizedSource = source?.toLowerCase() ?? "";
+
+  if (normalizedSource === "comparison") {
+    return (
+      seriesDataKeys.find((key) =>
+        chartData.some((point) => isValidChartValue(point[key]))
+      ) ?? null
+    );
+  }
 
   if (normalizedSource === "atmomicro") {
     const correctedKey = `${pollutant}_corrected`;

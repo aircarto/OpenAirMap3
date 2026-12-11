@@ -1040,23 +1040,17 @@ const NebuleAirSidePanel: React.FC<NebuleAirSidePanelProps> = ({
             <button
               type="button"
               onClick={() => {
-                if (isHistoricalLocked) {
-                  return;
-                }
                 const currentPollutant =
                   state.chartControls.selectedPollutants[0] ||
                   initialPollutant;
                 onComparisonModeToggle(currentPollutant);
               }}
-              disabled={isHistoricalLocked}
               className={cn(
                 'flex min-h-11 shrink-0 items-center rounded-[var(--r-sm)] px-2.5 text-xs transition-all duration-200',
                 'motion-reduce:transition-none',
-                isHistoricalLocked
-                  ? 'cursor-not-allowed border border-[rgb(16_32_56_/_0.09)] bg-[rgb(16_32_56_/_0.03)] text-[color:var(--fg-muted)] opacity-50'
-                  : isComparisonMode
-                    ? 'border border-green-200 bg-green-50 text-green-700'
-                    : 'border border-[rgb(16_32_56_/_0.09)] text-[color:var(--fg-muted)] hover:bg-black/5'
+                isComparisonMode
+                  ? 'border border-green-200 bg-green-50 text-green-700'
+                  : 'border border-[rgb(16_32_56_/_0.09)] text-[color:var(--fg-muted)] hover:bg-black/5'
               )}
             >
               <svg

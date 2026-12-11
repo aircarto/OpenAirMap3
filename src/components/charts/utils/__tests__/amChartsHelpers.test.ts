@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { findIsolatedPointIndices, formatTooltipDate } from "../amChartsHelpers";
+import {
+  findIsolatedPointIndices,
+  formatTooltipDate,
+  getPrimaryPlaybackDataKey,
+} from "../amChartsHelpers";
 
 const DAY = 24 * 60 * 60 * 1000;
 const MAX_GAP_DAY = DAY * 1.1;
@@ -60,5 +64,27 @@ describe("formatTooltipDate", () => {
 
   it("renvoie une chaîne vide pour une date invalide", () => {
     expect(formatTooltipDate("pas une date", "fr-FR", "jour")).toBe("");
+  });
+});
+
+describe("getPrimaryPlaybackDataKey", () => {
+  it("en comparaison, prend la première station tracée qui a des données", () => {
+    const data = [
+      { timestamp: 1, FR1: null, FR2: 4 },
+      { timestamp: 2, FR1: null, FR2: 5 },
+    ];
+
+    expect(
+      getPrimaryPlaybackDataKey("comparison", ["pm25"], false, data, ["FR1", "FR2"])
+    ).toBe("FR2");
+    expect(
+      getPrimaryPlaybackDataKey("comparison", ["pm25"], false, data, ["FR3"])
+    ).toBeNull();
+  });
+
+  it("garde la clé du polluant pour un panneau de station", () => {
+    expect(
+      getPrimaryPlaybackDataKey("atmoRef", ["pm25"], false, [{ timestamp: 1, pm25: 3 }])
+    ).toBe("pm25");
   });
 });
