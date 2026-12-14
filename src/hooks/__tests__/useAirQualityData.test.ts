@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { renderHook, waitFor, act } from "@testing-library/react";
 import { useAirQualityData } from "../useAirQualityData";
 import { DataServiceFactory } from "../../services/DataServiceFactory";
@@ -266,5 +266,119 @@ describe("useAirQualityData", () => {
     expect(result.current.devices).toHaveLength(1);
     expect(result.current.devices[0].pollutant).toBe("pm10");
     expect(result.current.loading).toBe(false);
+  });
+});
+
+describe("useAirQualityData — actualisation automatique calée sur les créneaux", () => {
+  const MINUTE = 60_000;
+
+  const setup = (timeStep: string) => {
+    const service = {
+      fetchData: vi.fn().mockResolvedValue([]),
+      isMeasuresUnavailableIncident: vi.fn().mockReturnValue(false),
+    };
+    vi.mocked(DataServiceFactory.getServices).mockReturnValue([service as any]);
+    const hook = renderHook(() =>
+      useAirQualityData({
+        selectedPollutant: "pm25",
+        selectedSources: ATMOREF_ONLY,
+        selectedTimeStep: timeStep,
+        selectedMobileAirSensors: NO_SENSORS,
+        mobileAirPartialRefetchSensors: NO_SENSORS,
+        mobileAirSensorPeriods: NO_PERIODS,
+        autoRefreshEnabled: true,
+      })
+    );
+    return { service, hook };
+  };
+
+  const advance = async (ms: number) => {
+    await act(async () => {
+      vi.advanceTimersByTime(ms);
+    });
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    // setTimeout reste réel : waitFor s'en sert.
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    // Activée à H+02 : l'ancien intervalle d'une heure retombait toujours à H+02.
+    vi.setSystemTime(new Date("2026-12-14T10:02:00.000Z"));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("heure : recharge à H+08, puis H+20 et H+40, pas avant", async () => {
+    const { service } = setup("heure");
+    await waitFor(() => expect(service.fetchData).toHaveBeenCalledTimes(1));
+
+    await advance(5 * MINUTE); // 10:07
+    expect(service.fetchData).toHaveBeenCalledTimes(1);
+
+    await advance(1 * MINUTE + 5_000); // 10:08:05
+    await waitFor(() => expect(service.fetchData).toHaveBeenCalledTimes(2));
+
+    await advance(12 * MINUTE); // 10:20:05
+    await waitFor(() => expect(service.fetchData).toHaveBeenCalledTimes(3));
+
+    await advance(20 * MINUTE); // 10:40:05
+    await waitFor(() => expect(service.fetchData).toHaveBeenCalledTimes(4));
+
+    await advance(27 * MINUTE); // 11:07:05
+    expect(service.fetchData).toHaveBeenCalledTimes(4);
+    await advance(1 * MINUTE); // 11:08:05
+    await waitFor(() => expect(service.fetchData).toHaveBeenCalledTimes(5));
+  });
+
+  it("quart d'heure : recharge 8 min après chaque fin de créneau", async () => {
+    const { service } = setup("quartHeure");
+    await waitFor(() => expect(service.fetchData).toHaveBeenCalledTimes(1));
+
+    await advance(6 * MINUTE + 5_000); // 10:08:05
+    await waitFor(() => expect(service.fetchData).toHaveBeenCalledTimes(2));
+    await advance(15 * MINUTE); // 10:23:05
+    await waitFor(() => expect(service.fetchData).toHaveBeenCalledTimes(3));
+  });
+
+  it("après une veille, une seule actualisation au retour sur l'onglet", async () => {
+    const { service } = setup("heure");
+    await waitFor(() => expect(service.fetchData).toHaveBeenCalledTimes(1));
+
+    // L'horloge saute de deux heures sans qu'aucun timer n'ait tourné.
+    vi.setSystemTime(new Date("2026-12-14T12:31:00.000Z"));
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await waitFor(() => expect(service.fetchData).toHaveBeenCalledTimes(2));
+
+    // Prochaine échéance : 12:40, pas de rafale pour les échéances manquées.
+    await advance(5 * MINUTE); // 12:36
+    expect(service.fetchData).toHaveBeenCalledTimes(2);
+    await advance(4 * MINUTE + 5_000); // 12:40:05
+    await waitFor(() => expect(service.fetchData).toHaveBeenCalledTimes(3));
+  });
+
+  it("désactivée : aucun rechargement périodique", async () => {
+    const service = {
+      fetchData: vi.fn().mockResolvedValue([]),
+      isMeasuresUnavailableIncident: vi.fn().mockReturnValue(false),
+    };
+    vi.mocked(DataServiceFactory.getServices).mockReturnValue([service as any]);
+    renderHook(() =>
+      useAirQualityData({
+        selectedPollutant: "pm25",
+        selectedSources: ATMOREF_ONLY,
+        selectedTimeStep: "heure",
+        selectedMobileAirSensors: NO_SENSORS,
+        mobileAirPartialRefetchSensors: NO_SENSORS,
+        mobileAirSensorPeriods: NO_PERIODS,
+        autoRefreshEnabled: false,
+      })
+    );
+    await waitFor(() => expect(service.fetchData).toHaveBeenCalledTimes(1));
+    await advance(3 * 60 * MINUTE);
+    expect(service.fetchData).toHaveBeenCalledTimes(1);
   });
 });
