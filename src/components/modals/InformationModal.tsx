@@ -1,6 +1,6 @@
 import React, { useRef, useEffect, useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { DomainConfig } from '../../config/domainConfig';
+import { DomainConfig, LegalRole } from '../../config/domainConfig';
 import { Link } from '../../i18n/navigation';
 import { getMarkerPath } from '../../utils';
 import TourReplayButton from '../tour/TourReplayButton';
@@ -147,6 +147,8 @@ const InformationModal: React.FC<InformationModalProps> = ({
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   const legal = domainConfig.legal;
+  const withRole = (name: string, role?: LegalRole) =>
+    role ? `${name}, ${t(`infoModal.legal.roles.${role}`)}` : name;
   // Les formulations « observatoire agréé » et « Cloud XPR » ne valent que pour AtmoSud.
   const isAtmoSudInstance = domainConfig.organization === 'AtmoSud';
 
@@ -506,7 +508,8 @@ const InformationModal: React.FC<InformationModalProps> = ({
               {t('infoModal.legal.addressLabel')}: {legal.address}
             </li>
             <li>
-              {t('infoModal.legal.representativeLabel')}: {legal.legalRepresentative}
+              {t('infoModal.legal.representativeLabel')}:{' '}
+              {withRole(legal.legalRepresentative, legal.legalRepresentativeRole)}
             </li>
             <li>
               {t('infoModal.legal.contactLabel')}:{' '}
@@ -528,7 +531,9 @@ const InformationModal: React.FC<InformationModalProps> = ({
           {t('infoModal.legal.publicationTitle')}
         </h3>
         <p className="mt-2 leading-relaxed">
-          {legal?.publicationDirector || domainConfig.organization}
+          {legal?.publicationDirector
+            ? withRole(legal.publicationDirector, legal.publicationDirectorRole)
+            : domainConfig.organization}
         </p>
       </section>
 
@@ -569,7 +574,10 @@ const InformationModal: React.FC<InformationModalProps> = ({
             </li>
             <li>
               {t('infoModal.legal.representativeLabel')} :{' '}
-              {legal.hostingProvider.legalRepresentative}
+              {withRole(
+                legal.hostingProvider.legalRepresentative,
+                legal.hostingProvider.legalRepresentativeRole
+              )}
             </li>
             <li>
               {t('infoModal.legal.phoneLabel')} : {legal.hostingProvider.phone}

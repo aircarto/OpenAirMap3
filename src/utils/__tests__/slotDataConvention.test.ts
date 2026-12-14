@@ -4,6 +4,7 @@ import {
   buildSnapshotBufferWindow,
   getSlotDataRangeMs,
   getSlotDataTimestampMs,
+  isInLiveSlot,
   slotDataIsoFromLocalIso,
 } from '../mapInstant';
 import {
@@ -141,6 +142,38 @@ describe('valeur d’un créneau de la TimeBar', () => {
       new Date(local(2026, 12, 11)).toISOString()
     );
     expect(slotDataIsoFromLocalIso('pas une date', 'heure')).toBeUndefined();
+  });
+});
+
+describe('isInLiveSlot', () => {
+  const iso = (ms: number) => new Date(ms).toISOString();
+
+  it('heure : à 11:02, seule la valeur datée 11:00 est celle du créneau live', () => {
+    const now = new Date(local(2026, 12, 14, 11, 2)); // TimeBar : 10h–11h
+    expect(isInLiveSlot(iso(local(2026, 12, 14, 11)), 'heure', now)).toBe(true);
+    expect(isInLiveSlot(iso(local(2026, 12, 14, 10)), 'heure', now)).toBe(false);
+  });
+
+  it('quart d’heure : à 11:47, seule la valeur datée 11:45 compte', () => {
+    const now = new Date(local(2026, 12, 14, 11, 47)); // TimeBar : 11:30–11:45
+    expect(isInLiveSlot(iso(local(2026, 12, 14, 11, 45)), 'quartHeure', now)).toBe(true);
+    expect(isInLiveSlot(iso(local(2026, 12, 14, 11, 30)), 'quartHeure', now)).toBe(false);
+  });
+
+  it('jour : à 0:30, la veille est le 11/12, pas le 10/12 de l’API UTC', () => {
+    const now = new Date(local(2026, 12, 12, 0, 30));
+    expect(isInLiveSlot('2026-12-11T00:00:00Z', 'jour', now)).toBe(true);
+    expect(isInLiveSlot('2026-12-10T00:00:00Z', 'jour', now)).toBe(false);
+  });
+
+  it('scan et 2 min : pas de TimeBar, rien n’est grisé', () => {
+    const now = new Date(local(2026, 12, 14, 11, 2));
+    expect(isInLiveSlot(iso(local(2026, 12, 14, 9)), 'instantane', now)).toBe(true);
+    expect(isInLiveSlot(iso(local(2026, 12, 14, 9)), 'deuxMin', now)).toBe(true);
+  });
+
+  it('horodatage illisible : grisé', () => {
+    expect(isInLiveSlot('pas une date', 'heure')).toBe(false);
   });
 });
 

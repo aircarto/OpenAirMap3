@@ -3,6 +3,15 @@
 Toutes les évolutions notables d'OpenAirMap, générées depuis les messages de commit.
 Les nouveautés destinées aux utilisateurs sont présentées dans l'application.
 
+## [4.3.2](https://github.com/aircarto/OpenAirMap3/releases/tag/v4.3.2) — 2026-12-14
+
+### 🐛 Corrections
+
+- **carte** : La TimeBar affiche le créneau des données chargées, pas celui de l'ouverture ([#52](https://github.com/aircarto/OpenAirMap3/pull/52))
+- **carte** : L'actualisation auto suit la publication des créneaux, plus l'heure d'activation ([#51](https://github.com/aircarto/OpenAirMap3/pull/51))
+- **carte** : En live, une mesure d'un autre créneau que la TimeBar s'affiche en gris ([#50](https://github.com/aircarto/OpenAirMap3/pull/50))
+- **i18n** : Mentions légales AtmoSud entièrement en anglais, fonctions traduites ([#47](https://github.com/aircarto/OpenAirMap3/pull/47))
+
 ## [4.3.1](https://github.com/aircarto/OpenAirMap3/releases/tag/v4.3.1) — 2026-12-11
 
 ### 🐛 Corrections

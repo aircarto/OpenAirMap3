@@ -1,3 +1,6 @@
+/** Fonction d'une personne citée dans les mentions légales, traduite à l'affichage. */
+export type LegalRole = 'president' | 'generalDirector';
+
 export interface DomainHostingInfo {
   name: string;
   legalForm: string;
@@ -7,6 +10,7 @@ export interface DomainHostingInfo {
   address: string;
   vatNumber: string;
   legalRepresentative: string;
+  legalRepresentativeRole?: LegalRole;
   phone: string;
   email: string;
   website: string;
@@ -22,8 +26,12 @@ export interface DomainLegalInfo {
   email?: string;
   legalForm: string;
   address: string;
+  /** Nom seul ; la fonction, traduite, vient de `legalRepresentativeRole`. */
   legalRepresentative: string;
+  legalRepresentativeRole?: LegalRole;
+  /** Nom seul ; la fonction, traduite, vient de `publicationDirectorRole`. */
   publicationDirector: string;
+  publicationDirectorRole?: LegalRole;
   /** Résumé court pour le texte d'intro hébergeur */
   hosting: string;
   hostingProvider?: DomainHostingInfo;
@@ -148,8 +156,10 @@ const atmosudConfig: DomainConfig = {
     legalForm: 'Association loi 1901',
     address:
       'Bâtiment « Le Noilly Paradis », 146 rue Paradis, 13294 MARSEILLE Cedex 06',
-    legalRepresentative: 'Pierre-Charles MARIA, Président',
-    publicationDirector: 'Dominique ROBIN, Directeur général',
+    legalRepresentative: 'Pierre-Charles MARIA',
+    legalRepresentativeRole: 'president',
+    publicationDirector: 'Dominique ROBIN',
+    publicationDirectorRole: 'generalDirector',
     hosting: 'AtmoSud sur le Cloud XPR de Free Pro',
     hostingProvider: {
       name: 'Free Pro',
@@ -159,7 +169,8 @@ const atmosudConfig: DomainConfig = {
       shareCapital: '10 880 000 €',
       address: '3 rue Paul Brutus – CS 70676 – 13344 Marseille CEDEX 15',
       vatNumber: 'FR83439099656',
-      legalRepresentative: 'Denis PLANAT, directeur général',
+      legalRepresentative: 'Denis PLANAT',
+      legalRepresentativeRole: 'generalDirector',
       phone: '+33 (0)4 22 90 99 98',
       email: 'rgpd@freepro.com',
       website: 'https://xpr.freepro.com/',

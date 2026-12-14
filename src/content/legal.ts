@@ -1,4 +1,4 @@
-import type { DomainConfig } from '../config/domainConfig';
+import type { DomainConfig, LegalRole } from '../config/domainConfig';
 import { env, parseBooleanEnv } from '../lib/env';
 import type { AboutOperator } from './about';
 
@@ -23,6 +23,18 @@ export type LegalContent = {
 const isAudienceMeasured = (): boolean =>
   parseBooleanEnv(env.matomoEnabled, false) &&
   parseBooleanEnv(env.matomoSend, false);
+
+const LEGAL_ROLE_LABELS: Record<'fr' | 'en', Record<LegalRole, string>> = {
+  fr: { president: 'Président', generalDirector: 'Directeur général' },
+  en: { president: 'President', generalDirector: 'Managing Director' },
+};
+
+/** « Nom, fonction » dans la langue de la page ; le nom seul sans fonction. */
+const withRole = (
+  name: string,
+  role: LegalRole | undefined,
+  lang: 'fr' | 'en'
+): string => (role ? `${name}, ${LEGAL_ROLE_LABELS[lang][role]}` : name);
 
 const AUDIENCE_HEADING_FR = 'Mesure d’audience';
 const STORAGE_HEADING_FR = 'Cookies et stockage local';
@@ -76,13 +88,21 @@ const atmosudFr = (cfg: DomainConfig): LegalContent => {
           `SIRET : ${legal?.siret ?? '—'}`,
           legal?.vatNumber ? `TVA : ${legal.vatNumber}` : '',
           `Adresse : ${legal?.address ?? '—'}`,
-          `Représentant légal : ${legal?.legalRepresentative ?? '—'}`,
+          `Représentant légal : ${
+            legal
+              ? withRole(legal.legalRepresentative, legal.legalRepresentativeRole, 'fr')
+              : '—'
+          }`,
           `Contact : ${cfg.links.contact}`,
         ].filter(Boolean),
       },
       {
         heading: 'Directeur de la publication',
-        lines: [legal?.publicationDirector ?? cfg.organization],
+        lines: [
+          legal
+            ? withRole(legal.publicationDirector, legal.publicationDirectorRole, 'fr')
+            : cfg.organization,
+        ],
       },
       {
         heading: 'Hébergement',
@@ -187,42 +207,69 @@ const aircartoFr = (cfg: DomainConfig): LegalContent => {
   };
 };
 
-const HEADINGS_EN: Record<string, string> = {
-  Éditeur: 'Publisher',
-  'Directeur de la publication': 'Publication director',
-  Hébergement: 'Hosting',
-  'Délégué à la protection des données': 'Data protection officer',
-  'Logiciel libre': 'Open source',
-};
-
-/** Lignes rédigées en français dans `atmosudFr` (les autres sont des données). */
-const translateLineEn = (line: string): string => {
-  if (line === 'Contactez AtmoSud pour toute demande relative aux données personnelles.') {
-    return 'Contact AtmoSud for any request regarding personal data.';
-  }
-  if (line.startsWith('Pour exercer vos droits RGPD : ')) {
-    return line.replace('Pour exercer vos droits RGPD : ', 'To exercise your GDPR rights: ');
-  }
-  if (line.startsWith('OpenAirMap est un projet open source.')) {
-    return 'OpenAirMap is an open-source project. The source code and component licences are described in the project repository and in the app’s Information window.';
-  }
-  return line;
-};
-
 const atmosudEn = (cfg: DomainConfig): LegalContent => {
-  const audienceEn = audienceBlock('en');
+  const legal = cfg.legal;
+  const host = legal?.hostingProvider;
   return {
     title: 'Legal notice',
     intro: `Legal information for the ${cfg.title} instance operated by AtmoSud.`,
-    blocks: atmosudFr(cfg).blocks.map((b) => {
-      if (b.heading === AUDIENCE_HEADING_FR && audienceEn) return audienceEn;
-      if (b.heading === STORAGE_HEADING_FR) return storageBlock('en');
-      return {
-        ...b,
-        heading: HEADINGS_EN[b.heading] ?? b.heading,
-        lines: b.lines.map(translateLineEn),
-      };
-    }),
+    blocks: [
+      {
+        heading: 'Publisher',
+        lines: [
+          'AtmoSud, a French non-profit association (loi 1901)',
+          `SIRET: ${legal?.siret ?? '—'}`,
+          legal?.vatNumber ? `VAT: ${legal.vatNumber}` : '',
+          `Address: ${legal?.address ?? '—'}`,
+          `Legal representative: ${
+            legal
+              ? withRole(legal.legalRepresentative, legal.legalRepresentativeRole, 'en')
+              : '—'
+          }`,
+          `Contact: ${cfg.links.contact}`,
+        ].filter(Boolean),
+      },
+      {
+        heading: 'Publication director',
+        lines: [
+          legal
+            ? withRole(legal.publicationDirector, legal.publicationDirectorRole, 'en')
+            : cfg.organization,
+        ],
+      },
+      {
+        heading: 'Hosting',
+        lines: [
+          host ? `AtmoSud, on the ${host.name} XPR Cloud` : 'AtmoSud',
+          host
+            ? `${host.name} — ${host.legalForm}, RCS ${host.rcs}, SIRET ${host.siret}, share capital ${host.shareCapital}`
+            : '',
+          host ? `Address: ${host.address}` : '',
+          host ? `Contact: ${host.email} — ${host.phone}` : '',
+        ].filter(Boolean),
+        link: host ? { href: host.website, label: host.website } : undefined,
+      },
+      {
+        heading: 'Data protection officer',
+        lines: [
+          legal?.dpo
+            ? `To exercise your GDPR rights: ${legal.dpo}`
+            : 'Contact AtmoSud for any request regarding personal data.',
+        ],
+        link: legal?.privacyPolicyUrl
+          ? { href: legal.privacyPolicyUrl, label: 'AtmoSud privacy policy' }
+          : undefined,
+      },
+      ...[audienceBlock('en'), storageBlock('en')].filter(
+        (block): block is LegalBlock => block !== null
+      ),
+      {
+        heading: 'Open source',
+        lines: [
+          'OpenAirMap is an open-source project. The source code and component licences are described in the project repository and in the app’s Information window.',
+        ],
+      },
+    ],
   };
 };
 

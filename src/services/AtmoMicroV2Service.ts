@@ -21,6 +21,7 @@ import {
 } from "../utils/atmoMicroStationQaqc";
 import { getMicrospotApiBaseUrl } from "../auth/keycloakConfig";
 import { getAccessToken } from "../auth/tokenStore";
+import { isInLiveSlot } from "../utils/mapInstant";
 
 /**
  * Service microcapteurs AtmoSud adossé à la nouvelle API « microspot ».
@@ -579,6 +580,8 @@ export class AtmoMicroV2Service
         reason: string;
       }> = [];
       const seenDeviceIds = new Set<string>();
+      // Une même horloge pour toutes les observations de la réponse.
+      const now = new Date();
 
       // 1. Les capteurs ayant une mesure récente : coordonnées et métadonnées
       //    proviennent de l'observation, donc à jour.
@@ -621,6 +624,13 @@ export class AtmoMicroV2Service
         // vide) : le capteur n'est pas marqué vu et passe à l'étape 2, en gris,
         // au lieu d'afficher un faux 0 « actif ».
         if (observation.value_ref === null || observation.value_ref === undefined) {
+          continue;
+        }
+        // Même traitement pour une mesure d'un autre créneau que celui de la
+        // TimeBar : `delay` laisse passer le créneau précédent tant que le
+        // suivant n'est pas publié, et la fenêtre journalière s'arrête au
+        // jour UTC, en retard d'un jour entre minuit à Paris et minuit UTC.
+        if (!isInLiveSlot(observation.time, params.timeStep, now)) {
           continue;
         }
         const displayValue = observation.value_ref;

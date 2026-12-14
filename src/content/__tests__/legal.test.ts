@@ -51,4 +51,19 @@ describe('getLegalContent, instance AtmoSud', () => {
     expect(en.blocks.map((b) => b.heading)).toContain('Cookies and local storage');
     expect(JSON.stringify(en)).not.toMatch(/Contactez AtmoSud|projet open source/);
   });
+
+  it('affiche la fonction de chaque responsable, traduite en anglais', () => {
+    vi.stubEnv('NEXT_PUBLIC_MATOMO_SEND', 'true');
+    const fr = JSON.stringify(atmosud('fr'));
+    expect(fr).toContain('Pierre-Charles MARIA, Président');
+    expect(fr).toContain('Dominique ROBIN, Directeur général');
+
+    const en = JSON.stringify(atmosud('en'));
+    expect(en).toContain('Pierre-Charles MARIA, President');
+    expect(en).toContain('Dominique ROBIN, Managing Director');
+    expect(en).not.toMatch(
+      /Adresse :|TVA :|Représentant légal|Directeur général|Président|Politique de confidentialité|Association loi 1901|Cloud XPR de Free Pro/
+    );
+    vi.unstubAllEnvs();
+  });
 });
