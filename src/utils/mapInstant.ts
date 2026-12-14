@@ -623,6 +623,32 @@ export const getSlotDataTimestampMs = (
 };
 
 /**
+ * En live, la mesure datée `timestamp` est-elle celle du créneau que la
+ * TimeBar affiche (dernier créneau clos à `now`) ?
+ *
+ * Sinon, la station doit apparaître en gris : les API renvoient la dernière
+ * mesure publiée, qui peut être celle du créneau précédent tant que la
+ * suivante n'est pas publiée (stations à BAM, ou journalier entre minuit à
+ * Paris et minuit UTC).
+ *
+ * Toujours vrai pour les pas de temps sans TimeBar (scan, 2 min).
+ */
+export const isInLiveSlot = (
+  timestamp: string,
+  timeStep: string,
+  now: Date = new Date()
+): boolean => {
+  if (!isMapInstantAllowedForTimeStep(timeStep)) return true;
+  const ms = Date.parse(timestamp);
+  if (Number.isNaN(ms)) return false;
+  const { fromMs, toMs } = getSlotDataRangeMs(
+    lastCompletedSlotInstant(timeStep, now),
+    timeStep
+  );
+  return ms >= fromMs && ms <= toMs;
+};
+
+/**
  * Horodatage ISO UTC de la valeur d’un créneau, à partir de son début en
  * heure locale (`instantToIsoLocal`). Sert à placer la ligne de lecture des
  * graphiques sur le point affiché par la carte. undefined si illisible.

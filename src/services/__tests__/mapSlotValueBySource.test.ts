@@ -311,17 +311,18 @@ describe('AtmoRef : valeur affichée = période affichée', () => {
       }
     );
 
-    // Bug connu : `delais` (64 min, 19 min) laisse passer la valeur du créneau
-    // précédent tant que celle du créneau live n'est pas publiée. Elle
-    // s'affiche alors sous l'étiquette du créneau live. À passer en `it`
-    // quand le correctif sera fait.
-    it.fails.each([
+    // `delais` (64 min, 19 min) laisse passer la valeur du créneau précédent
+    // tant que celle du créneau live n'est pas publiée : 4 à 5 min après
+    // chaque créneau, et pour les stations à BAM qui publient ~1 h plus tard.
+    // Relevé du 2026-12-14 : à 12:00–12:04Z, les 32 stations PM2.5 étaient
+    // dans ce cas. La station est alors grisée.
+    it.each([
       // À 11:02, la TimeBar affiche 10h–11h ; seule 09:00Z (9h–10h) est publiée.
       ['heure', local(2026, 12, 14, 11, 2), '2026-12-14T09:00:00+00:00'],
       // À 11:47, la TimeBar affiche 11:30–11:45 ; seule 10:30Z (11:15–11:30) est publiée.
       ['quartHeure', local(2026, 12, 14, 11, 47), '2026-12-14T10:30:00+00:00'],
     ] as const)(
-      '%s : une valeur en retard ne s’affiche pas comme celle du créneau live',
+      '%s : une valeur d’un créneau précédent s’affiche en gris',
       async (step, now, date_debut) => {
         vi.setSystemTime(now);
         fakeLatest([mesure(date_debut, 9.4)]);
@@ -329,8 +330,25 @@ describe('AtmoRef : valeur affichée = période affichée', () => {
         const devices = await fetchLive(step);
 
         expect(activeOutsideLiveSlot(devices, step, now)).toEqual([]);
+        expect(devices).toEqual([
+          expect.objectContaining({ id: 'FR03043', status: 'inactive' }),
+        ]);
       }
     );
+
+    // `delais` n'a aucun effet en journalier : entre minuit à Paris et minuit
+    // UTC, l'API renvoie encore l'avant-veille.
+    it('jour : entre minuit et 1 h, l’avant-veille s’affiche en gris', async () => {
+      const now = local(2026, 12, 12, 0, 30); // TimeBar : 11/12
+      vi.setSystemTime(now);
+      fakeLatest([mesure('2026-12-10T00:00:00+00:00', 9.4)]);
+
+      const devices = await fetchLive('jour');
+
+      expect(devices).toEqual([
+        expect.objectContaining({ id: 'FR03043', status: 'inactive' }),
+      ]);
+    });
   });
 });
 
@@ -501,6 +519,23 @@ describe('microspot : valeur affichée = période affichée', () => {
     unit: 'µg/m3',
   });
 
+  /** Capteur de /lists/devices : sans observation valable, il reste en gris. */
+  const device = {
+    id: '0324140195',
+    internal_id: 3001,
+    name: 'Neb-pro104',
+    brand: 'AirCarto',
+    model: 'NebuleAir Pro',
+    variables: [
+      { variable_iso_code: '39', variable_name: 'PM 2.5', scan_interval: null },
+    ],
+    actual_location: 'Meyreuil Fauvettes',
+    location_id: '103',
+    lat: 43.475,
+    lon: 5.497,
+    alt: null,
+  };
+
   let service: AtmoMicroV2Service;
 
   beforeEach(() => {
@@ -526,9 +561,8 @@ describe('microspot : valeur affichée = période affichée', () => {
     latest?: ReturnType<typeof observation>[];
   }) =>
     mockRequests(service, (url) => {
-      if (url.includes('/lists/devices') || url.includes('/lists/locations')) {
-        return [];
-      }
+      if (url.includes('/lists/devices')) return [device];
+      if (url.includes('/lists/locations')) return [];
       if (url.includes('/observations/latest')) return routes.latest ?? [];
       if (url.includes('/observations?')) {
         const from = msOf(queryParam(url, 'from_date_time'));
@@ -634,8 +668,9 @@ describe('microspot : valeur affichée = période affichée', () => {
       }
     );
 
-    // Bugs connus, à passer en `it` quand ils seront corrigés.
-    it.fails.each([
+    // La dernière observation publiée n'est pas celle du créneau live : le
+    // capteur est grisé plutôt que d'afficher une autre période.
+    it.each([
       // `delay` de 64 min : à 11:02, la TimeBar affiche 10h–11h, seule 09:00Z est publiée.
       ['heure', local(2026, 12, 14, 11, 2), '2026-12-14T09:00:00+00:00'],
       // `delay` de 19 min : à 11:47, la TimeBar affiche 11:30–11:45, seule 10:30Z est publiée.
@@ -644,7 +679,7 @@ describe('microspot : valeur affichée = période affichée', () => {
       // la fenêtre s'arrête à J-1 00:00Z UTC, c'est-à-dire au 10/12.
       ['jour', local(2026, 12, 12, 0, 30), '2026-12-10T00:00:00+00:00'],
     ] as const)(
-      '%s : une valeur en retard ne s’affiche pas comme celle du créneau live',
+      '%s : une valeur d’un créneau précédent s’affiche en gris',
       async (step, now, time) => {
         vi.setSystemTime(now);
         fakeApi({ latest: [observation(time, 7.2)] });
@@ -652,6 +687,9 @@ describe('microspot : valeur affichée = période affichée', () => {
         const devices = await fetchLive(step);
 
         expect(activeOutsideLiveSlot(devices, step, now)).toEqual([]);
+        expect(devices).toEqual([
+          expect.objectContaining({ id: '0324140195', status: 'inactive' }),
+        ]);
       }
     );
   });

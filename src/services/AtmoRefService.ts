@@ -10,6 +10,7 @@ import {
 } from "../types";
 import { getAirQualityLevel } from "../utils";
 import { dedupeTemporalPoints } from "../utils/temporalPoints";
+import { isInLiveSlot } from "../utils/mapInstant";
 import { pollutants } from "../constants/pollutants";
 
 export class AtmoRefService extends BaseDataService {
@@ -94,10 +95,16 @@ export class AtmoRefService extends BaseDataService {
       // Transformer les stations en MeasurementDevice
       const devices: MeasurementDevice[] = [];
 
+      // Une même horloge pour toutes les stations de la réponse.
+      const now = new Date();
+
       for (const station of filteredStations) {
         const measure = measuresMap.get(station.id_station);
 
-        if (measure) {
+        // `delais` laisse passer la mesure du créneau précédent tant que la
+        // suivante n'est pas publiée, et ne filtre rien en journalier : une
+        // mesure d'un autre créneau que celui de la TimeBar est grisée.
+        if (measure && isInLiveSlot(measure.date_debut, params.timeStep, now)) {
           // Station avec mesure disponible
           const pollutant = pollutants[params.pollutant];
           const qualityLevel = getAirQualityLevel(
