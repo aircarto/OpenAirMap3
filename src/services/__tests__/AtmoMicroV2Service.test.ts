@@ -129,9 +129,14 @@ describe("AtmoMicroV2Service", () => {
     vi.spyOn(console, "groupEnd").mockImplementation(() => {});
     vi.spyOn(console, "log").mockImplementation(() => {});
     vi.spyOn(console, "warn").mockImplementation(() => {});
+    // Le live grise une observation hors du créneau de la TimeBar : l'horloge
+    // est placée juste après celle de buildObservation (07:45Z, quart-horaire).
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-09-03T07:50:00Z"));
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     setAccessToken(null);
     vi.unstubAllEnvs();
     vi.restoreAllMocks();

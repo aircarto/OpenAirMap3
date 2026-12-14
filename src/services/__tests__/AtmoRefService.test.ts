@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { AtmoRefService } from "../AtmoRefService";
 
 const baseParams = {
@@ -48,6 +48,14 @@ describe("AtmoRefService", () => {
     (AtmoRefService as any).lastStationsFetch = 0;
     (AtmoRefService as any).stationsFetchPromise = null;
     service = new AtmoRefService();
+    // Le live grise une mesure hors du créneau de la TimeBar : l'horloge est
+    // placée juste après celle de buildMeasure (10:00Z, horaire).
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2025-02-15T10:20:00Z"));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it("retourne un tableau vide pour un polluant non supporté", async () => {
