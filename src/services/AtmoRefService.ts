@@ -254,7 +254,10 @@ export class AtmoRefService extends BaseDataService {
       // plus rien vers H+5 et les stations disparaissaient de la carte.
       quartHeure: { temporalite: "quart-horaire", delais: 180 },
       heure: { temporalite: "horaire", delais: 180 },
-      // Sans effet côté API en journalier (vérifié le 2026-12-14).
+      // En journalier, l'API porte `delais` à 1440 au minimum et décale la
+      // fenêtre d'un jour : [now - 1 j - delais, now - 1 j]. La moyenne datée
+      // J 00:00Z (jour UTC J) n'est renvoyée qu'à partir de J+1 00:00Z, soit
+      // 1 h à Paris (2 h l'été) : avant, la veille est grisée.
       jour: { temporalite: "journalière", delais: 1444 },
     };
 
