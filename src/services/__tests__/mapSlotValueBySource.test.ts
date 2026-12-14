@@ -336,6 +336,33 @@ describe('AtmoRef : valeur affichée = période affichée', () => {
       }
     );
 
+    it.each(['quartHeure', 'heure'] as const)(
+      '%s : demande 180 min de delais, assez pour les stations à BAM',
+      async (step) => {
+        vi.setSystemTime(local(2026, 12, 14, 11, 25));
+        const spy = fakeLatest([]);
+
+        await fetchLive(step);
+
+        const url = String(spy.mock.calls[0][0]);
+        expect(queryParam(url, 'delais')).toBe('180');
+      }
+    );
+
+    // Sans mesure dans la fenêtre `delais`, l'API répond `{"mesures": null}`.
+    // Avant, la carte n'affichait alors plus aucune station (constaté vers
+    // H+5 avec un delais de 64 min).
+    it('réponse {"mesures": null} : les stations restent visibles, en gris', async () => {
+      vi.setSystemTime(local(2026, 12, 14, 14, 5));
+      mockRequests(service, () => ({ mesures: null }));
+
+      const devices = await fetchLive('heure');
+
+      expect(devices).toEqual([
+        expect.objectContaining({ id: 'FR03043', status: 'inactive' }),
+      ]);
+    });
+
     // `delais` n'a aucun effet en journalier : entre minuit à Paris et minuit
     // UTC, l'API renvoie encore l'avant-veille.
     it('jour : entre minuit et 1 h, l’avant-veille s’affiche en gris', async () => {
