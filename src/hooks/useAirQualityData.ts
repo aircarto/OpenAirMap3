@@ -6,7 +6,10 @@ import {
 } from "../types";
 import { DataServiceFactory } from "../services/DataServiceFactory";
 import { AtmoMicroMeasuresUnavailableError } from "../services/AtmoMicroService";
-import { pasDeTemps } from "../constants/timeSteps";
+import {
+  LIVE_REFRESH_CHECK_MS,
+  nextLiveRefreshAt,
+} from "../utils/liveRefreshSchedule";
 import type {
   MobileAirPeriod,
   MobileAirSensorStatus,
@@ -44,24 +47,6 @@ interface UseAirQualityDataProps {
    */
   mobileAirLiveEnabled?: boolean;
 }
-
-// Correction : utiliser le code réel du pas de temps
-const getRefreshInterval = (timeStep: string): number => {
-  const code = pasDeTemps[timeStep]?.code || timeStep;
-  switch (code) {
-    case "instantane": // Scan
-    case "2min": // ≤ 2 minutes
-      return 60 * 1000; // 60 secondes
-    case "qh": // 15 minutes
-      return 15 * 60 * 1000; // 15 minutes
-    case "h": // Heure
-      return 60 * 60 * 1000; // 60 minutes
-    case "d": // Jour
-      return 24 * 60 * 60 * 1000; // 24 heures
-    default:
-      return 60 * 1000; // Par défaut, 60 secondes
-  }
-};
 
 const isMeasurementDevice = (
   item: MeasurementDevice | SignalAirReport
@@ -646,9 +631,6 @@ export const useAirQualityData = ({
       return;
     }
 
-    // Récupérer l'intervalle de rafraîchissement selon le pas de temps
-    const refreshInterval = getRefreshInterval(selectedTimeStep);
-
     // Mise à jour immédiate (activation de l'auto-refresh, paramètre changé),
     // sauf si l'effet de chargement ci-dessous va charger dans la foulée : les
     // deux appels doublaient chaque requête.
@@ -656,13 +638,25 @@ export const useAirQualityData = ({
       fetchData();
     }
 
-    // Démarrer l'intervalle d'auto-refresh
-    intervalRef.current = setInterval(() => {
+    // Actualisations calées sur la fin des créneaux (voir liveRefreshSchedule).
+    // On compare l'horloge à l'échéance au lieu d'un setTimeout long : un
+    // onglet en arrière-plan ou un ordinateur en veille retarde les timers,
+    // et l'échéance manquée est rattrapée dès le retour.
+    let nextAt = nextLiveRefreshAt(selectedTimeStep, new Date());
+    const refreshIfDue = () => {
+      const now = new Date();
+      if (now.getTime() < nextAt.getTime()) return;
+      nextAt = nextLiveRefreshAt(selectedTimeStep, now);
       fetchData();
-    }, refreshInterval) as any;
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") refreshIfDue();
+    };
+    intervalRef.current = setInterval(refreshIfDue, LIVE_REFRESH_CHECK_MS) as any;
+    document.addEventListener("visibilitychange", onVisibilityChange);
 
-    // Nettoyer l'intervalle lors du démontage du composant
     return () => {
+      document.removeEventListener("visibilitychange", onVisibilityChange);
       if (intervalRef.current) {
         clearInterval(intervalRef.current);
         intervalRef.current = null;
