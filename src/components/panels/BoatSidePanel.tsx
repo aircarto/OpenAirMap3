@@ -10,6 +10,10 @@ import {
 import Flag from "../Flag";
 import { useBoatExternalInfo } from "../map/hooks/useBoatExternalInfo";
 import { useBoatMeta } from "../map/hooks/useBoatMeta";
+import { useContextThread } from "../map/hooks/useContextThread";
+import CommentsThread from "../CommentsThread";
+import { boatSubjectId } from "../../constants/context";
+import { featureFlags } from "../../config/featureFlags";
 
 
 interface BoatSidePanelProps {
@@ -61,6 +65,10 @@ const BoatSidePanel: React.FC<BoatSidePanelProps> = ({
   // gérées en admin. Hook appelé avant tout return (règles des hooks).
   const { meta } = useBoatMeta(boat?.imo ?? null, boat?.id ?? null);
 
+  // Fil de commentaires du bateau (sujet = "boat-<mmsi>")
+  const thread = useContextThread(
+    featureFlags.contextComments && boat ? boatSubjectId(boat.id) : null
+  );
 
   if (!isOpen || !boat) {
     return null;
@@ -420,6 +428,18 @@ const BoatSidePanel: React.FC<BoatSidePanelProps> = ({
           )}
         </div>
 
+        {/* Commentaires */}
+        {featureFlags.contextComments && (
+          <div className="border border-gray-200 rounded-lg p-3 sm:p-4">
+            <CommentsThread
+              comments={thread.comments}
+              loading={thread.loading}
+              posting={thread.posting}
+              error={thread.error}
+              onAdd={(text, user) => thread.addComment(text, user)}
+            />
+          </div>
+        )}
     </SidePanelShell>
   );
 };

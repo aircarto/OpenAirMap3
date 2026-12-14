@@ -20,6 +20,7 @@ import { cn } from "../../lib/utils";
 import { sources } from "../../constants/sources";
 import { featureFlags } from "../../config/featureFlags";
 import CorrectionLevelsInfo from "./CorrectionLevelsInfo";
+import PanelComments from "./PanelComments";
 import SidePanelShell, {
   CHART_PANEL_BODY_CLASS,
   type PanelSize,
@@ -1598,6 +1599,7 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
             {t("panels.microSidePanel.buttonDiscover")}
           </a>
         </CollapsiblePanelSection>
+        <PanelComments deviceId={selectedStation.id} />
       </SidePanelShell>
     );
   };

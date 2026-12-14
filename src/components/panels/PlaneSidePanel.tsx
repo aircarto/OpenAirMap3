@@ -18,6 +18,10 @@ import {
 import { PlaneTrack } from "../../types";
 import { getPlaneCategory, feetToMeters } from "../../constants/planes";
 import { usePlanePhoto } from "../map/hooks/usePlanePhoto";
+import { useContextThread } from "../map/hooks/useContextThread";
+import CommentsThread from "../CommentsThread";
+import { planeSubjectId } from "../../constants/context";
+import { featureFlags } from "../../config/featureFlags";
 import Flag from "../Flag";
 
 
@@ -44,6 +48,9 @@ const PlaneSidePanel: React.FC<PlaneSidePanelProps> = ({
     plane?.callsign ?? null
   );
 
+  const thread = useContextThread(
+    featureFlags.contextComments && plane ? planeSubjectId(plane.id) : null
+  );
 
   if (!isOpen || !plane) return null;
 
@@ -267,6 +274,18 @@ const PlaneSidePanel: React.FC<PlaneSidePanelProps> = ({
           </a>
         </div>
 
+        {/* Commentaires */}
+        {featureFlags.contextComments && (
+          <div className="border border-gray-200 rounded-lg p-3 sm:p-4">
+            <CommentsThread
+              comments={thread.comments}
+              loading={thread.loading}
+              posting={thread.posting}
+              error={thread.error}
+              onAdd={(text, user) => thread.addComment(text, user)}
+            />
+          </div>
+        )}
     </SidePanelShell>
   );
 };

@@ -67,3 +67,9 @@ export interface RailShortcutsBinding {
   mobileAir: MobileAirProps;
   isComparisonPanelVisible: boolean;
 }
+
+/** Bouton « Nouveau signalement », absent si la fonctionnalité est désactivée */
+export interface RailSignalementsBinding {
+  placingMode: boolean;
+  onToggle: () => void;
+}

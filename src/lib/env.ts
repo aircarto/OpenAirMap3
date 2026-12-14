@@ -100,6 +100,9 @@ export const env = {
   get zonesLayer() {
     return process.env.NEXT_PUBLIC_ENABLE_ZONES_LAYER;
   },
+  get contextComments() {
+    return process.env.NEXT_PUBLIC_ENABLE_CONTEXT_COMMENTS;
+  },
   get defaultTimeStep() {
     return process.env.NEXT_PUBLIC_DEFAULT_TIME_STEP;
   },

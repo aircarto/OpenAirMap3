@@ -59,6 +59,7 @@ interface MapOverlaysProps {
   mapLayers: any;
   wildfire: any;
   boats?: any;
+  signalements?: any;
   visibleDevices: any[];
   visibleReports: any[];
   totalDevices: number;
@@ -92,6 +93,7 @@ const MapOverlays: React.FC<MapOverlaysProps> = ({
   mapLayers,
   wildfire,
   boats,
+  signalements,
   visibleDevices,
   visibleReports,
   totalDevices,
@@ -173,6 +175,14 @@ const MapOverlays: React.FC<MapOverlaysProps> = ({
     () =>
       compactNotices([
         ...appNotices,
+        signalements?.enabled &&
+          signalements.placingMode && {
+            id: "signalement-placing",
+            tone: "info" as const,
+            message: t("signalements.placingHint"),
+            onDismiss: signalements.stopPlacing,
+            dismissLabel: t("signalements.placingCancel"),
+          },
         boats?.isBoatLayerEnabled &&
           boats.isBoatLayerVisible &&
           boats.boatLoading &&
@@ -261,6 +271,9 @@ const MapOverlays: React.FC<MapOverlaysProps> = ({
       ]),
     [
       appNotices,
+      signalements?.enabled,
+      signalements?.placingMode,
+      signalements?.stopPlacing,
       boats?.isBoatLayerEnabled,
       boats?.isBoatLayerVisible,
       boats?.boatLoading,
