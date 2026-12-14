@@ -25,6 +25,7 @@ import type {
   MapControlsValue,
 } from "./contexts/mapControlsContext";
 import { useAirQualityData } from "./hooks/useAirQualityData";
+import { useLiveSlot } from "./hooks/useLiveSlot";
 import { useMapInstant } from "./hooks/useMapInstant";
 import { useInstantSnapshot } from "./hooks/useInstantSnapshot";
 import { useDomainConfig } from "./hooks/useDomainConfig";
@@ -67,7 +68,6 @@ import {
   instantToIsoLocal,
   isInstantInSlotRange,
   isMapInstantAllowedForTimeStep,
-  lastCompletedSlotInstant,
   normalizeInstant,
   proposeExpandedRange,
   TIME_BAR_GO_TO_MIN_DATE,
@@ -673,10 +673,8 @@ const AppContent: React.FC = () => {
 
   const timeBarVisible = isTimeBarAllowed;
   const includeForecast = modelingKind === "azur";
-  const liveInstant = useMemo(
-    () => lastCompletedSlotInstant(selectedTimeStep),
-    [selectedTimeStep],
-  );
+  // Créneau live = celui du dernier chargement des données (voir useLiveSlot).
+  const { liveInstant, liveNow, syncLiveClock } = useLiveSlot(selectedTimeStep);
   const [blockFocus, setBlockFocus] = useState<MapInstant | null>(null);
 
   // Hydrate l’instant URL une seule fois au montage si from/to/at présents.
@@ -724,10 +722,12 @@ const AppContent: React.FC = () => {
       buildTimeBarWindow({
         kind: modelingKind,
         timeStep: selectedTimeStep,
+        now: liveNow,
         focus: windowFocus,
         customRange,
       }),
     [
+      liveNow,
       modelingKind,
       selectedTimeStep,
       windowFocus.date,
@@ -755,7 +755,7 @@ const AppContent: React.FC = () => {
     const buffer = buildSnapshotBufferWindow(
       effectiveInstant,
       selectedTimeStep,
-      new Date(),
+      liveNow,
       customRange,
     );
     return {
@@ -765,6 +765,7 @@ const AppContent: React.FC = () => {
       endDate: buffer.endInstant.date,
     };
   }, [
+    liveNow,
     isTimeBarAllowed,
     effectiveInstant.date,
     effectiveInstant.hour,
@@ -948,7 +949,7 @@ const AppContent: React.FC = () => {
         timeBarWindow.slots,
         direction,
         selectedTimeStep,
-        new Date(),
+        liveNow,
         includeForecast && !customRange,
       );
       if (!next) return;
@@ -983,6 +984,7 @@ const AppContent: React.FC = () => {
       seekTo(next, selectedTimeStep);
     },
     [
+      liveNow,
       timeBarWindow.slots,
       selectedTimeStep,
       includeForecast,
@@ -1037,6 +1039,11 @@ const AppContent: React.FC = () => {
       !isMobileAirMobilityMode &&
       selectedTimeStep === "instantane",
   });
+
+  // La TimeBar avance avec les données, pas avec l'horloge.
+  useEffect(() => {
+    syncLiveClock(lastRefresh);
+  }, [lastRefresh, syncLiveClock]);
 
   const wasLoadingLiveRef = useRef(false);
   useEffect(() => {
@@ -1278,10 +1285,11 @@ const AppContent: React.FC = () => {
     return buildChartRangeAroundInstant(
       windowFocus,
       selectedTimeStep,
-      new Date(),
+      liveNow,
       customRange,
     );
   }, [
+    liveNow,
     isExploration,
     windowFocus,
     selectedTimeStep,
