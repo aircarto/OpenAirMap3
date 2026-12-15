@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
   buildQaqcLocationIdSet,
-  getLegacySiteQaqcExclusionReason,
   getQaqcLocationMatchReason,
   hasRefStationCode,
   locationIdsFromStationIdSites,
@@ -181,18 +180,6 @@ describe('atmoMicroStationQaqc', () => {
         ]
       )
     ).toBe('proximite station AtmoRef');
-  });
-
-  it('repli ancienne API : code_station_commun', () => {
-    expect(
-      getLegacySiteQaqcExclusionReason({
-        lat: 44.5,
-        lon: 6.0,
-        locationName: 'Gap',
-        codeStationCommun: 'FR24033',
-        stations: [],
-      })
-    ).toBe('code_station_commun FRxxxxx');
   });
 
   it('ne filtre pas un site terrain hors station', () => {

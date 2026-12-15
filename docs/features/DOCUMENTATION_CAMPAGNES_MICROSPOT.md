@@ -37,8 +37,7 @@ graphique superpose une courbe par localisation et par capteur, et l'export est 
 
 ### Principes
 
-- **API microspot uniquement**, indépendamment du flag `NEXT_PUBLIC_USE_MICROSPOT_API` (qui ne
-  concerne que la carte publique).
+- **API microspot uniquement**, comme la carte publique.
 - **Horaire uniquement, sans agrégation de substitution.** On ne passe jamais en journalier pour
   alléger : on multiplie les requêtes à la place.
 - **Jamais de troncature silencieuse.** Une réponse tronquée par l'API est redemandée en deux moitiés.
@@ -88,7 +87,7 @@ Fichiers existants modifiés :
 | Fichier | Modification |
 |---|---|
 | `src/types/index.ts` | Types `MicrospotStudy`, `MicrospotCampaignListItem`, `MicrospotCampaignDevice`, `MicrospotDeviceWithLocationHistory`, `MicrospotStatusCode` ; `status_code` sur `MicrospotObservation` |
-| `src/services/AtmoMicroV2Service.ts` | `VARIABLE_ISO_CODES` exporté |
+| `src/services/AtmoMicroService.ts` | `VARIABLE_ISO_CODES` exporté |
 | `src/i18n/routing.ts` | Route `'/campagnes'` déclarée (pathnames typés de next-intl) |
 | `src/components/map/rail/sections/RailFooter.tsx`, `railIcons.tsx` | Entrée « Camp. » du rail, visible seulement une fois connecté |
 | `src/locales/*.json` | Clés `campaigns.*`, `pages.campaigns.*`, `rail.campaigns*` |
@@ -526,7 +525,7 @@ Rappel : Playwright rend l'app en **anglais**, et les specs doivent amorcer le t
 
 | Je veux… | Où intervenir |
 |---|---|
-| Ajouter un polluant | `VARIABLE_ISO_CODES` (`AtmoMicroV2Service.ts`) et `CAMPAIGN_POLLUTANTS` (`CampaignsPage.tsx`) |
+| Ajouter un polluant | `VARIABLE_ISO_CODES` (`AtmoMicroService.ts`) et `CAMPAIGN_POLLUTANTS` (`CampaignsPage.tsx`) |
 | Ajuster la charge sur l'API | `DEFAULT_CONCURRENCY`, `TARGET_ROWS_PER_REQUEST` (`campaignExtraction.ts`) |
 | Changer le rayon de fusion des déclarations | `MERGE_DISTANCE_M` (`campaignLocalisations.ts`) et son test |
 | Changer le nommage des localisations | `siteLabel` (`CampaignsPage.tsx`), `formatBanAddress` (`banReverse.ts`) |

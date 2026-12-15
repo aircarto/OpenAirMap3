@@ -203,7 +203,7 @@ test("side panel microcapteur : voile de chargement sans remontage du graphique"
 
   // Ralentir uniquement les mesures historiques du capteur, pour que le voile de
   // chargement soit observable sans ralentir tout le chargement de la carte.
-  await page.route("**/observations/capteurs/mesures?*", async (route) => {
+  await page.route(/\/microspot\/observations\?/, async (route) => {
     await new Promise((resolve) => setTimeout(resolve, 1200));
     await route.continue();
   });

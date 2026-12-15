@@ -8,7 +8,7 @@ import {
   CenterLocationRequest,
 } from "../../types";
 import { pollutants } from "../../constants/pollutants";
-import type { AtmoMicroLikeService } from "../../types";
+import type { AtmoMicroService } from "../../services/AtmoMicroService";
 import { ModelingService } from "../../services/ModelingService";
 import { DataServiceFactory } from "../../services/DataServiceFactory";
 import { getSensorModelImage } from "../../constants/sensorModels";
@@ -18,7 +18,6 @@ import { getMaxHistoryDays, getCustomRangeISO, type TimeRange } from "../../util
 import ExpertMenu from "../controls/ExpertMenu";
 import { cn } from "../../lib/utils";
 import { sources } from "../../constants/sources";
-import { featureFlags } from "../../config/featureFlags";
 import CorrectionLevelsInfo from "./CorrectionLevelsInfo";
 import SidePanelShell, {
   CHART_PANEL_BODY_CLASS,
@@ -74,7 +73,6 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
 }) => {
   const { t } = useTranslation();
   const isHistoricalLocked = Boolean(historicalMode);
-  const correctionLevelsAvailable = featureFlags.useMicrospotApi;
   const [state, setState] = useState<SidePanelState>({
     isOpen: false,
     selectedStation: null,
@@ -104,8 +102,6 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
   const [hasCorrectedData, setHasCorrectedData] = useState(false);
   const [showRawData, setShowRawData] = useState(false);
   const [showCorrectionLevels, setShowCorrectionLevels] = useState(false);
-  const effectiveShowCorrectionLevels =
-    showCorrectionLevels && correctionLevelsAvailable;
   const [sensorTimeStep, setSensorTimeStep] = useState<number | null>(null);
   const stationIdRef = useRef<string | null>(null);
   // Période historique (ou null) pour laquelle le panneau a été chargé.
@@ -148,7 +144,7 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
     ) || "heure";
 
   // Utiliser DataServiceFactory pour obtenir une instance singleton partagée
-  const atmoMicroService = useRef(DataServiceFactory.getService('atmoMicro') as AtmoMicroLikeService).current;
+  const atmoMicroService = useRef(DataServiceFactory.getService('atmoMicro') as AtmoMicroService).current;
   const modelingService = useRef(new ModelingService()).current;
 
   // Fonction utilitaire pour vérifier si un polluant est disponible dans la station
@@ -468,27 +464,25 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
       setHighlightedLocationId(null);
 
       // Historique multi-sites (indépendant de la plage du graphique)
-      if (typeof atmoMicroService.fetchDeviceLocationHistory === 'function') {
-        atmoMicroService
-          .fetchDeviceLocationHistory({ deviceId: selectedStation.id })
-          .then((stays) => {
-            if (stationIdRef.current !== selectedStation.id) return;
-            setLocationStays(stays);
-            // « Site A » d'abord, puis l'adresse BAN quand elle arrive.
-            void labelStaysWithAddresses(stays).then((labelled) => {
-              if (labelled !== stays && stationIdRef.current === selectedStation.id) {
-                setLocationStays(labelled);
-              }
-            });
-          })
-          .catch((error) => {
-            console.error(
-              'Erreur lors du chargement des localisations du capteur:',
-              error
-            );
-            setLocationStays([]);
+      atmoMicroService
+        .fetchDeviceLocationHistory({ deviceId: selectedStation.id })
+        .then((stays) => {
+          if (stationIdRef.current !== selectedStation.id) return;
+          setLocationStays(stays);
+          // « Site A » d'abord, puis l'adresse BAN quand elle arrive.
+          void labelStaysWithAddresses(stays).then((labelled) => {
+            if (labelled !== stays && stationIdRef.current === selectedStation.id) {
+              setLocationStays(labelled);
+            }
           });
-      }
+        })
+        .catch((error) => {
+          console.error(
+            'Erreur lors du chargement des localisations du capteur:',
+            error
+          );
+          setLocationStays([]);
+        });
 
       // Charger le pas de temps par défaut du capteur
       if (selectedPollutants.length > 0) {
@@ -1337,9 +1331,8 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
                   showRawData={showRawData}
                   onRawDataChange={(checked) => setShowRawData(checked)}
                   rawDataAvailable={hasCorrectedData}
-                  showCorrectionLevels={effectiveShowCorrectionLevels}
+                  showCorrectionLevels={showCorrectionLevels}
                   onCorrectionLevelsChange={setShowCorrectionLevels}
-                  correctionLevelsAvailable={correctionLevelsAvailable}
                   hideThresholdBackgroundForColorblind={
                     hideThresholdBackgroundForColorblind
                   }
@@ -1372,7 +1365,7 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
                 </div>
               )}
 
-              {effectiveShowCorrectionLevels ? (
+              {showCorrectionLevels ? (
                 <CorrectionLevelsInfo className="shrink-0" />
               ) : null}
 
@@ -1407,7 +1400,7 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
                   source="atmoMicro"
                   onHasCorrectedDataChange={handleHasCorrectedDataChange}
                   showRawData={showRawData}
-                  showCorrectionLevels={effectiveShowCorrectionLevels}
+                  showCorrectionLevels={showCorrectionLevels}
                   stationInfo={selectedStation}
                   timeStep={dataTimeStep}
                   sensorTimeStep={sensorTimeStep}

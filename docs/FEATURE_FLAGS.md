@@ -43,13 +43,12 @@ flowchart LR
 | `tooltipMinZoom` | `NEXT_PUBLIC_TOOLTIP_MIN_ZOOM` | `src/components/map/MarkerWithTooltip.tsx` |
 | `useAdvertising` | `NEXT_PUBLIC_USE_ADVERTISING` | `src/components/map/AirQualityMap.tsx` (+ `SensorPromoCard`) |
 | — | `NEXT_PUBLIC_SENSOR_SHOP_URL` | `src/config/advertisingConfig.ts` (via `env`) |
-| `historicalModeLogs` | `NEXT_PUBLIC_HISTORICAL_MODE_LOGS` | logs de diagnostic : capteurs AtmoMicro exclus (`[AtmoMicro][DEBUG]`, `AtmoMicroService` / `AtmoMicroV2Service`) |
+| `historicalModeLogs` | `NEXT_PUBLIC_HISTORICAL_MODE_LOGS` | logs de diagnostic : capteurs AtmoMicro exclus (`[AtmoMicro][DEBUG]`, `AtmoMicroService`) |
 | `whatsNewShowUnreleased` | `NEXT_PUBLIC_WHATS_NEW_SHOW_UNRELEASED` | `src/hooks/useWhatsNew.ts` (préprod : `true`) |
-| `useMicrospotApi` | `NEXT_PUBLIC_USE_MICROSPOT_API` | `src/services/DataServiceFactory.ts` → `AtmoMicroV2Service` |
 | (domaine forcé) | `NEXT_PUBLIC_FORCE_DOMAIN_CONFIG` | `src/lib/domain.ts` |
 | (preprod) | `NOINDEX` | `app/robots.ts`, `generateMetadata` |
 
-`useMicrospotApi` (défaut `true`) sert AtmoMicro depuis l’API microspot ; `false` revient à l’ancienne API AtmoSud. Activé en prod (déjà le cas en v3, confirmé le 2026-12-09), en appel direct : laisser `NEXT_PUBLIC_MICROSPOT_API_URL` et `MICROSPOT_PROXY_TARGET` vides pour viser `https://api-export-prod.uspot.probesys.net/microspot`.
+AtmoMicro est servi par l’API microspot. En prod, appel direct : laisser `NEXT_PUBLIC_MICROSPOT_API_URL` et `MICROSPOT_PROXY_TARGET` vides pour viser `https://api-export-prod.uspot.probesys.net/microspot`.
 
 ### Module séparé : analytics Matomo
 

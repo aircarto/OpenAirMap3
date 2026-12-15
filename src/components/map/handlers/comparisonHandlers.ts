@@ -1,6 +1,6 @@
 import { StationInfo, ComparisonState } from "../../../types";
 import { AtmoRefService } from "../../../services/AtmoRefService";
-import type { AtmoMicroLikeService } from "../../../types";
+import type { AtmoMicroService } from "../../../services/AtmoMicroService";
 import { NebuleAirService } from "../../../services/NebuleAirService";
 import { DataServiceFactory } from "../../../services/DataServiceFactory";
 import { getCustomRangeISO } from "../../../utils/historicalTimeRange";
@@ -76,7 +76,7 @@ const fetchStationComparisonData = async (
     });
   }
   if (station.source === "atmoMicro") {
-    const atmoMicroService = DataServiceFactory.getService('atmoMicro') as AtmoMicroLikeService;
+    const atmoMicroService = DataServiceFactory.getService('atmoMicro') as AtmoMicroService;
     return atmoMicroService.fetchHistoricalData({
       siteId: station.id,
       pollutant,

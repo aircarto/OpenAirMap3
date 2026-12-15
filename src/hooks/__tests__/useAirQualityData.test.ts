@@ -48,7 +48,7 @@ describe("useAirQualityData", () => {
     vi.mocked(DataServiceFactory.getServices).mockReturnValue([]);
   });
 
-  it("active atmoMicroOutage et conserve les devices AtmoMicro inactifs quand mesures/dernieres est indisponible", async () => {
+  it("active atmoMicroOutage et conserve les devices AtmoMicro inactifs quand les dernières mesures sont indisponibles", async () => {
     const mockAtmoMicroService = {
       fetchData: vi
         .fn()

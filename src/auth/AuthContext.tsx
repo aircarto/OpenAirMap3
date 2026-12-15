@@ -12,7 +12,7 @@ import type { User } from 'oidc-client-ts';
 import { isKeycloakAuthEnabled } from './keycloakConfig';
 import { getUserManager } from './oidcClient';
 import { getAccessToken, setAccessToken } from './tokenStore';
-import { AtmoMicroV2Service } from '../services/AtmoMicroV2Service';
+import { AtmoMicroService } from '../services/AtmoMicroService';
 
 export type AuthUserInfo = {
   sub?: string;
@@ -53,7 +53,7 @@ const syncTokenFromUser = (user: User | null): void => {
   setAccessToken(token);
   // Invalide les caches microspot seulement si le Bearer change.
   if (previous !== token) {
-    AtmoMicroV2Service.resetCaches();
+    AtmoMicroService.resetCaches();
   }
 };
 
