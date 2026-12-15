@@ -49,7 +49,7 @@ flowchart LR
 | (domaine forcé) | `NEXT_PUBLIC_FORCE_DOMAIN_CONFIG` | `src/lib/domain.ts` |
 | (preprod) | `NOINDEX` | `app/robots.ts`, `generateMetadata` |
 
-`useMicrospotApi` (défaut `false`) bascule AtmoMicro de l’ancienne API AtmoSud vers l’API microspot. Activé en prod (déjà le cas en v3, confirmé le 2026-12-09), en appel direct : laisser `NEXT_PUBLIC_MICROSPOT_API_URL` et `MICROSPOT_PROXY_TARGET` vides pour viser `https://api-export-prod.uspot.probesys.net/microspot`.
+`useMicrospotApi` (défaut `true`) sert AtmoMicro depuis l’API microspot ; `false` revient à l’ancienne API AtmoSud. Activé en prod (déjà le cas en v3, confirmé le 2026-12-09), en appel direct : laisser `NEXT_PUBLIC_MICROSPOT_API_URL` et `MICROSPOT_PROXY_TARGET` vides pour viser `https://api-export-prod.uspot.probesys.net/microspot`.
 
 ### Module séparé : analytics Matomo
 
