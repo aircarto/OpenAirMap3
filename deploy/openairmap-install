@@ -1,0 +1,211 @@
+#!/usr/bin/env bash
+#
+# Installe une archive d'OpenAirMap sur la VM de prod, et remet la version
+# précédente si la nouvelle ne répond pas.
+#
+#   openairmap-install "<BUILD_ID> <sha256>" < archive.tar.gz
+#
+# C'est la seule commande que la clé SSH du pipeline peut lancer. Le script est
+# posé à la main sur la VM (/usr/local/sbin, root:root, 755) : le pipeline ne
+# peut pas le modifier. Réglages : /etc/openairmap-install.conf, d'après
+# deploy/openairmap-install.conf.example.
+#
+# Codes de sortie :
+#   0  nouvelle version en service
+#   1  échec, l'ancienne version est en service
+#   2  échec, et l'ancienne version ne répond pas non plus : intervenir
+
+set -euo pipefail
+umask 022
+cd /
+
+CONF=/etc/openairmap-install.conf
+SYSTEMCTL=systemctl
+VERROU=/run/openairmap-install.lock
+if [ "$EUID" -eq 0 ]; then
+  PATH=/usr/sbin:/usr/bin:/sbin:/bin
+else
+  # Essais hors de la VM, sans root : réglages et systemctl factices.
+  CONF=${OPENAIRMAP_INSTALL_CONF:-$CONF}
+fi
+
+PAGES=(/ /en /a-propos /en/about /mentions-legales /campagnes /robots.txt /sitemap.xml)
+TAILLE_MAX=$((200 * 1024 * 1024)) # archive : environ 33 Mo
+ESPACE_MIN_KO=$((500 * 1024))     # une version décompressée : environ 90 Mo
+ATTENTE=30                        # secondes laissées au serveur pour démarrer
+
+# shellcheck source=/dev/null
+. "$CONF"
+: "${APP_DIR:?}" "${VERSIONS_DIR:?}" "${APP_USER:?}" "${SERVICE:?}" \
+  "${BASE_URL:?}" "${SITE_HOST:?}" "${GARDER:?}"
+
+# Le message part dans le log du pipeline et dans le journal de la VM. Il ne doit
+# jamais faire échouer le script, même si la connexion SSH est tombée.
+dire() {
+  echo "$*" 2>/dev/null || true
+  logger -t openairmap-install -- "$*" 2>/dev/null || true
+}
+
+refuser() {
+  dire "REFUS : $*"
+  exit 1
+}
+
+# Root ne sert qu'à piloter le service : les fichiers sont manipulés avec le
+# compte de l'application.
+comme_app() {
+  if [ "$EUID" -eq 0 ]; then
+    runuser -u "$APP_USER" -- "$@"
+  else
+    "$@"
+  fi
+}
+
+# Pages et BUILD_ID servis par Node, avec les en-têtes que nginx envoie.
+demander() {
+  curl -gs --max-time 10 -H "Host: $SITE_HOST" -H 'X-Forwarded-Proto: https' "$@"
+}
+
+code_http() {
+  demander -o /dev/null -w '%{http_code}' "$BASE_URL$1" || true
+}
+
+verifier_service() {
+  local build_attendu=$1 page code html essai
+  for ((essai = 0; essai < ATTENTE; essai++)); do
+    [ "$(code_http /)" = 200 ] && break
+    sleep 1
+  done
+  for page in "${PAGES[@]}"; do
+    code=$(code_http "$page")
+    if [ "$code" != 200 ]; then
+      dire "  $page répond $code au lieu de 200"
+      return 1
+    fi
+  done
+  html=$(demander "$BASE_URL/") || return 1
+  if [[ $html != *"$build_attendu"* ]]; then
+    dire "  le BUILD_ID servi n'est pas $build_attendu"
+    return 1
+  fi
+  "$SYSTEMCTL" is-active --quiet "$SERVICE"
+}
+
+# 1. Commande reçue ----------------------------------------------------------
+# Tout ce qui n'est pas exactement « BUILD_ID sha256 » est refusé : la clé ne
+# permet donc pas de lancer autre chose.
+[[ ${1:-} =~ ^([A-Za-z0-9_-]{10,40})\ ([0-9a-f]{64})$ ]] ||
+  refuser "commande attendue : <BUILD_ID> <sha256>"
+BUILD=${BASH_REMATCH[1]}
+SHA=${BASH_REMATCH[2]}
+
+exec 9>"$VERROU"
+flock -n 9 || refuser "une installation est déjà en cours"
+
+# 2. Réception ---------------------------------------------------------------
+[ -d "$APP_DIR" ] || refuser "$APP_DIR n'existe pas"
+comme_app mkdir -p "$VERSIONS_DIR"
+[ "$(stat -c %d "$VERSIONS_DIR")" = "$(stat -c %d "$(dirname "$APP_DIR")")" ] ||
+  refuser "$VERSIONS_DIR n'est pas sur le même disque que $APP_DIR"
+[ "$(df --output=avail -k "$VERSIONS_DIR" | tail -n 1)" -ge "$ESPACE_MIN_KO" ] ||
+  refuser "moins de $((ESPACE_MIN_KO / 1024)) Mo libres"
+
+HORODATAGE=$(date +%Y%m%d-%H%M%S)
+RECEPTION=$(comme_app mktemp -d "$VERSIONS_DIR/.reception-XXXXXX")
+ARCHIVE=$RECEPTION/archive.tar.gz
+NOUVELLE=$RECEPTION/app
+ANCIENNE=
+ECHANGE=non # « oui » entre l'arrêt du service et la validation
+
+# Appelée à chaque sortie du script, voulue ou non : si l'échange a commencé
+# sans être validé, remettre l'ancienne version.
+terminer() {
+  local code=$?
+  trap - EXIT
+  set +e
+  if [ "$ECHANGE" = oui ]; then
+    dire "ÉCHEC : retour à la version précédente"
+    "$SYSTEMCTL" stop "$SERVICE"
+    if [ -d "$ANCIENNE" ]; then
+      [ -d "$APP_DIR" ] &&
+        comme_app mv -T "$APP_DIR" "$VERSIONS_DIR/echec_${HORODATAGE}_$BUILD"
+      comme_app mv -T "$ANCIENNE" "$APP_DIR"
+    fi
+    "$SYSTEMCTL" start "$SERVICE"
+    if verifier_service "$BUILD_ACTUEL"; then
+      dire "Version précédente de nouveau en service ($BUILD_ACTUEL)"
+      code=1
+    else
+      dire "INTERVENTION NÉCESSAIRE : la version précédente ne répond pas"
+      code=2
+    fi
+  fi
+  comme_app rm -rf "$RECEPTION"
+  exit "$code"
+}
+trap terminer EXIT
+trap 'exit 1' TERM
+
+# shellcheck disable=SC2016 # $1 et $2 sont ceux du sous-shell
+timeout 300 cat | comme_app sh -c 'head -c "$1" > "$2"' _ $((TAILLE_MAX + 1)) "$ARCHIVE" ||
+  refuser "réception interrompue ou archive de plus de $((TAILLE_MAX / 1024 / 1024)) Mo"
+[ "$(stat -c %s "$ARCHIVE")" -le "$TAILLE_MAX" ] ||
+  refuser "archive de plus de $((TAILLE_MAX / 1024 / 1024)) Mo"
+
+# 3. Contrôle et préparation, sans rien couper -------------------------------
+echo "$SHA  $ARCHIVE" | comme_app sha256sum --check --status ||
+  refuser "sha256 différent : archive abîmée pendant le transfert"
+
+comme_app mkdir "$NOUVELLE"
+comme_app tar -xzf "$ARCHIVE" -C "$NOUVELLE" --no-same-owner ||
+  refuser "archive illisible"
+[ -f "$NOUVELLE/server.js" ] || refuser "server.js absent de l'archive"
+if [ ! -d "$NOUVELLE/node_modules" ] || [ -L "$NOUVELLE/node_modules" ]; then
+  refuser "node_modules doit être un vrai dossier"
+fi
+[ "$(comme_app cat "$NOUVELLE/.next/BUILD_ID")" = "$BUILD" ] ||
+  refuser "le BUILD_ID de l'archive n'est pas $BUILD"
+
+# Le .env de la VM fait foi, pas celui de l'archive.
+if [ -f "$APP_DIR/.env" ]; then
+  comme_app rm -f "$NOUVELLE/.env"
+  comme_app cp -p "$APP_DIR/.env" "$NOUVELLE/.env"
+fi
+
+version_de() {
+  comme_app sed -n 's/^  "version": "\([0-9A-Za-z.+-]*\)".*/\1/p' "$1/package.json"
+}
+BUILD_ACTUEL=$(comme_app cat "$APP_DIR/.next/BUILD_ID")
+VERSION_ACTUELLE=$(version_de "$APP_DIR")
+VERSION=$(version_de "$NOUVELLE")
+ANCIENNE=$VERSIONS_DIR/${HORODATAGE}_v${VERSION_ACTUELLE}_$BUILD_ACTUEL
+dire "Installation de v$VERSION ($BUILD) à la place de v$VERSION_ACTUELLE ($BUILD_ACTUEL)"
+
+# 4. Échange -----------------------------------------------------------------
+# À partir d'ici, une coupure de la connexion SSH ne doit plus rien interrompre.
+trap '' HUP INT PIPE
+ECHANGE=oui
+"$SYSTEMCTL" stop "$SERVICE"
+comme_app mv -T "$APP_DIR" "$ANCIENNE"
+comme_app mv -T "$NOUVELLE" "$APP_DIR"
+"$SYSTEMCTL" start "$SERVICE"
+
+# 5. Validation, ou retour arrière par terminer() ----------------------------
+verifier_service "$BUILD" || exit 1
+ECHANGE=non
+dire "v$VERSION en service ($BUILD)"
+
+# 6. Ménage ------------------------------------------------------------------
+# Les noms commencent par la date : l'ordre alphabétique est chronologique.
+supprimer_sauf() {
+  local garder=$1 i
+  shift
+  for ((i = 0; i < $# - garder; i++)); do
+    local dossier=${*:i+1:1}
+    dire "Suppression de $(basename "$dossier")"
+    comme_app rm -rf "$dossier" || dire "  suppression impossible"
+  done
+}
+shopt -s nullglob
+supprimer_sauf "$GARDER" "$VERSIONS_DIR"/20*_v*
+supprimer_sauf 1 "$VERSIONS_DIR"/echec_*

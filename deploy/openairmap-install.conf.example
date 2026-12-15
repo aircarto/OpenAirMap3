@@ -1,0 +1,22 @@
+# Réglages de deploy/openairmap-install.
+# À copier sur la VM dans /etc/openairmap-install.conf (root:root, 644), puis à
+# adapter. Le fichier est lu par bash : pas d'espace autour des « = ».
+
+# Dossier de l'application en service (WorkingDirectory de l'unité systemd).
+APP_DIR=/srv/openairmap/app
+
+# Versions précédentes et dossier de réception. Même disque que APP_DIR, pour
+# que l'échange soit un simple renommage. Jamais un dossier partagé avec autre
+# chose : le script y supprime les anciennes versions.
+VERSIONS_DIR=/srv/openairmap/versions
+
+# Compte propriétaire des fichiers, et unité systemd de l'application.
+APP_USER=openairmap
+SERVICE=openairmap
+
+# Adresse locale du serveur Node (voir `ss -ltnp`) et nom du site public.
+BASE_URL='http://[::1]:3000'
+SITE_HOST=openairmap.example.org
+
+# Versions précédentes à garder pour un retour arrière.
+GARDER=2
