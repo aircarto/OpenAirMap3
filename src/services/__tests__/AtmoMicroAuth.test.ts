@@ -1,13 +1,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { AtmoMicroV2Service } from '../AtmoMicroV2Service';
+import { AtmoMicroService } from '../AtmoMicroService';
 import { setAccessToken } from '../../auth/tokenStore';
 
 const MICROSPOT_BASE = '/microspot';
 
-describe('AtmoMicroV2Service auth', () => {
+describe('AtmoMicroService auth', () => {
   beforeEach(() => {
     setAccessToken(null);
-    AtmoMicroV2Service.resetCaches();
+    AtmoMicroService.resetCaches();
     vi.stubEnv('NEXT_PUBLIC_MICROSPOT_API_URL', MICROSPOT_BASE);
     vi.stubGlobal(
       'fetch',
@@ -24,11 +24,11 @@ describe('AtmoMicroV2Service auth', () => {
     setAccessToken(null);
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
-    AtmoMicroV2Service.resetCaches();
+    AtmoMicroService.resetCaches();
   });
 
   it('n’envoie pas de Bearer ni de params privilégiés sans session', async () => {
-    const service = new AtmoMicroV2Service();
+    const service = new AtmoMicroService();
     await (
       service as unknown as { makeRequest: (url: string) => Promise<unknown> }
     ).makeRequest(`${MICROSPOT_BASE}/lists/devices`);
@@ -41,7 +41,7 @@ describe('AtmoMicroV2Service auth', () => {
 
   it('ajoute Bearer + include_non_exposed sur /lists quand connecté', async () => {
     setAccessToken('tok-lists');
-    const service = new AtmoMicroV2Service();
+    const service = new AtmoMicroService();
     await (
       service as unknown as { makeRequest: (url: string) => Promise<unknown> }
     ).makeRequest(`${MICROSPOT_BASE}/lists/devices`);
@@ -56,7 +56,7 @@ describe('AtmoMicroV2Service auth', () => {
 
   it('ajoute Bearer + invalid + include_non_exposed sur /observations', async () => {
     setAccessToken('tok-obs');
-    const service = new AtmoMicroV2Service();
+    const service = new AtmoMicroService();
     await (
       service as unknown as { makeRequest: (url: string) => Promise<unknown> }
     ).makeRequest(`${MICROSPOT_BASE}/observations/latest?aggregation=hourly`);
@@ -72,7 +72,7 @@ describe('AtmoMicroV2Service auth', () => {
 
   it('ne touche pas les URLs hors microspot (QAQC AtmoRef)', async () => {
     setAccessToken('tok-qaqc');
-    const service = new AtmoMicroV2Service();
+    const service = new AtmoMicroService();
     const atmoRefUrl =
       'https://api.atmosud.org/observations/stations?format=json&download=false&metadata=true';
 

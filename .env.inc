@@ -85,11 +85,8 @@
 # Sources de donnees
 # =====================================================
 
-# AtmoMicro via l'API microspot (true) ou l'ancienne API AtmoSud (false)
-# NEXT_PUBLIC_USE_MICROSPOT_API=true
-
-# URL de base de l'API microspot (sans slash final) : appel direct, en dev comme
-# en prod. En prod c'est déjà la valeur par défaut ; en dev, sans cette ligne,
+# AtmoMicro : URL de base de l'API microspot (sans slash final). Appel direct, en
+# dev comme en prod. En prod c'est déjà la valeur par défaut ; en dev, sans cette ligne,
 # l'app appelle le proxy /microspot ci-dessous, absent par défaut.
 NEXT_PUBLIC_MICROSPOT_API_URL=https://api-export-prod.uspot.probesys.net/microspot
 

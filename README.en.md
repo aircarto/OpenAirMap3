@@ -59,7 +59,7 @@ Notes:
 - `NEXT_PUBLIC_MAINTENANCE_MODE=true` shows a maintenance page and prevents the map from loading;
 - `NEXT_PUBLIC_TOOLTIP_MIN_ZOOM` accepts a number (e.g. `11`) or `false` to disable the zoom threshold;
 - `NOINDEX=true` (server variable) prevents indexing, for a staging instance;
-- AtmoMicro is served by the microspot API; `NEXT_PUBLIC_USE_MICROSPOT_API=false` switches back to the legacy AtmoSud API;
+- AtmoMicro is served by the microspot API, whose address is set by `NEXT_PUBLIC_MICROSPOT_API_URL`;
 - Keycloak sign-in is optional and off by default: [docs/KEYCLOAK_AUTH.md](docs/KEYCLOAK_AUTH.md);
 - full feature-flag list and add patterns: [docs/FEATURE_FLAGS.md](docs/FEATURE_FLAGS.md).
 
@@ -113,12 +113,9 @@ This file is served as a static asset. In production, maintainers can edit the d
 
 #### AtmoMicro incident banner
 
-OpenAirMap has a degraded mode for when the latest AtmoMicro measurements are unavailable. The trigger depends on the API in use:
+OpenAirMap has a degraded mode for when the latest AtmoMicro measurements (`observations/latest` on the microspot API) are unavailable: network or HTTP error, or malformed response.
 
-| API | Endpoint | Incident when |
-|---|---|---|
-| microspot (default) | `observations/latest` | network or HTTP error, malformed response; an empty response is normal (no data matches the filters): grey markers, no banner |
-| legacy AtmoSud API (`NEXT_PUBLIC_USE_MICROSPOT_API=false`) | `mesures/dernieres` | network or HTTP error, malformed response, `204 No Content`, empty body (`null`) or `[]` |
+An empty response is normal (no data matches the filters): grey markers, no banner.
 
 Applied behaviour:
 
@@ -129,7 +126,7 @@ Applied behaviour:
 
 Related files:
 
-- `src/services/AtmoMicroV2Service.ts` (microspot) and `src/services/AtmoMicroService.ts` (legacy API): fallback and `isMeasuresUnavailableIncident` signal;
+- `src/services/AtmoMicroService.ts`: fallback and `isMeasuresUnavailableIncident` signal;
 - `src/hooks/useAirQualityData.ts`: `atmoMicroOutage` state;
 - `src/App.tsx`: banner display.
 
@@ -306,7 +303,7 @@ To add (or remove) a time step on a given source:
 2. Update the related service so it really supports that step (mapping / config / queries).
 3. Check source and comparison panels for button state and chart loading.
 
-Concrete example: AtmoMicro announces `jour`, which only the microspot API provides (`AtmoMicroV2Service`). With the legacy API (`NEXT_PUBLIC_USE_MICROSPOT_API=false`), the button stays active but returns no data: this is the inconsistent state to avoid.
+Concrete example: AtmoMicro announces `jour` in `sources.ts` and defines it in `TIME_STEP_CONFIGS` (`AtmoMicroService`). Without that second step, the button would be active but return no data: this is the inconsistent state to avoid.
 
 ## Production deployment (Next.js + Nginx)
 

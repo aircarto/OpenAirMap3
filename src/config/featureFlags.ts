@@ -34,16 +34,6 @@ export const featureFlags = {
   zonesLayer: parseBooleanEnv(env.zonesLayer, false),
 
   /**
-   * Sert les microcapteurs AtmoSud depuis la nouvelle API microspot
-   * (api-export-prod.uspot.probesys.net/microspot) au lieu de l'ancienne
-   * (api.atmosud.org/observations/capteurs).
-   *
-   * Par défaut true. `false` revient à l'ancienne API, qui n'a pas de pas de
-   * temps `jour`.
-   */
-  useMicrospotApi: parseBooleanEnv(env.useMicrospotApi, true),
-
-  /**
    * Masque les microcapteurs AtmoMicro en co-location sur une station de
    * référence (phase QAQC / calibration). Getter : lu à chaque accès pour
    * permettre les tests `vi.stubEnv`.

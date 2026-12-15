@@ -1,9 +1,9 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import {
-  AtmoMicroLikeService,
   MeasurementDevice,
   SignalAirReport,
 } from "../types";
+import type { AtmoMicroService } from "../services/AtmoMicroService";
 import { DataServiceFactory } from "../services/DataServiceFactory";
 import {
   LIVE_REFRESH_CHECK_MS,
@@ -359,10 +359,7 @@ export const useAirQualityData = ({
           }
 
           if (mappedSourceCode === "atmoMicro") {
-            // Les deux implémentations AtmoMicro (ancienne API et microspot)
-            // exposent ce contrat, d'où le transtypage vers l'interface plutôt
-            // qu'un test d'existence de méthode.
-            const atmoMicroService = service as unknown as AtmoMicroLikeService;
+            const atmoMicroService = service as AtmoMicroService;
             setAtmoMicroOutage(
               atmoMicroService.isMeasuresUnavailableIncident() === true
             );

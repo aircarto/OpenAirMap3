@@ -59,7 +59,7 @@ Notes :
 - `NEXT_PUBLIC_MAINTENANCE_MODE=true` affiche une page de maintenance et empêche le chargement de la carte ;
 - `NEXT_PUBLIC_TOOLTIP_MIN_ZOOM` accepte un nombre (ex. `11`) ou `false` pour désactiver le seuil de zoom ;
 - `NOINDEX=true` (variable serveur) empêche l'indexation, pour une préproduction ;
-- AtmoMicro est servi par l'API microspot ; `NEXT_PUBLIC_USE_MICROSPOT_API=false` revient à l'ancienne API AtmoSud ;
+- AtmoMicro est servi par l'API microspot, dont `NEXT_PUBLIC_MICROSPOT_API_URL` donne l'adresse ;
 - la connexion Keycloak est optionnelle et désactivée par défaut : [docs/KEYCLOAK_AUTH.md](docs/KEYCLOAK_AUTH.md) ;
 - liste complète des feature flags et patterns d'ajout : [docs/FEATURE_FLAGS.md](docs/FEATURE_FLAGS.md).
 
@@ -113,12 +113,9 @@ Ce fichier est servi comme un fichier statique. En production, le mainteneur peu
 
 #### Bandeau incident AtmoMicro
 
-OpenAirMap gère un mode dégradé quand les dernières mesures AtmoMicro sont indisponibles. Le déclencheur dépend de l'API utilisée :
+OpenAirMap gère un mode dégradé quand les dernières mesures AtmoMicro (`observations/latest` de l'API microspot) sont indisponibles : erreur réseau ou HTTP, ou réponse mal formée.
 
-| API | Endpoint | Incident si |
-|---|---|---|
-| microspot (par défaut) | `observations/latest` | erreur réseau ou HTTP, réponse mal formée ; une réponse vide est normale (aucune donnée ne correspond aux filtres) : marqueurs gris, sans bandeau |
-| ancienne API AtmoSud (`NEXT_PUBLIC_USE_MICROSPOT_API=false`) | `mesures/dernieres` | erreur réseau ou HTTP, réponse mal formée, `204 No Content`, corps vide (`null`) ou `[]` |
+Une réponse vide est normale (aucune donnée ne correspond aux filtres) : les marqueurs sont gris, sans bandeau.
 
 Comportement appliqué :
 
@@ -129,7 +126,7 @@ Comportement appliqué :
 
 Fichiers concernés :
 
-- `src/services/AtmoMicroV2Service.ts` (microspot) et `src/services/AtmoMicroService.ts` (ancienne API) : repli et signal `isMeasuresUnavailableIncident` ;
+- `src/services/AtmoMicroService.ts` : repli et signal `isMeasuresUnavailableIncident` ;
 - `src/hooks/useAirQualityData.ts` : état `atmoMicroOutage` ;
 - `src/App.tsx` : affichage du bandeau.
 
@@ -306,7 +303,7 @@ Pour ajouter (ou retirer) un pas de temps sur une source donnée :
 2. Mettre à jour le service associé pour qu'il supporte réellement ce pas (mapping / config / requêtes).
 3. Vérifier les panneaux de source et de comparaison pour confirmer l'état des boutons et le chargement des graphes.
 
-Exemple concret : AtmoMicro annonce `jour`, que seule l'API microspot fournit (`AtmoMicroV2Service`). Avec l'ancienne API (`NEXT_PUBLIC_USE_MICROSPOT_API=false`), le bouton reste actif mais ne renvoie aucune donnée : c'est l'état incohérent à éviter.
+Exemple concret : AtmoMicro annonce `jour` dans `sources.ts` et le définit dans `TIME_STEP_CONFIGS` (`AtmoMicroService`). Sans cette seconde étape, le bouton serait actif mais ne renverrait aucune donnée : c'est l'état incohérent à éviter.
 
 ## Déploiement production (Next.js + Nginx)
 

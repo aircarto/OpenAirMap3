@@ -11,7 +11,7 @@ import type {
 /**
  * Client microspot de la page « Campagnes » (utilisateurs connectés).
  *
- * Distinct d'AtmoMicroV2Service pour deux raisons :
+ * Distinct d'AtmoMicroService pour deux raisons :
  * - il lui faut les en-têtes (`X-Truncated`), que BaseDataService ne renvoie pas ;
  * - un 401 est une erreur : pas de repli public, le privilège est le sens de la page.
  *

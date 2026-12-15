@@ -47,9 +47,9 @@ import MapDataMarkers from "./MapDataMarkers";
 import MapOverlays from "./MapOverlays";
 import MapViewSyncHandler from "./MapViewSyncHandler";
 import PastLocationMarker from "./PastLocationMarker";
+import type { AtmoMicroService } from "../../services/AtmoMicroService";
 import { AtmoRefService } from "../../services/AtmoRefService";
 import type {
-  AtmoMicroLikeService,
   CenterLocationRequest,
   DeviceLocationStay,
 } from "../../types";
@@ -644,7 +644,7 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
         } else if (device.source === "atmoMicro") {
           const atmoMicroService = DataServiceFactory.getService(
             "atmoMicro",
-          ) as AtmoMicroLikeService;
+          ) as AtmoMicroService;
           const siteInfo = await atmoMicroService.fetchSiteVariables(device.id);
           variables = siteInfo.variables;
           sensorModel = siteInfo.sensorModel;
@@ -886,7 +886,7 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
           } else if (device.source === "atmoMicro") {
             const atmoMicroService = DataServiceFactory.getService(
               "atmoMicro",
-            ) as AtmoMicroLikeService;
+            ) as AtmoMicroService;
             const siteInfo = await atmoMicroService.fetchSiteVariables(
               device.id,
             );

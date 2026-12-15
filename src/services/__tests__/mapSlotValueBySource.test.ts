@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AtmoRefService } from '../AtmoRefService';
 import { NebuleAirService } from '../NebuleAirService';
-import { AtmoMicroV2Service } from '../AtmoMicroV2Service';
+import { AtmoMicroService } from '../AtmoMicroService';
 import { setAccessToken } from '../../auth/tokenStore';
 import {
   addMinutesToInstant,
@@ -526,7 +526,7 @@ describe('NebuleAir : valeur affichée = période affichée', () => {
 });
 
 // ---------------------------------------------------------------------------
-// microspot (AtmoMicroV2Service)
+// microspot (AtmoMicroService)
 // ---------------------------------------------------------------------------
 
 describe('microspot : valeur affichée = période affichée', () => {
@@ -563,13 +563,13 @@ describe('microspot : valeur affichée = période affichée', () => {
     alt: null,
   };
 
-  let service: AtmoMicroV2Service;
+  let service: AtmoMicroService;
 
   beforeEach(() => {
     vi.stubEnv('NEXT_PUBLIC_HIDE_ATMOMICRO_STATION_QAQC', 'false');
     setAccessToken(null);
-    AtmoMicroV2Service.resetCaches();
-    service = new AtmoMicroV2Service();
+    AtmoMicroService.resetCaches();
+    service = new AtmoMicroService();
     vi.spyOn(console, 'groupCollapsed').mockImplementation(() => {});
     vi.spyOn(console, 'groupEnd').mockImplementation(() => {});
   });

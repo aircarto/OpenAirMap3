@@ -579,174 +579,60 @@ export const ATMOREF_POLLUTANT_MAPPING: Record<string, string> = {
 
 **Fichier** : `src/services/AtmoMicroService.ts`
 
-**Méthode clé pour la comparaison** : Retourne un objet `{ variables, sensorModel? }`. L’appelant utilise `siteInfo.variables` pour construire la `StationInfo`.
+**Méthode clé pour la comparaison** : `fetchSiteVariables(id)` retourne `{ variables, sensorModel? }`. L’appelant utilise `siteInfo.variables` pour construire la `StationInfo`.
 
-```typescript
-// Récupération des variables disponibles (AtmoMicroService.ts)
-async fetchSiteVariables(siteId: string): Promise<{
-variables: Record<string, { label: string; code_iso: string; en_service: boolean }>;
-sensorModel?: string;
-}> {
-const allSites = await this.getCachedAllSites();
-const site = allSites.find((s) => s.id_site.toString() === siteId);
-if (!site) return { variables: {} };
-
-const variablesString = site.variables;
-const availableVariables = {};
-
-const variableList = variablesString.split(",").map((v) => v.trim());
-for (const variable of variableList) {
-const pollutantCode = ATMOMICRO_POLLUTANT_MAPPING[variable];
-if (pollutantCode && pollutants[pollutantCode]) {
-availableVariables[pollutantCode] = {
-label: pollutants[pollutantCode].name,
-code_iso: variable,
-en_service: true,
-};
-}
-}
-
-const sensorModel = site.modele_capteur || undefined;
-return { variables: availableVariables, sensorModel };
-}
-```
-
-**Requête HTTP complète** :
+La méthode lit le cache du parc de capteurs, alimenté par :
 
 ```
-GET https://api.atmosud.org/observations/capteurs/sites?format=json&actifs=2880
+GET https://api-export-prod.uspot.probesys.net/microspot/lists/devices
 ```
 
-**Paramètres** :
-
-- `format=json` : Format de réponse JSON
-- `actifs=2880` : Sites actifs dans les dernières 2880 minutes (48 heures)
-
-**Note** : Contrairement à AtmoRef, il n'y a **pas de paramètre `metadata`**. Le champ `variables` est toujours retourné.
-
-**Format de réponse API brut** :
+**Format de réponse API** (extrait, valeurs d'exemple) :
 
 ```json
 [
-{
-"id_site": 1175,
-"nom_site": "Aix-en-Provence Centre",
-"type_site": "Fixe",
-"influence": "urbain",
-"lon": 5.4454,
-"lat": 43.5263,
-"code_station_commun": "FR27001",
-"date_debut_site": "2020-01-15T00:00:00",
-"date_fin_site": "2099-12-31T23:59:59",
-"alti_mer": 150,
-"alti_sol": 3,
-"id_campagne": 42,
-"nom_campagne": "Réseau urbain Aix",
-"id_capteur": 234,
-"marque_capteur": "Sensirion",
-"modele_capteur": "SPS30",
-"variables": "PM10, PM2.5, Air Pres., Air Temp., Air Hum., PM1"
-},
-{
-"id_site": 1232,
-"nom_site": "Marseille Prado",
-"variables": "PM10, PM2.5, NO2, O3"
-}
+  {
+    "id": "1234567890",
+    "name": "Capteur exemple",
+    "brand": "AirCarto",
+    "model": "NebuleAir Pro",
+    "variables": [
+      { "variable_iso_code": "24", "variable_name": "PM 10", "scan_interval": null },
+      { "variable_iso_code": "39", "variable_name": "PM 2.5", "scan_interval": null }
+    ],
+    "actual_location": "Site exemple",
+    "location_id": "1000",
+    "lat": 43.5263,
+    "lon": 5.4454
+  }
 ]
 ```
 
-**Important** : Le champ `variables` dans l'API est une **chaîne de caractères** (string), **PAS un objet JSON**.
-
-**Exemple de réponse API réelle** :
+**Format retourné par `fetchSiteVariables()`** :
 
 ```json
 {
-"id_site": 1175,
-"nom_site": "Aix-en-Provence Centre",
-"variables": "PM10, PM2.5, Air Pres., Air Temp., Air Hum., PM1" // ← STRING !
+  "variables": {
+    "pm10": { "label": "PM₁₀", "code_iso": "24", "en_service": true },
+    "pm25": { "label": "PM₂.₅", "code_iso": "39", "en_service": true }
+  },
+  "sensorModel": "NebuleAir Pro"
 }
 ```
 
-**Format retourné par `fetchSiteVariables()`** (objet créé par notre code) :
-
-```json
-{
-"pm25": {
-"label": "PM₂.₅",
-"code_iso": "PM2.5",
-"en_service": true
-},
-"pm10": {
-"label": "PM₁₀",
-"code_iso": "PM10",
-"en_service": true
-},
-"pm1": {
-"label": "PM₁",
-"code_iso": "PM1",
-"en_service": true
-}
-}
-```
-
-**Attention :** Les champs `label`, `code_iso` et `en_service` sont créés par NOTRE code** (ligne 268-272 de AtmoMicroService.ts), **ils ne viennent PAS directement de l'API**.
-
-**Processus de transformation détaillé** :
-
-```typescript
-// 1. API retourne
-site.variables = "PM10, PM2.5, Air Pres., Air Temp., Air Hum., PM1"
-
-// 2. Split par virgule et trim
-variableList = ["PM10", "PM2.5", "Air Pres.", "Air Temp.", "Air Hum.", "PM1"]
-
-// 3. Pour chaque variable, mapper via ATMOMICRO_POLLUTANT_MAPPING
-"PM2.5" → pollutantCode = "pm25"
-"PM10" → pollutantCode = "pm10"
-"PM1" → pollutantCode = "pm1"
-"Air Pres." → pollutantCode = undefined (ignoré, pas un polluant)
-
-// 4. Filtrage : Garder uniquement les variables qui sont des polluants
-if (pollutantCode && pollutants[pollutantCode]) {
-// Air Pres., Air Temp., Air Hum. sont ignorés
-}
-
-// 5. Construction de l'objet de retour (CRÉÉ par notre code)
-availableVariables[pollutantCode] = {
-label: pollutants[pollutantCode].name, // "PM₂.₅" depuis nos constantes
-code_iso: variable, // "PM2.5" original de l'API
-en_service: true // Supposé true si listé
-};
-```
-
-**Résultat final** : Objet compatible avec le format AtmoRef pour faciliter la comparaison.
-
-**Mapping des codes** :
-
-```typescript
-// Défini dans src/types/index.ts
-export const ATMOMICRO_POLLUTANT_MAPPING: Record<string, string> = {
-"PM2.5": "pm25",
-PM10: "pm10",
-PM1: "pm1",
-NO2: "no2",
-O3: "o3",
-SO2: "so2",
-};
-```
+Les codes ISO sont convertis en codes polluants de l'application par `VARIABLE_ISO_CODES` (même fichier). Une variable inconnue est ignorée. `en_service` vaut toujours `true` : l'API ne liste que les variables mesurées.
 
 ### Différences importantes entre les sources
 
 | Aspect | AtmoRef | AtmoMicro |
 | --------------------------- | ----------------------------------------------------------- | -------------------------------------------------------------- |
-| **Format variables API** | Objet JSON structuré | Chaîne de caractères (string) |
-| **Codes dans l'API** | Codes numériques (`"01"`, `"03"`, `"24"`) | Codes texte (`"PM2.5"`, `"PM10"`, `"NO2"`) |
+| **Format variables API** | Objet JSON structuré | Tableau d'objets |
+| **Codes dans l'API** | Codes ISO (`"01"`, `"03"`, `"24"`) | Codes ISO (`"01"`, `"03"`, `"24"`) |
 | **Clés retournées** | Codes bruts (`"01"`, `"39"`) | **Normalisées** (`"pm25"`, `"pm10"`) |
-| **Transformation** | Aucune (données brutes) | Oui (parsing + construction d'objet) |
+| **Transformation** | Aucune (données brutes) | Oui (conversion des codes + construction d'objet) |
 | **Mapping nécessaire** | Oui (`"01" → "so2"`) | Non (déjà `"pm25"`) |
-| **Champs API** | `label`, `code_iso`, `date_debut`, `date_fin`, `en_service` | Uniquement `variables` (string) |
+| **Champs API** | `label`, `code_iso`, `date_debut`, `date_fin`, `en_service` | `variable_iso_code`, `variable_name`, `scan_interval` |
 | **Champs créés par code** | Aucun (tout vient de l'API) | `label`, `code_iso`, `en_service` (objet entier construit) |
-| **Variables non-polluants** | Uniquement polluants | Inclut Air Pres., Air Temp., Air Hum. (filtrés par notre code) |
 
 **Différence clé** à comprendre** :
 
@@ -758,10 +644,10 @@ SO2: "so2",
 
 **AtmoMicro** :
 
-- L'API retourne seulement une **string** : `"PM10, PM2.5, Air Pres., ..."`
-- **Transformation complète** : parsing + filtrage + construction d'objet
+- L'API retourne un **tableau** de variables, chacune avec son `variable_iso_code`
+- **Transformation** : conversion du code ISO + construction d'objet
 - Les **clés** sont normalisées par notre code (`"pm25"`, `"pm10"`, `"pm1"`)
-- Le champ `code_iso` stocke le texte original (`"PM2.5"`) pour référence
+- Le champ `code_iso` garde le code ISO de l'API (`"39"`) pour référence
 
 **Conséquence pour la comparaison** :
 
@@ -791,24 +677,22 @@ Pour clarifier ce qui vient directement de l'API et ce qui est créé/transform�
 
 | Champ | Source | Valeur exemple | Transformation |
 | ------------------ | ------- | ---------------------------- | --------------------------------------- |
-| **Clé de l'objet** | Code | `"pm25"`, `"pm10"`, `"pm1"` | Mapping `"PM2.5" → "pm25"` |
+| **Clé de l'objet** | Code | `"pm25"`, `"pm10"`, `"pm1"` | Mapping `"39" → "pm25"` |
 | `label` | Code | `"PM₂.₅"`, `"PM₁₀"`, `"PM₁"` | Pris depuis `pollutants[].name` |
-| `code_iso` | API | `"PM2.5"`, `"PM10"`, `"PM1"` | String originale conservée |
+| `code_iso` | API | `"39"`, `"24"`, `"68"` | Code ISO conservé |
 | `en_service` | Code | `true` | Toujours `true` (si présent = actif) |
 
-**Résumé AtmoMicro** : L'API retourne `variables: "PM10, PM2.5, ..."` (string) → **Transformation complète** pour créer un objet compatible avec AtmoRef.
+**Résumé AtmoMicro** : L'API retourne un tableau `variables` → **Transformation** pour créer un objet compatible avec AtmoRef.
 
 ### Pourquoi cette différence ?
 
 **AtmoRef** : L'API est bien structurée et retourne déjà un objet JSON avec tous les champs nécessaires.
 
-**AtmoMicro** : L'API retourne seulement une liste de noms séparés par virgules → Notre code doit :
+**AtmoMicro** : L'API retourne un tableau de variables identifiées par leur code ISO → Notre code doit :
 
-1. Parser la string
-2. Filtrer les polluants (ignorer Air Pres., Air Temp., etc.)
-3. Normaliser les clés (`"PM2.5" → "pm25"`)
-4. Construire un objet compatible avec le format AtmoRef
-5. Ajouter les champs manquants (`label`, `en_service`)
+1. Convertir le code ISO en code polluant (`"39" → "pm25"`)
+2. Construire un objet compatible avec le format AtmoRef
+3. Ajouter les champs manquants (`label`, `en_service`)
 
 **Objectif final** : Avoir le **même format de `variables`** pour les deux sources afin de faciliter le traitement unifié dans `ComparisonSidePanel`.
 
@@ -922,55 +806,49 @@ GET https://api.atmosud.org/observations/stations/mesures?format=json&station_id
 
 #### AtmoMicro - Données historiques
 
-**Requête HTTP** (exemple pour PM2.5, brute, dernières 3h) :
+**Requête HTTP** (exemple pour PM2.5, scan, dernières 3h) :
 
 ```
-GET https://api.atmosud.org/observations/capteurs/mesures?id_site=1175&format=json&download=false&nb_dec=1&valeur_brute=true&variable=pm2.5&type_capteur=true&aggregation=brute&debut=2025-10-09T07:00:00Z&fin=2025-10-09T10:00:00Z
+GET https://api-export-prod.uspot.probesys.net/microspot/observations?aggregation=scan&device_id=1234567890&variable=39&from_date_time=2025-10-09T07:00:00.000Z&date_time=2025-10-09T10:00:00.000Z&decimals=1&include=raw_value,corrections_detail&gapfill=true&limit=500000
 ```
 
 **Paramètres** :
 
-- `id_site` : ID du site (ex: `1175`)
-- `variable` : Variable mesurée (ex: `pm2.5`, `pm10`)
-- `aggregation` : Type d'agrégation (`brute`, `quart-horaire`, `horaire`)
-- `valeur_brute=true` : Inclure les valeurs brutes
-- `debut` / `fin` : Période au format ISO 8601
+- `device_id` : ID du capteur
+- `variable` : Code ISO de la variable (ex: `39` = PM2.5, `24` = PM10)
+- `aggregation` : Type d'agrégation (`scan`, `quarter-hourly`, `hourly`, `daily`)
+- `include` : Champs supplémentaires (valeur brute, niveaux de correction)
+- `gapfill=true` : Renvoie aussi les pas de temps sans mesure, pour montrer les trous
+- `from_date_time` / `date_time` : Période au format ISO 8601
 
-**Réponse** :
+**Réponse** (extrait, valeurs d'exemple) :
 
 ```json
 [
-{
-"id_site": 1175,
-"nom_site": "Aix-en-Provence Centre",
-"variable": "PM2.5",
-"time": "2025-10-09T07:04:07Z",
-"lat": 43.5263,
-"lon": 5.4454,
-"valeur": null,
-"valeur_ref": null,
-"valeur_brute": 2,
-"unite": "µg/m3",
-"marque_capteur": "Sensirion",
-"modele_capteur": "SPS30"
-},
-{
-"id_site": 1175,
-"time": "2025-10-09T07:06:19Z",
-"valeur": null,
-"valeur_ref": null,
-"valeur_brute": 2,
-"unite": "µg/m3"
-}
+  {
+    "id": "1234567890",
+    "name": "Capteur exemple",
+    "location_id": "1000",
+    "location_name": "Site exemple",
+    "variable_iso_code": "39",
+    "variable_name": "PM 2.5",
+    "time": "2025-10-09T07:04:07+00:00",
+    "lat": 43.5263,
+    "lon": 5.4454,
+    "value": null,
+    "value_ref": 2,
+    "value_raw": 2,
+    "unit": "µg/m3"
+  }
 ]
 ```
 
 **Champs importants** :
 
-- `valeur` : Valeur corrigée (peut être `null`)
-- `valeur_ref` : Valeur de référence corrigée (peut être `null`)
-- `valeur_brute` : Valeur brute du capteur (toujours présent)
-- `has_correction` : Calculé par notre code (si `valeur !== valeur_brute`)
+- `value_ref` : Valeur affichée, corrigée si possible, sinon brute (`null` = pas de mesure)
+- `value` : Valeur corrigée (`null` si aucune correction)
+- `value_raw` : Valeur brute du capteur
+- `has_correction` : Calculé par notre code (`value` non `null`)
 
 ---
 
@@ -1049,34 +927,16 @@ return station.variables; // Retourné tel quel depuis l'API
 
 ```json
 {
-"pm25": {
-"label": "PM₂.₅",
-"code_iso": "PM2.5",
-"en_service": true
-},
-"pm10": {
-"label": "PM₁₀",
-"code_iso": "PM10",
-"en_service": true
-}
+  "pm25": { "label": "PM₂.₅", "code_iso": "39", "en_service": true },
+  "pm10": { "label": "PM₁₀", "code_iso": "24", "en_service": true }
 }
 ```
 
-**Important** : Pour AtmoMicro, cet objet est **entièrement construit par notre code** :
+**Important** : Pour AtmoMicro, cet objet est **construit par notre code** :
 
 - `label` : Pris depuis `pollutants[pollutantCode].name` (nos constantes)
-- `code_iso` : Variable originale de l'API (`"PM2.5"`, `"PM10"`) stockée pour référence
-- `en_service` : Toujours `true` car si la variable est dans la string, on suppose qu'elle est active
-
-**Code source** (AtmoMicroService.ts ligne 268-272) :
-
-```typescript
-availableVariables[pollutantCode] = {
-label: pollutants[pollutantCode].name, // "PM₂.₅" depuis constants/pollutants.ts
-code_iso: variable, // "PM2.5" original de l'API
-en_service: true, // Supposé actif si présent dans la liste
-};
-```
+- `code_iso` : Code ISO de l'API, conservé pour référence
+- `en_service` : Toujours `true`, l'API ne liste que les variables mesurées
 
 **Objectif** : Créer le même format que AtmoRef pour permettre un traitement unifié dans `ComparisonSidePanel`.
 
@@ -1116,10 +976,10 @@ unit: "µg-m3",
 },
 // ... 13 points au total (tous les 15min)
 ],
-"1175": [
-// Clé = ID site AtmoMicro
+"1234567890": [
+// Clé = ID capteur AtmoMicro
 {
-timestamp: "2025-10-09T07:04:07Z",
+timestamp: "2025-10-09T07:04:07+00:00",
 value: 2,
 unit: "µg/m3",
 corrected_value: undefined,
@@ -1127,7 +987,7 @@ raw_value: 2,
 has_correction: false,
 },
 {
-timestamp: "2025-10-09T07:06:19Z",
+timestamp: "2025-10-09T07:06:19+00:00",
 value: 2,
 unit: "µg/m3",
 corrected_value: undefined,
@@ -1143,7 +1003,7 @@ has_correction: false,
 **Points clés** :
 
 - Niveau 1 : Polluant (`"pm25"`, `"pm10"`, etc.)
-- Niveau 2 : ID de station (`"FR24039"`, `"1175"`, etc.)
+- Niveau 2 : ID de station (`"FR24039"`, `"1234567890"`, etc.)
 - Niveau 3 : Array de points de données historiques
 - Les timestamps sont **différents** entre les sources (résolutions variables)
 
@@ -1172,17 +1032,17 @@ error: null,
 
 ### Problématique des timestamps
 
-**Challenge** : Les deux sources utilisent des formats de timestamps différents :
+**Challenge** : Un même instant peut s'écrire de plusieurs façons :
 
-- **AtmoRef** : `"2025-10-09T07:00:00+00:00"` (timezone explicite +00:00)
-- **AtmoMicro** : `"2025-10-09T07:04:07Z"` (format Zulu = UTC, équivalent à +00:00)
+- `"2025-10-09T07:00:00+00:00"` (timezone explicite, format AtmoRef et AtmoMicro)
+- `"2025-10-09T07:00:00Z"` (format Zulu = UTC, équivalent à +00:00)
 
 **Problème critique** : La comparaison stricte `===` échoue même pour le **même instant** :
 
 ```javascript
 // Ces deux timestamps représentent LE MÊME INSTANT (07:00:00 UTC)
-const timestamp1 = "2025-10-09T07:00:00+00:00"; // AtmoRef
-const timestamp2 = "2025-10-09T07:00:00Z"; // AtmoMicro
+const timestamp1 = "2025-10-09T07:00:00+00:00";
+const timestamp2 = "2025-10-09T07:00:00Z";
 
 timestamp1 === timestamp2; // false ! (formats différents)
 
@@ -1201,7 +1061,7 @@ JavaScript fournit `Date.getTime()` qui convertit **n'importe quel format ISO 86
 
 ```javascript
 const date1 = new Date("2025-10-09T07:00:00+00:00");
-const date2 = new Date("2025-10-09T07:00:00Z");
+const date2 = new Date("2025-10-09T07:00:00+00:00");
 
 console.log(date1.getTime()); // 1759993200000
 console.log(date2.getTime()); // 1759993200000 ← IDENTIQUE !
@@ -1236,8 +1096,8 @@ allTimestamps.set(timestampMs, point.timestamp);
 // Résultat : Map avec clés numériques uniques
 // Map {
 // 1759993200000 => "2025-10-09T07:00:00+00:00",
-// 1759993447000 => "2025-10-09T07:04:07Z",
-// 1759993579000 => "2025-10-09T07:06:19Z",
+// 1759993447000 => "2025-10-09T07:04:07+00:00",
+// 1759993579000 => "2025-10-09T07:06:19+00:00",
 // ...
 // }
 ```
@@ -1253,7 +1113,7 @@ const sortedTimestamps = Array.from(allTimestamps.entries()).sort(
 // Résultat : Array trié chronologiquement
 // [
 // [1759993200000, "2025-10-09T07:00:00+00:00"],
-// [1759993447000, "2025-10-09T07:04:07Z"],
+// [1759993447000, "2025-10-09T07:04:07+00:00"],
 // ...
 // ]
 ```
@@ -1300,11 +1160,11 @@ p => new Date(p.timestamp).getTime() === 1759993200000
 // MATCH ! Retourne { timestamp: "...", value: 4.8, unit: "µg-m3" }
 
 // AtmoMicro
-const dataPoint = data["1175"].find(
+const dataPoint = data["1234567890"].find(
 p => new Date(p.timestamp).getTime() === 1759993200000
 );
 // Aucun point à exactement 07:00:00, le premier est à 07:04:07
-// new Date("2025-10-09T07:04:07Z").getTime() = 1759993447000
+// new Date("2025-10-09T07:04:07+00:00").getTime() = 1759993447000
 // 1759993447000 !== 1759993200000
 // Retourne undefined
 
@@ -1313,7 +1173,7 @@ p => new Date(p.timestamp).getTime() === 1759993200000
 timestamp: "09 oct., 09:00",
 rawTimestamp: 1759993200000,
 FR24039: 4.8, // Valeur trouvée
-1175: undefined // Pas de mesure à cet instant précis
+1234567890: undefined // Pas de mesure à cet instant précis
 }
 ```
 
@@ -1321,7 +1181,7 @@ FR24039: 4.8, // Valeur trouvée
 
 **Compatible tous formats ISO 8601** :
 
-- `"2025-10-09T07:00:00Z"` (Zulu)
+- `"2025-10-09T07:00:00+00:00"` (Zulu)
 - `"2025-10-09T07:00:00+00:00"` (timezone explicite)
 - `"2025-10-09T07:00:00.000Z"` (avec millisecondes)
 - `"2025-10-09T09:00:00+02:00"` (autre timezone)
@@ -1424,9 +1284,9 @@ unit: "µg-m3"
 }
 // ... 13 points au total (tous les 15min en mode Scan)
 ],
-"1175": [ // Clé = ID site AtmoMicro
+"1234567890": [ // Clé = ID capteur AtmoMicro
 {
-timestamp: "2025-10-09T07:04:07Z",
+timestamp: "2025-10-09T07:04:07+00:00",
 value: 2,
 unit: "µg/m3",
 corrected_value: undefined,
@@ -1434,7 +1294,7 @@ raw_value: 2,
 has_correction: false
 },
 {
-timestamp: "2025-10-09T07:06:19Z",
+timestamp: "2025-10-09T07:06:19+00:00",
 value: 2,
 unit: "µg/m3",
 corrected_value: undefined,
@@ -1442,7 +1302,7 @@ raw_value: 2,
 has_correction: false
 },
 {
-timestamp: "2025-10-09T07:08:31Z",
+timestamp: "2025-10-09T07:08:31+00:00",
 value: 2.2,
 unit: "µg/m3",
 corrected_value: undefined,
@@ -1464,27 +1324,27 @@ timestamp: "09 oct., 09:00",
 rawTimestamp: 1759993200000,
 FR24039: 4.8,
 FR24039_unit: "µg/m³",
-1175: undefined // ← AtmoMicro n'a pas de donnée à ce timestamp exact
+1234567890: undefined // ← AtmoMicro n'a pas de donnée à ce timestamp exact
 },
 {
 timestamp: "09 oct., 09:04",
 rawTimestamp: 1759993447000,
 FR24039: undefined, // ← AtmoRef n'a pas de donnée à ce timestamp exact
-1175: 2,
+1234567890: 2,
 1175_unit: "µg/m³"
 },
 {
 timestamp: "09 oct., 09:06",
 rawTimestamp: 1759993579000,
 FR24039: undefined,
-1175: 2,
+1234567890: 2,
 1175_unit: "µg/m³"
 },
 {
 timestamp: "09 oct., 09:08",
 rawTimestamp: 1759993711000,
 FR24039: undefined,
-1175: 2.2,
+1234567890: 2.2,
 1175_unit: "µg/m³"
 },
 // ... 94 points au total (union de tous les timestamps des 2 stations)
@@ -1510,7 +1370,7 @@ FR24039: undefined,
 En mode **"Scan"** (pas de temps le plus fin), les sources ont des résolutions différentes :
 
 - **AtmoRef** : `"quart-horaire"` = **15 minutes fixes**
-- **AtmoMicro** : `"brute"` = **Variable** (1min, 2min, ou 5min selon le capteur)
+- **AtmoMicro** : `"scan"` = **Variable** (1min, 2min, ou 5min selon le capteur)
 
 #### Configuration
 
@@ -1518,8 +1378,8 @@ En mode **"Scan"** (pas de temps le plus fin), les sources ont des résolutions 
 // AtmoRefService.ts (ligne 169)
 instantane: { temporalite: "quart-horaire", delais: 181 }
 
-// AtmoMicroService.ts (ligne 226)
-instantane: { aggregation: "brute", delais: 181 }
+// AtmoMicroService.ts (TIME_STEP_CONFIGS)
+instantane: { aggregation: "scan", delay: 181 }
 ```
 
 #### Comportement du graphique
@@ -1530,12 +1390,12 @@ instantane: { aggregation: "brute", delais: 181 }
 // Map<number, string> avec 94 timestamps uniques au total
 allTimestamps = [
 [1759993200000, "2025-10-09T07:00:00+00:00"], // AtmoRef
-[1759993447000, "2025-10-09T07:04:07Z"], // AtmoMicro seul
-[1759993579000, "2025-10-09T07:06:19Z"], // AtmoMicro seul
-[1759993711000, "2025-10-09T07:08:31Z"], // AtmoMicro seul
-[1759993842000, "2025-10-09T07:10:42Z"], // AtmoMicro seul
-[1759993974000, "2025-10-09T07:12:54Z"], // AtmoMicro seul
-[1759994107000, "2025-10-09T07:15:07Z"], // AtmoMicro proche de 07:15
+[1759993447000, "2025-10-09T07:04:07+00:00"], // AtmoMicro seul
+[1759993579000, "2025-10-09T07:06:19+00:00"], // AtmoMicro seul
+[1759993711000, "2025-10-09T07:08:31+00:00"], // AtmoMicro seul
+[1759993842000, "2025-10-09T07:10:42+00:00"], // AtmoMicro seul
+[1759993974000, "2025-10-09T07:12:54+00:00"], // AtmoMicro seul
+[1759994107000, "2025-10-09T07:15:07+00:00"], // AtmoMicro proche de 07:15
 [1759994100000, "2025-10-09T07:15:00+00:00"], // AtmoRef
 // ... 94 points au total (13 AtmoRef + 81 AtmoMicro)
 ];
@@ -1543,7 +1403,7 @@ allTimestamps = [
 
 **Rendu visuel** :
 
-- **AtmoMicro (1175)** : Ligne **continue et dense** avec 81 points (mesure tous les ~2min)
+- **AtmoMicro (1234567890)** : Ligne **continue et dense** avec 81 points (mesure tous les ~2min)
 - **AtmoRef (FR24039)** : Ligne **continue mais espacée** avec 13 points (mesure tous les 15min)
 - Les deux lignes se superposent sur le même graphique avec des couleurs différentes
 
@@ -1578,10 +1438,10 @@ capteur. Les différences de densité des points sont normales.
 
 ```javascript
 // Point 1: AtmoRef a une valeur, AtmoMicro = undefined
-{ timestamp: "09:00", FR24039: 4.8, 1175: undefined }
+{ timestamp: "09:00", FR24039: 4.8, 1234567890: undefined }
 
 // Point 2: AtmoMicro a une valeur, AtmoRef = undefined
-{ timestamp: "09:04", FR24039: undefined, 1175: 2 }
+{ timestamp: "09:04", FR24039: undefined, 1234567890: 2 }
 
 // Sans connectNulls=true : Pas de ligne tracée (points isolés)
 // Avec connectNulls=true : Ligne continue pour chaque station
@@ -1888,7 +1748,7 @@ stationDataCount,
 
 ## Résumé visuel du fonctionnement
 
-### Exemple complet : Comparaison FR24039 (AtmoRef) + 1175 (AtmoMicro)
+### Exemple complet : Comparaison FR24039 (AtmoRef) + 1234567890 (AtmoMicro)
 
 #### 1. Données brutes reçues
 
@@ -1898,10 +1758,10 @@ stationDataCount,
 - Format : `"2025-10-09T07:00:00+00:00"`
 - Unité : `"µg-m3"`
 
-**1175 (AtmoMicro - Microcapteur)** :
+**1234567890 (AtmoMicro - Microcapteur)** :
 
 - 81 points de mesure (tous les ~2 minutes)
-- Format : `"2025-10-09T07:04:07Z"`
+- Format : `"2025-10-09T07:04:07+00:00"`
 - Unité : `"µg/m3"`
 
 #### 2. Transformation appliquée
@@ -1909,7 +1769,7 @@ stationDataCount,
 ```
 Normalisation timestamps :
 "2025-10-09T07:00:00+00:00" → 1759993200000 (ms)
-"2025-10-09T07:04:07Z" → 1759993447000 (ms)
+"2025-10-09T07:04:07+00:00" → 1759993447000 (ms)
 
 Union des timestamps :
 94 timestamps uniques (13 + 81)
@@ -1919,11 +1779,11 @@ Normalisation unités :
 "µg/m3" → "µg/m³"
 
 Structure chartData :
-Point 1: { timestamp: "09 oct., 09:00", FR24039: 4.8, 1175: undefined }
-Point 2: { timestamp: "09 oct., 09:04", FR24039: undefined, 1175: 2 }
-Point 3: { timestamp: "09 oct., 09:06", FR24039: undefined, 1175: 2 }
+Point 1: { timestamp: "09 oct., 09:00", FR24039: 4.8, 1234567890: undefined }
+Point 2: { timestamp: "09 oct., 09:04", FR24039: undefined, 1234567890: 2 }
+Point 3: { timestamp: "09 oct., 09:06", FR24039: undefined, 1234567890: 2 }
 ...
-Point 94: { timestamp: "...", FR24039: ..., 1175: ... }
+Point 94: { timestamp: "...", FR24039: ..., 1234567890: ... }
 ```
 
 #### 3. Rendu Recharts
@@ -2091,7 +1951,7 @@ connectNulls={true} // DOIT être true en mode comparaison
 [HistoricalChart] Mode comparaison - Analyse des données: {
 stationDataCount: {
 "FR24039": 13, // OK
-"1175": 0 // Problème : aucun point avec valeur
+"1234567890": 0 // Problème : aucun point avec valeur
 }
 }
 ```
