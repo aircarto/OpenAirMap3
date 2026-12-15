@@ -1634,7 +1634,9 @@ const AppContent: React.FC = () => {
     ],
   );
 
+  // L'incident concerne les mesures en temps réel : sans objet sur un créneau passé.
   const shouldShowAtmoMicroOutageBanner =
+    !isExploration &&
     selectedSources.includes("atmoMicro") &&
     atmoMicroOutage &&
     atmoMicroMaintenanceBanner.enabled &&

@@ -148,6 +148,17 @@ describe("AtmoMicroService", () => {
     expect(service.isMeasuresUnavailableIncident()).toBe(true);
   });
 
+  it("oublie l'incident précédent quand le pas de temps n'est pas supporté", async () => {
+    vi.spyOn(service as any, "makeRequest")
+      .mockResolvedValueOnce([buildSite()])
+      .mockResolvedValueOnce(null);
+    await service.fetchData(baseParams);
+    expect(service.isMeasuresUnavailableIncident()).toBe(true);
+
+    await service.fetchData({ ...baseParams, timeStep: "jour" });
+    expect(service.isMeasuresUnavailableIncident()).toBe(false);
+  });
+
   it("garde les sites en inactif et active l'incident quand mesures/dernieres renvoie un tableau vide", async () => {
     vi.spyOn(service as any, "makeRequest")
       .mockResolvedValueOnce([buildSite()])

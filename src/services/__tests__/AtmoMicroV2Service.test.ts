@@ -605,6 +605,19 @@ describe("AtmoMicroV2Service", () => {
   });
 
   describe("réponse vide et incidents", () => {
+    it("oublie l'incident précédent quand le polluant n'est pas supporté", async () => {
+      mockRoutes(service, {
+        observations: () => Promise.reject(new Error("HTTP error! status: 503")),
+        devices: [buildDevice()],
+        locations: [buildLocation()],
+      });
+      await service.fetchData(baseParams);
+      expect(service.isMeasuresUnavailableIncident()).toBe(true);
+
+      await service.fetchData({ ...baseParams, pollutant: "bruit" });
+      expect(service.isMeasuresUnavailableIncident()).toBe(false);
+    });
+
     it("traite un 204 (null) comme une réponse valide, SANS incident", async () => {
       mockRoutes(service, {
         observations: null,

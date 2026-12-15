@@ -126,6 +126,9 @@ export class AtmoMicroService extends BaseDataService {
     selectedSensors?: string[];
     signalAirSelectedTypes?: string[];
   }): Promise<MeasurementDevice[]> {
+    // Avant les sorties anticipées (polluant ou pas de temps non supporté) :
+    // sans requête, pas d'incident hérité du chargement précédent.
+    this.lastMeasuresUnavailable = false;
     try {
       // Mapping du polluant vers le format AtmoMicro
       const atmoMicroVariable = this.getAtmoMicroVariable(params.pollutant);
@@ -143,7 +146,6 @@ export class AtmoMicroService extends BaseDataService {
         return [];
       }
 
-      this.lastMeasuresUnavailable = false;
       // Faire les appels API en parallèle.
       // En cas d'incident mesures/dernieres (204/vide), on continue avec [] pour
       // garder les capteurs grisés (inactifs) issus de capteurs/sites.

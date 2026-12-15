@@ -5,7 +5,6 @@ import {
   SignalAirReport,
 } from "../types";
 import { DataServiceFactory } from "../services/DataServiceFactory";
-import { AtmoMicroMeasuresUnavailableError } from "../services/AtmoMicroService";
 import {
   LIVE_REFRESH_CHECK_MS,
   nextLiveRefreshAt,
@@ -125,6 +124,13 @@ export const useAirQualityData = ({
         return source;
       });
 
+      // L'incident n'est pas remis à zéro à chaque chargement : il garde sa
+      // valeur jusqu'au résultat suivant, sinon le bandeau clignoterait et sa
+      // fermeture serait annulée alors que la même panne continue.
+      if (!mappedSources.includes("atmoMicro")) {
+        setAtmoMicroOutage(false);
+      }
+
       // Déclarer avant toute utilisation (évite "can't access lexical declaration before initialization")
       const isSignalAirSourceSelected =
         signalAirOptions?.isSourceSelected ?? mappedSources.includes("signalair");
@@ -235,7 +241,6 @@ export const useAirQualityData = ({
 
       setLoading(true);
       setError(null);
-      setAtmoMicroOutage(false);
       setLoadingSources(allSourcesToLoad);
 
       // console.log("🔍 [HOOK] Mapping des sources:", {
@@ -369,10 +374,9 @@ export const useAirQualityData = ({
             err
           );
 
-          if (
-            mappedSourceCode === "atmoMicro" &&
-            err instanceof AtmoMicroMeasuresUnavailableError
-          ) {
+          // Échec complet (liste des capteurs comprise) : sans bandeau, la carte
+          // resterait vide sans explication.
+          if (mappedSourceCode === "atmoMicro") {
             setAtmoMicroOutage(true);
           }
 
