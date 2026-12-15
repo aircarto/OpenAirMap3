@@ -211,10 +211,7 @@ If `Carte standard` stops rendering (service down, WebGL disabled), select `Cart
 
 ### Wildfire / hot-spot overlays
 
-The basemap menu also offers fire layers (independent from measurement sources):
-
-- **EFFIS** (no API key): hot spots over 24 h or 7 days (GWIS WFS + WMS fallback), burned areas for the day, week or season;
-- **feuxdeforet.fr**: report markers (flag `NEXT_PUBLIC_ENABLE_WILDFIRE_LAYER`, off by default).
+The basemap menu also offers **EFFIS** fire layers (independent from measurement sources, no API key): hot spots over 24 h or 7 days (GWIS WFS + WMS fallback), burned areas for the day, week or season.
 
 Technical docs: [`docs/features/DOCUMENTATION_COUCHES_FEUX.md`](docs/features/DOCUMENTATION_COUCHES_FEUX.md).
 

@@ -211,10 +211,7 @@ Si `Carte standard` ne s'affiche plus (service indisponible, WebGL désactivé),
 
 ### Overlays feux / points chauds
 
-Le menu des fonds de carte propose aussi des couches d'incendie (indépendantes des sources de mesures) :
-
-- **EFFIS** (pas de clé API) : points de chaleur sur 24 h ou 7 jours (WFS GWIS + repli WMS), zones brûlées du jour, de la semaine ou de la saison ;
-- **feuxdeforet.fr** : marqueurs de signalements (flag `NEXT_PUBLIC_ENABLE_WILDFIRE_LAYER`, désactivé par défaut).
+Le menu des fonds de carte propose aussi les couches d'incendie **EFFIS** (indépendantes des sources de mesures, sans clé API) : points de chaleur sur 24 h ou 7 jours (WFS GWIS + repli WMS), zones brûlées du jour, de la semaine ou de la saison.
 
 Documentation technique : [`docs/features/DOCUMENTATION_COUCHES_FEUX.md`](docs/features/DOCUMENTATION_COUCHES_FEUX.md).
 
