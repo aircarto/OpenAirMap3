@@ -38,6 +38,7 @@ const mobileAirDevice = (
 
 // Listes stables : le hook réagit à chaque nouvelle référence.
 const ATMOREF_ONLY = ["atmoRef"];
+const ATMOMICRO_ONLY = ["atmoMicro"];
 const NO_SENSORS: string[] = [];
 const NO_PERIODS = {};
 
@@ -92,6 +93,98 @@ describe("useAirQualityData", () => {
       status: "inactive",
       value: 0,
     });
+  });
+
+  it("garde atmoMicroOutage pendant le rechargement tant que la panne continue", async () => {
+    let release: (devices: MeasurementDevice[]) => void = () => {};
+    const service = {
+      fetchData: vi
+        .fn()
+        .mockResolvedValueOnce([])
+        .mockImplementationOnce(
+          () =>
+            new Promise<MeasurementDevice[]>((resolve) => {
+              release = resolve;
+            })
+        ),
+      isMeasuresUnavailableIncident: vi.fn().mockReturnValue(true),
+    };
+    vi.mocked(DataServiceFactory.getServices).mockReturnValue([service as any]);
+
+    const seen: boolean[] = [];
+    const { result, rerender } = renderHook(
+      ({ pollutant }) => {
+        const value = useAirQualityData({
+          selectedPollutant: pollutant,
+          selectedSources: ATMOMICRO_ONLY,
+          selectedTimeStep: "heure",
+          autoRefreshEnabled: false,
+        });
+        seen.push(value.atmoMicroOutage);
+        return value;
+      },
+      { initialProps: { pollutant: "pm25" } }
+    );
+    await waitFor(() => expect(result.current.atmoMicroOutage).toBe(true));
+
+    seen.length = 0;
+    rerender({ pollutant: "pm10" });
+    await waitFor(() => expect(service.fetchData).toHaveBeenCalledTimes(2));
+    expect(result.current.loading).toBe(true);
+    await act(async () => release([]));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    // Un seul passage à false suffirait à annuler la fermeture du bandeau.
+    expect(seen).not.toContain(false);
+  });
+
+  it("désactive atmoMicroOutage quand l'API est rétablie", async () => {
+    const service = {
+      fetchData: vi.fn().mockResolvedValue([]),
+      isMeasuresUnavailableIncident: vi
+        .fn()
+        .mockReturnValueOnce(true)
+        .mockReturnValue(false),
+    };
+    vi.mocked(DataServiceFactory.getServices).mockReturnValue([service as any]);
+
+    const { result, rerender } = renderHook(
+      ({ pollutant }) =>
+        useAirQualityData({
+          selectedPollutant: pollutant,
+          selectedSources: ATMOMICRO_ONLY,
+          selectedTimeStep: "heure",
+          autoRefreshEnabled: false,
+        }),
+      { initialProps: { pollutant: "pm25" } }
+    );
+    await waitFor(() => expect(result.current.atmoMicroOutage).toBe(true));
+
+    rerender({ pollutant: "pm10" });
+    await waitFor(() => expect(result.current.atmoMicroOutage).toBe(false));
+  });
+
+  it("active atmoMicroOutage quand AtmoMicro échoue entièrement, puis le désactive si la source est décochée", async () => {
+    const service = {
+      fetchData: vi.fn().mockRejectedValue(new Error("HTTP error! status: 500")),
+      isMeasuresUnavailableIncident: vi.fn().mockReturnValue(false),
+    };
+    vi.mocked(DataServiceFactory.getServices).mockReturnValue([service as any]);
+
+    const { result, rerender } = renderHook(
+      ({ sources }) =>
+        useAirQualityData({
+          selectedPollutant: "pm25",
+          selectedSources: sources,
+          selectedTimeStep: "heure",
+          autoRefreshEnabled: false,
+        }),
+      { initialProps: { sources: ATMOMICRO_ONLY } }
+    );
+    await waitFor(() => expect(result.current.atmoMicroOutage).toBe(true));
+
+    rerender({ sources: NO_SENSORS });
+    await waitFor(() => expect(result.current.atmoMicroOutage).toBe(false));
   });
 
   it("conserve les sessions des autres capteurs lors d’un refetch partiel MobileAir", async () => {

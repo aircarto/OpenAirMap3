@@ -505,6 +505,9 @@ export class AtmoMicroV2Service
     selectedSensors?: string[];
     signalAirSelectedTypes?: string[];
   }): Promise<MeasurementDevice[]> {
+    // Avant les sorties anticipées (polluant ou pas de temps non supporté) :
+    // sans requête, pas d'incident hérité du chargement précédent.
+    this.lastMeasuresUnavailable = false;
     try {
       const variableIsoCode = this.getVariableIsoCode(params.pollutant);
       if (!variableIsoCode) {
@@ -519,8 +522,6 @@ export class AtmoMicroV2Service
         );
         return [];
       }
-
-      this.lastMeasuresUnavailable = false;
 
       // Trois appels en parallèle. Contrairement à l'ancien service, les
       // observations portent déjà les métadonnées utiles (marque, modèle) :

@@ -2,7 +2,7 @@ import { env, parseBooleanEnv } from '../lib/env';
 
 export const featureFlags = {
   maintenanceMode: parseBooleanEnv(env.maintenanceMode, false),
-  wildfireLayer: parseBooleanEnv(env.wildfireLayer, true),
+  wildfireLayer: parseBooleanEnv(env.wildfireLayer, false),
   solidLineNebuleAir: parseBooleanEnv(env.solidLineNebuleAir, false),
   markerNebuleAir: parseBooleanEnv(env.markerNebuleAir, true),
   useAdvertising: parseBooleanEnv(env.useAdvertising, false),
@@ -38,10 +38,10 @@ export const featureFlags = {
    * (api-export-prod.uspot.probesys.net/microspot) au lieu de l'ancienne
    * (api.atmosud.org/observations/capteurs).
    *
-   * Par défaut false : quelques campagnes ne sont pas encore exposées côté
-   * microspot, donc l'ancienne API reste le chemin de repli.
+   * Par défaut true. `false` revient à l'ancienne API, qui n'a pas de pas de
+   * temps `jour`.
    */
-  useMicrospotApi: parseBooleanEnv(env.useMicrospotApi, false),
+  useMicrospotApi: parseBooleanEnv(env.useMicrospotApi, true),
 
   /**
    * Masque les microcapteurs AtmoMicro en co-location sur une station de
