@@ -1,0 +1,58 @@
+# Vérifie le code de chaque PR avant sa fusion dans main : lint, types, tests.
+# Le déploiement de la préprod est à part, dans .gitea/workflows/.
+name: Vérifications
+
+# Quand lancer le workflow.
+on:
+  # À l'ouverture d'une PR vers main, puis à chaque nouveau commit de la PR.
+  pull_request:
+    branches: [main]
+  # Après chaque fusion, et au push direct du commit de release.
+  push:
+    branches: [main]
+
+# Droits du jeton fourni par GitHub : lecture du code, rien d'autre.
+permissions:
+  contents: read
+
+# Un nouveau commit sur une PR annule la vérification précédente, devenue
+# inutile. Sur main, chaque commit est vérifié jusqu'au bout.
+concurrency:
+  group: verifications-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  verifications:
+    # Nom affiché sur la PR, et à choisir dans le ruleset « PR obligatoire ».
+    # Le renommer oblige à mettre le ruleset à jour, sinon les PR restent bloquées.
+    name: Lint, types et tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    # Les étapes s'enchaînent : la première qui échoue arrête tout.
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v7
+        with:
+          # Ne pas laisser le jeton sur le disque : aucune étape ne pousse.
+          persist-credentials: false
+
+      - name: Installer Node 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          # Garde les paquets téléchargés d'une exécution à l'autre.
+          cache: npm
+
+      # « ci » installe exactement les versions de package-lock.json.
+      - name: Installer les dépendances
+        run: npm ci
+
+      - name: Lint (ESLint)
+        run: npm run lint
+
+      - name: Types (TypeScript)
+        run: npx tsc --noEmit -p tsconfig.json
+
+      - name: Tests unitaires (Vitest)
+        run: npm run test:run
