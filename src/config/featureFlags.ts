@@ -2,7 +2,7 @@ import { env, parseBooleanEnv } from '../lib/env';
 
 export const featureFlags = {
   maintenanceMode: parseBooleanEnv(env.maintenanceMode, false),
-  wildfireLayer: parseBooleanEnv(env.wildfireLayer, true),
+  wildfireLayer: parseBooleanEnv(env.wildfireLayer, false),
   solidLineNebuleAir: parseBooleanEnv(env.solidLineNebuleAir, false),
   markerNebuleAir: parseBooleanEnv(env.markerNebuleAir, true),
   useAdvertising: parseBooleanEnv(env.useAdvertising, false),
@@ -32,16 +32,6 @@ export const featureFlags = {
   planeLayer: parseBooleanEnv(env.planeLayer, false),
   // Zones : aéroports, ports, sites Seveso
   zonesLayer: parseBooleanEnv(env.zonesLayer, false),
-
-  /**
-   * Sert les microcapteurs AtmoSud depuis la nouvelle API microspot
-   * (api-export-prod.uspot.probesys.net/microspot) au lieu de l'ancienne
-   * (api.atmosud.org/observations/capteurs).
-   *
-   * Par défaut false : quelques campagnes ne sont pas encore exposées côté
-   * microspot, donc l'ancienne API reste le chemin de repli.
-   */
-  useMicrospotApi: parseBooleanEnv(env.useMicrospotApi, false),
 
   /**
    * Masque les microcapteurs AtmoMicro en co-location sur une station de

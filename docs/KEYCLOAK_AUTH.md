@@ -20,7 +20,6 @@ campagnes `exposed`).
 Dans `.env` / `.env.local` :
 
 ```bash
-NEXT_PUBLIC_USE_MICROSPOT_API=true
 # Proxy same-origin : obligatoire en dev pour que le Bearer atteigne l'API LAN
 MICROSPOT_PROXY_TARGET=http://172.16.13.183:3032/microspot
 NEXT_PUBLIC_MICROSPOT_API_URL=/microspot
@@ -63,7 +62,7 @@ CORS : l’origine OpenAirMap doit être autorisée (ex. `http://localhost:3000`
 1. Bouton **Se connecter** dans le rail (utilitaires).
 2. Authorization Code + PKCE vers Keycloak (`oidc-client-ts`).
 3. Retour sur `/auth/callback` → access_token en sessionStorage.
-4. `AtmoMicroV2Service` ajoute `Authorization: Bearer …` et les params
+4. `AtmoMicroService` ajoute `Authorization: Bearer …` et les params
    privilégiés ; les caches microspot sont invalidés ; la carte recharge.
 
 Déconnexion : logout Keycloak (redirect) + nettoyage local.
@@ -75,4 +74,4 @@ Déconnexion : logout Keycloak (redirect) + nettoyage local.
 | `src/auth/*` | Config, UserManager, tokenStore, AuthProvider |
 | `app/auth/callback/page.tsx` | Callback OIDC (hors i18n) |
 | `src/components/auth/AuthRailControl.tsx` | UI rail |
-| `src/services/AtmoMicroV2Service.ts` | Bearer + params privilégiés |
+| `src/services/AtmoMicroService.ts` | Bearer + params privilégiés |

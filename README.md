@@ -9,10 +9,10 @@ Application web React/TypeScript de visualisation de la qualité de l'air sur ca
 OpenAirMap permet de :
 
 - afficher des appareils de mesure sur une carte avec marqueurs thématiques ;
-- croiser plusieurs sources de données (AtmoRef, AtmoMicro, NebuleAir, PurpleAir, SensorCommunity, etc.) ;
+- croiser plusieurs sources de données (AtmoRef, AtmoMicro, NebuleAir, PurpleAir, Sensor.Community, MobileAir, SignalAir) ;
 - consulter les détails dans des panneaux latéraux ;
 - utiliser un mode historique pour rejouer des périodes passées ;
-- basculer de langue et adapter l'application selon le domaine (branding / config).
+- basculer de langue (français, anglais, espagnol, italien, allemand, arabe) et adapter l'application selon le domaine (branding / config).
 
 Internationalisation : voir [docs/INTERNATIONALISATION_I18N.md](docs/INTERNATIONALISATION_I18N.md).
 
@@ -20,7 +20,8 @@ Internationalisation : voir [docs/INTERNATIONALISATION_I18N.md](docs/INTERNATION
 
 - React 19 + TypeScript
 - Next.js 15 (App Router, `output: 'standalone'`)
-- Leaflet / React-Leaflet
+- Leaflet / React-Leaflet, MapLibre GL (fond de carte vectoriel)
+- amCharts 5 (graphiques)
 - Tailwind CSS
 
 ## Prérequis
@@ -35,7 +36,7 @@ Internationalisation : voir [docs/INTERNATIONALISATION_I18N.md](docs/INTERNATION
 git clone <url-du-repo>
 cd OpenAirMap3
 npm ci
-cp .env.inc .env   # adapter les valeurs si besoin
+cp .env.inc .env   # démarre tel quel avec les valeurs par défaut
 npm run dev
 ```
 
@@ -45,7 +46,7 @@ Application disponible sur `http://localhost:3000`.
 
 ### Variables d'environnement
 
-Le projet fournit un gabarit [`.env.inc`](.env.inc). Copiez-le vers `.env` puis adaptez les valeurs selon votre environnement.
+Le projet fournit un gabarit [`.env.inc`](.env.inc). Les variables y sont commentées avec leur valeur par défaut, sauf l'URL de l'API microspot, nécessaire en dev : copiez-le vers `.env`, puis décommentez uniquement celles à changer.
 
 ```bash
 cp .env.inc .env
@@ -53,10 +54,13 @@ cp .env.inc .env
 
 Notes :
 
-- les variables exposées au client doivent être préfixées par `NEXT_PUBLIC_` ;
+- les variables exposées au client doivent être préfixées par `NEXT_PUBLIC_` ; elles sont lisibles dans le navigateur, donc **jamais de secret** dedans ;
 - elles sont injectées **au build** : en production, tout changement de `NEXT_PUBLIC_*` impose un `npm run build` puis un redémarrage du process Node ;
 - `NEXT_PUBLIC_MAINTENANCE_MODE=true` affiche une page de maintenance et empêche le chargement de la carte ;
 - `NEXT_PUBLIC_TOOLTIP_MIN_ZOOM` accepte un nombre (ex. `11`) ou `false` pour désactiver le seuil de zoom ;
+- `NOINDEX=true` (variable serveur) empêche l'indexation, pour une préproduction ;
+- AtmoMicro est servi par l'API microspot, dont `NEXT_PUBLIC_MICROSPOT_API_URL` donne l'adresse ;
+- la connexion Keycloak est optionnelle et désactivée par défaut : [docs/KEYCLOAK_AUTH.md](docs/KEYCLOAK_AUTH.md) ;
 - liste complète des feature flags et patterns d'ajout : [docs/FEATURE_FLAGS.md](docs/FEATURE_FLAGS.md).
 
 ### Mode maintenance
@@ -105,32 +109,28 @@ Champs disponibles :
 - `atmoMicroQualifiedSensors.enabled` : active / désactive le bandeau incident AtmoMicro ;
 - `atmoMicroQualifiedSensors.message` : texte du bandeau incident AtmoMicro.
 
-#### Bandeau incident AtmoMicro (`mesures/dernieres`)
+Ce fichier est servi comme un fichier statique. En production, le mainteneur peut donc modifier `maintenance.json` dans les fichiers déployés (`.next/standalone/public/`) sans modifier le code React. Un nouveau build l'écrase avec la version de `public/`. Les champs absents ou vides utilisent automatiquement le message par défaut.
 
-OpenAirMap gère un mode dégradé pour AtmoMicro lorsque l'endpoint `mesures/dernieres` ne fournit pas de mesures exploitables, par exemple :
+#### Bandeau incident AtmoMicro
 
-- `204 No Content` ou corps vide (`null`) ;
-- réponse JSON vide (`[]`) ;
-- erreur réseau ou HTTP sur cet endpoint uniquement.
+OpenAirMap gère un mode dégradé quand les dernières mesures AtmoMicro (`observations/latest` de l'API microspot) sont indisponibles : erreur réseau ou HTTP, ou réponse mal formée.
+
+Une réponse vide est normale (aucune donnée ne correspond aux filtres) : les marqueurs sont gris, sans bandeau.
 
 Comportement appliqué :
 
-- un état d'incident `atmoMicroOutage` est activé dans le hook `useAirQualityData` (pour le bandeau) ;
-- les capteurs listés dans `capteurs/sites` pour le polluant demandé restent affichés en **marqueurs inactifs** (gris, pas de valeur récente), positions issues des métadonnées sites ;
-- un bandeau d'information est affiché en haut de la carte si AtmoMicro est sélectionnée ;
-- le texte du bandeau provient de `public/maintenance.json` (`atmoMicroQualifiedSensors.message`) ;
-- l'utilisateur peut fermer le bandeau via une croix (fermeture locale de session UI).
+- les capteurs connus pour le polluant demandé restent affichés en **marqueurs inactifs** (gris, pas de valeur récente) ;
+- un bandeau d'information s'affiche sur la carte en temps réel (pas en mode historique) si AtmoMicro est sélectionnée, avec le texte de `public/maintenance.json` (`atmoMicroQualifiedSensors.message`) ;
+- l'utilisateur peut fermer le bandeau : il reste fermé tant que la même panne continue, et réapparaît si une nouvelle panne survient après un rétablissement (ou si la page est rechargée) ;
+- si la liste des capteurs est elle aussi indisponible (et pas en cache), le bandeau s'affiche sans marqueurs gris.
 
 Fichiers concernés :
 
-- `src/services/AtmoMicroService.ts` (fallback mesures → sites, signal `isMeasuresUnavailableIncident`) ;
-- `src/hooks/useAirQualityData.ts` (propagation de `atmoMicroOutage`) ;
-- `src/App.tsx` (rendu du bandeau, texte centré, bouton de fermeture) ;
-- `public/maintenance.json` (configuration du message).
+- `src/services/AtmoMicroService.ts` : repli et signal `isMeasuresUnavailableIncident` ;
+- `src/hooks/useAirQualityData.ts` : état `atmoMicroOutage` ;
+- `src/App.tsx` : affichage du bandeau.
 
-Ce fichier est servi comme un fichier statique. En production, le mainteneur peut donc modifier `maintenance.json` dans les fichiers déployés sans modifier le code React. Les champs absents ou vides utilisent automatiquement le message par défaut.
-
-Procédure type :
+#### Activer puis désactiver la maintenance
 
 1. Activer `NEXT_PUBLIC_MAINTENANCE_MODE=true` dans l'environnement de build ;
 2. Builder et déployer l'application ;
@@ -153,33 +153,37 @@ Champs disponibles sur une entrée (`DomainConfig`) :
 
 | Champ | Usage |
 |---|---|
-| `logo`, `logo2`, `favicon` | Assets affichés dans le header et l'onglet du navigateur |
+| `logo`, `logo2`, `favicon` | Logos de la modale d'information et de la page de maintenance (`logo` seul), icône de l'onglet |
+| `markSquare` (optionnel) | Logo carré du rail de contrôles ; à défaut, `favicon` |
 | `mapCenter`, `mapZoom`, `mapBounds` | Vue initiale de la carte **et** emprise réelle de l'instance (voir section Référencement) |
-| `title` | Affiché dans la navbar — à garder court |
+| `title` | Nom de l'application (titre `h1`, pages de contenu, maintenance) — à garder court |
 | `seoTitle` (optionnel) | Utilisé pour `<title>` / `document.title` à la place de `title` si un libellé plus descriptif est souhaité sans casser l'UI |
-| `description` | `<meta name="description">`, JSON-LD, et panneau « À propos » sous le header |
+| `description` | `<meta name="description">`, aperçus de partage (Open Graph, Twitter) et JSON-LD |
 | `earliestMeasurementDate` (optionnel, `YYYY-MM-DD`) | Date de première mesure exploitable du réseau de **cette** instance, pour `temporalCoverage` (JSON-LD) — ne renseigner que si connue et vérifiée, sinon laisser absent |
-| `links.website/contact/about` | Liens institutionnels affichés dans l'app et les mentions légales |
+| `links.website/contact` | Liens institutionnels (mentions légales, modale d'information, maintenance, JSON-LD) |
+| `links.logo` (optionnel) | Site ouvert au clic sur le logo du rail ; à défaut, le clic ouvre la modale d'information |
 | `organization` | Nom de l'entité qui opère cette instance |
-| `legal` (optionnel) | Mentions légales (SIRET, forme juridique, adresse, représentant légal, hébergeur, DPO…) affichées dans la modale d'information |
+| `legal` (optionnel) | Mentions légales (SIRET, forme juridique, adresse, représentant légal, hébergeur, DPO…) affichées sur la page `/mentions-legales` et dans la modale d'information |
 
 Pour ajouter un nouveau domaine :
 
 1. Ajouter une entrée dans `DOMAIN_CONFIG` avec une clé explicite (pas forcément le hostname exact, voir `atmosud` + `isAtmoSudHost`) ;
 2. Renseigner tous les champs du tableau ci-dessus avec les vraies valeurs de l'instance (voir checklist Référencement ci-dessous) ;
 3. Ajuster `getConfigForDomain` si nécessaire pour que le(s) hostname(s) de cette instance y soient correctement résolus ;
-4. Vérifier le rendu du header, du favicon, du centrage de carte, et le panneau « À propos ».
+4. Si l'instance n'est opérée ni par AtmoSud ni par AirCarto, adapter `src/content/about.ts`, `src/content/legal.ts` et `isAtmoSudOperator` (`src/lib/domain.ts`) : ces pages ne connaissent que ces deux opérateurs, et tout domaine hors `atmosud.org` reçoit les textes AirCarto ;
+5. Vérifier le logo du rail, le favicon, le centrage de carte, et les pages `/a-propos` et `/mentions-legales`.
 
 ### Référencement (SEO) — checklist pour chaque instance
 
-Plusieurs organisations déploient OpenAirMap sur des domaines différents à partir du **même code**. Sans différenciation, ces instances servent un contenu quasiment identique et Google les traite comme des doublons : il n'en montre qu'une dans les résultats de recherche génériques, au détriment des autres (c'est ce qui est arrivé à `openairmap.atmosud.org`, invisible pendant plusieurs mois face à `openairmap.fr`).
+Plusieurs organisations déploient OpenAirMap sur des domaines différents à partir du **même code**. Sans différenciation, ces instances servent un contenu quasiment identique et Google les traite comme des doublons : il n'en montre qu'une dans les résultats de recherche génériques, au détriment des autres.
 
-Ce que fait déjà l'app **automatiquement**, sans configuration supplémentaire, une fois qu'une instance a sa propre entrée dans `DOMAIN_CONFIG` :
+Ce que fait déjà l'app **automatiquement**, côté serveur (lisible sans JavaScript), une fois qu'une instance a sa propre entrée dans `DOMAIN_CONFIG` :
 
-- `<link rel="canonical">` auto-référent (voir `useCanonicalUrl`) ;
-- `<meta name="description">` (voir `useMetaDescription`) ;
-- JSON-LD `Dataset` (voir `useStructuredData` / `structuredData.ts`), avec `spatialCoverage` dérivé de `mapBounds` ;
-- panneau « À propos » toujours présent dans le DOM, même replié (voir `AboutPanel`), avec `description` en premier paragraphe.
+- `<title>`, `<meta name="description">`, Open Graph et Twitter (voir `generateMetadata` dans `app/[locale]/layout.tsx`) ;
+- `<link rel="canonical">` auto-référent et `hreflang` pour les six langues (voir `src/lib/seo.ts`) ;
+- JSON-LD `Dataset` (voir `src/components/seo/JsonLdDataset.tsx` et `src/config/structuredData.ts`), avec `spatialCoverage` dérivé de `mapBounds` ;
+- `robots.txt` et `sitemap.xml` propres au domaine ;
+- pages `/a-propos` et `/mentions-legales`, traduites et indexables.
 
 Ce que **chaque instance doit renseigner elle-même** dans `domainConfig.ts` pour que cette différenciation soit réelle (pas juste copier la config d'une autre instance) :
 
@@ -188,80 +192,82 @@ Ce que **chaque instance doit renseigner elle-même** dans `domainConfig.ts` pou
 - [ ] **`description`** qui décrit réellement ce que couvre *cette* instance (zone, public, source des données) — court, factuel, pas de bourrage de mots-clés ;
 - [ ] **`mapCenter` / `mapZoom` / `mapBounds`** correspondant à la vraie zone géographique couverte par cette instance (pas la région Sud, pas la France, si ce n'est pas son périmètre) — cela alimente aussi `spatialCoverage` du JSON-LD, c'est la différence la plus difficile à confondre avec une autre instance pour Google ;
 - [ ] **`organization`** = le nom réel de l'entité qui opère cette instance ;
-- [ ] **`links.website/contact/about`** = les vrais liens de cette organisation, pas ceux d'AtmoSud ;
+- [ ] **`links.website/contact`** = les vrais liens de cette organisation, pas ceux d'AtmoSud ;
 - [ ] **`legal`** = les vraies mentions légales de l'organisation qui opère l'instance (SIRET, forme juridique, adresse, représentant légal, hébergeur, DPO…) — à renseigner par l'organisation elle-même ;
 - [ ] **`earliestMeasurementDate`** (optionnel) uniquement si la date de première mesure exploitable du réseau de cette instance est connue et vérifiée ;
-- [ ] **`logo` / `logo2` / `favicon`** propres à l'instance, ajoutés dans `public/`.
+- [ ] **`logo` / `logo2` / `favicon` / `markSquare`** propres à l'instance, ajoutés dans `public/`.
 
-### Fond de carte StadiaMaps
+### Fonds de carte
 
-Le fond de carte par défaut (`Carte standard`) utilise StadiaMaps.
+Trois fonds sont proposés dans le menu des couches, **sans compte ni clé API** (voir `src/constants/mapLayers.ts`) :
 
-Prérequis opérationnel :
+| Fond | Fournisseur |
+|---|---|
+| `Carte standard` (par défaut) | [OpenFreeMap](https://openfreemap.org/), style Positron, rendu par MapLibre GL |
+| `Carte OSM` | OpenStreetMap |
+| `Satellite IGN` | Géoplateforme IGN |
 
-- créer un compte StadiaMaps ;
-- déclarer dans StadiaMaps la liste des domaines autorisés (whitelist), incluant le domaine de production.
-
-Symptômes en cas de mauvaise configuration StadiaMaps :
-
-- erreurs réseau sur les tuiles dans la console navigateur ;
-- statut `401 Unauthorized` si le domaine courant n'est pas autorisé ;
-- fond de carte absent.
-
-### Alternative de tuiles et procédure de bascule
-
-Une alternative est déjà intégrée : `Carte OSM` (OpenStreetMap), en plus de `Carte standard` (StadiaMaps) et `Satellite IGN`.
-
-Procédure de bascule (sans redéploiement) :
-
-1. Ouvrir le menu des couches de fond dans l'interface carte ;
-2. Sélectionner `Carte OSM` ;
-3. Vérifier que les tuiles OSM s'affichent correctement.
-
-Cas d'usage recommandé : utiliser `Carte OSM` comme solution de continuité si StadiaMaps renvoie des `401` (ou indisponibilité temporaire).
+Si `Carte standard` ne s'affiche plus (service indisponible, WebGL désactivé), sélectionner `Carte OSM` dans le menu des couches : aucun redéploiement n'est nécessaire.
 
 ### Overlays feux / points chauds
 
-Le menu des fonds de carte propose aussi des couches d'incendie (indépendantes des sources de mesures) :
-
-- **EFFIS** : points de chaleur 7 jours (WFS GWIS + repli WMS) + zones brûlées saison (pas de clé API) ;
-- **feuxdeforet.fr** : marqueurs de signalements (flag `NEXT_PUBLIC_ENABLE_WILDFIRE_LAYER`).
+Le menu des fonds de carte propose aussi les couches d'incendie **EFFIS** (indépendantes des sources de mesures, sans clé API) : points de chaleur sur 24 h ou 7 jours (WFS GWIS + repli WMS), zones brûlées du jour, de la semaine ou de la saison.
 
 Documentation technique : [`docs/features/DOCUMENTATION_COUCHES_FEUX.md`](docs/features/DOCUMENTATION_COUCHES_FEUX.md).
+
+### Couches optionnelles : bateaux, avions, zones
+
+Désactivées par défaut, elles s'activent par flag :
+
+| Couche | Variables |
+|---|---|
+| Bateaux (AIS) | `NEXT_PUBLIC_ENABLE_BOAT_LAYER` + `NEXT_PUBLIC_BOAT_API_URL` |
+| Avions (ADS-B) | `NEXT_PUBLIC_ENABLE_PLANE_LAYER` + `NEXT_PUBLIC_PLANE_API_URL` |
+| Aéroports, ports, sites Seveso | `NEXT_PUBLIC_ENABLE_ZONES_LAYER` |
+
+Documentation : [bateaux](docs/features/boat-layer.md), [zones](docs/features/zones-layer.md).
 
 ## Commandes utiles
 
 ```bash
 npm run dev         # serveur de dev (http://localhost:3000)
 npm run build       # build production standalone (+ copie assets)
-npm run start       # serveur Node standalone (HOSTNAME=0.0.0.0)
+npm run start       # serveur Node standalone, toutes interfaces (HOSTNAME=0.0.0.0)
 npm run lint        # vérification ESLint
 npm run typecheck   # contrôle TypeScript (script dédié)
 npm run test:run    # tests unitaires Vitest
 npm run test:e2e    # tests Playwright
+npm run knip        # détection de code mort
+npm run release     # nouvelle version (voir docs/CHANGELOG_ET_RELEASES.md)
 ```
 
 ## Structure du projet
 
 ```text
 app/                       # Next.js App Router (layouts, routes [locale], robots, sitemap)
+middleware.ts              # langue et domaine de la requête
 src/
+  auth/                    # connexion Keycloak (optionnelle)
   components/
     MapAppEntry.tsx        # gate maintenance → carte
+    campaigns/             # page d'extraction de campagnes
     controls/              # menus et contrôles UI
-    map/                   # carte, marqueurs, couches
+    map/                   # carte, rail de contrôles, marqueurs, couches
+    modals/                # informations, « Quoi de neuf »
     panels/                # side panels par source
     charts/                # visualisations historiques
   App.tsx                  # shell carte / état UI (pas le root Next)
   services/                # accès et normalisation des données
   hooks/                   # logique métier partagée
   constants/               # polluants, sources, pas de temps
-  config/                  # config domaine / feature flags
+  config/                  # config domaine / feature flags / « Quoi de neuf »
+  content/                 # textes « À propos » et mentions légales
   lib/                     # env, domaine, SEO helpers
   i18n/                    # next-intl + sync i18next
   locales/                 # fichiers de traduction
 deploy/                    # unité systemd + exemple Nginx
-scripts/                   # prepare-standalone, typecheck, etc.
+scripts/                   # prepare-standalone, typecheck, release, etc.
+e2e/                       # tests Playwright
 ```
 
 Point d'entrée runtime :
@@ -284,7 +290,7 @@ Onboarding oral (90 min) : [docs/ONBOARDING.md](docs/ONBOARDING.md).
 
 - Les panneaux source-spécifiques activent / désactivent les boutons selon la compatibilité de la source.
 - Le panneau de comparaison applique une règle d'intersection : un pas de temps n'est activable que s'il est supporté par toutes les sources comparées.
-- Un fallback automatique vers un pas valide prioritaire (`heure`, puis `quartHeure`, puis `instantane`) est appliqué si un pas courant devient invalide.
+- Un fallback automatique vers un pas valide prioritaire (`heure`, puis `quartHeure`, puis `instantane`, et enfin `jour` dans le panneau de comparaison) est appliqué si un pas courant devient invalide.
 
 ### Évolution d'un pas de temps pour une source
 
@@ -294,7 +300,7 @@ Pour ajouter (ou retirer) un pas de temps sur une source donnée :
 2. Mettre à jour le service associé pour qu'il supporte réellement ce pas (mapping / config / requêtes).
 3. Vérifier les panneaux de source et de comparaison pour confirmer l'état des boutons et le chargement des graphes.
 
-Exemple concret : AtmoMicro n'expose pas encore `jour` côté API, donc ce pas est désactivé tant que le service ne le supporte pas.
+Exemple concret : AtmoMicro annonce `jour` dans `sources.ts` et le définit dans `TIME_STEP_CONFIGS` (`AtmoMicroService`). Sans cette seconde étape, le bouton serait actif mais ne renverrait aucune donnée : c'est l'état incohérent à éviter.
 
 ## Déploiement production (Next.js + Nginx)
 
@@ -315,10 +321,12 @@ npm run build
 
 3. Démarrer le process Node :
 
-- via systemd : [`deploy/openairmap.service`](deploy/openairmap.service) (`WorkingDirectory` = racine du déploiement, `HOSTNAME=0.0.0.0`, `PORT=3000`, `EnvironmentFile` = `.env`) ;
-- ou manuellement : `npm run start` (équivalent à `node .next/standalone/server.js`).
+- via systemd : [`deploy/openairmap.service`](deploy/openairmap.service) (`WorkingDirectory` = racine du déploiement, `HOSTNAME=localhost`, `PORT=3000`, `EnvironmentFile` = `.env`) ;
+- ou manuellement : `HOSTNAME=localhost PORT=3000 node .next/standalone/server.js`.
 
-4. Reverse-proxy Nginx : exemple [`deploy/nginx-openairmap.conf.example`](deploy/nginx-openairmap.conf.example).
+Ne pas utiliser `npm run start` derrière Nginx : il écoute sur `0.0.0.0`, donc sur toutes les interfaces. Ne pas mettre `HOSTNAME=127.0.0.1` non plus : les pages en français ne fonctionnent plus (voir le guide détaillé).
+
+4. Reverse-proxy Nginx : exemple [`deploy/nginx-openairmap.conf.example`](deploy/nginx-openairmap.conf.example). L'`upstream` doit viser l'adresse réellement écoutée, souvent `[::1]:3000` avec `HOSTNAME=localhost` (à vérifier avec `ss -ltnp`).
 
 Après tout changement de variable `NEXT_PUBLIC_*` : rebuild + `systemctl restart openairmap`.
 
@@ -334,3 +342,11 @@ Après tout changement de variable `NEXT_PUBLIC_*` : rebuild + `systemctl restar
 - [Feature recherche](docs/features/DOCUMENTATION_SEARCH_FEATURE.md)
 - [Hook useAirQualityData](docs/features/DOCUMENTATION_USE_AIR_QUALITY_DATA.md)
 - [Couches feux](docs/features/DOCUMENTATION_COUCHES_FEUX.md)
+- [Campagnes microspot](docs/features/DOCUMENTATION_CAMPAGNES_MICROSPOT.md)
+- [SignalAir](docs/features/DOCUMENTATION_SIGNALAIR.md)
+- [Capteurs mobiles MobileAir](docs/features/mobileair-onboarding.md)
+- [Authentification Keycloak](docs/KEYCLOAK_AUTH.md)
+- [Changelog et releases](docs/CHANGELOG_ET_RELEASES.md)
+- [« Quoi de neuf »](docs/QUOI_DE_NEUF.md)
+- [Stratégie de tests](docs/strategie-tests.md)
+- [Accessibilité](docs/ACCESSIBILITE.md)

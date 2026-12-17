@@ -33,8 +33,10 @@ const NorthArrow: React.FC<NorthArrowProps> = ({
         "glass-3 pointer-events-none absolute z-map-ambient",
         "hidden flex-col items-center justify-center gap-0.5 px-2 py-1.5",
         "rounded-[var(--r-md)]",
-        // Même baseline que la TimeBar ; à gauche du --instrument-band.
-        "left-3 bottom-[calc(var(--rail-bottom-inset,0px)+var(--attribution-inset,1.65rem))]",
+        // Empilée au-dessus de l'échelle : côte à côte, les deux prenaient 48 px de
+        // plus à la TimeBar. Dimensions : « Bande instrument » dans index.css.
+        "left-[var(--instrument-left)] h-[var(--compass-height)]",
+        "bottom-[calc(var(--rail-bottom-inset,0px)+var(--attribution-inset)+var(--compass-offset))]",
         hiddenWithPanel ? "md:hidden lg:flex" : "md:flex"
       )}
     >

@@ -27,7 +27,7 @@ app/[locale]/…          (Next.js App Router — layouts, SEO, pages)
         │   └── useDomainConfig (configuration par domaine)
         ├── Services de données (pattern Factory)
         │   ├── DataServiceFactory
-        │   ├── AtmoRefService, AtmoMicroService / AtmoMicroV2Service
+        │   ├── AtmoRefService, AtmoMicroService
         │   ├── NebuleAirService, PurpleAirService
         │   └── SensorCommunityService, SignalAirService, MobileAirService
         └── Composants UI

@@ -1,68 +1,343 @@
 import { BaseDataService } from "./BaseDataService";
 import {
+  DeviceLocationInterval,
+  DeviceLocationStay,
+  HistoricalDataPoint,
   MeasurementDevice,
-  AtmoMicroSite,
-  AtmoMicroMeasure,
+  MicrospotDevice,
+  MicrospotLocation,
+  MicrospotObservation,
+  StationVariable,
   TemporalDataPoint,
-  // AtmoMicroSitesResponse,
-  // AtmoMicroMeasuresResponse,
-  ATMOMICRO_POLLUTANT_MAPPING,
 } from "../types";
 import { getAirQualityLevel } from "../utils";
-import { dedupeTemporalPoints } from "../utils/temporalPoints";
 import { pollutants } from "../constants/pollutants";
 import { featureFlags } from "../config/featureFlags";
 import {
+  getCachedQaqcLocationIdSet,
   getCachedQaqcRefStations,
-  getLegacySiteQaqcExclusionReason,
-  QaqcRefStation,
+  resetQaqcStationsCache,
 } from "../utils/atmoMicroStationQaqc";
+import { getMicrospotApiBaseUrl } from "../auth/keycloakConfig";
+import { getAccessToken } from "../auth/tokenStore";
+import { isInLiveSlot } from "../utils/mapInstant";
 
-export class AtmoMicroMeasuresUnavailableError extends Error {
-  constructor(message: string = "ATMOMICRO_MEASURES_UNAVAILABLE") {
-    super(message);
-    this.name = "AtmoMicroMeasuresUnavailableError";
-  }
+/**
+ * Service microcapteurs AtmoSud adossé à l'API « microspot ».
+ *
+ * Le modèle est le CAPTEUR, pas le site. Un marqueur = un capteur (`device.id`).
+ * Les sites de co-location de calibration peuvent porter plusieurs marqueurs ;
+ * la diffusion carte publique les masque via `hideAtmoMicroStationQaqc`.
+ *
+ * Voir docs/ATMOMICRO_DONNEES_ET_METADONNEES.md pour le contrat de données.
+ */
+
+/** Codes ISO des variables attendus par l'API, par code polluant interne. */
+export const VARIABLE_ISO_CODES: Record<string, string> = {
+  pm25: "39",
+  pm10: "24",
+  pm1: "68",
+  no2: "03",
+  o3: "08",
+  so2: "01",
+};
+
+/** Code polluant interne, par code ISO de variable. Inverse de VARIABLE_ISO_CODES. */
+const POLLUTANT_BY_ISO_CODE: Record<string, string> = Object.fromEntries(
+  Object.entries(VARIABLE_ISO_CODES).map(([pollutant, iso]) => [
+    iso,
+    pollutant,
+  ])
+);
+
+interface TimeStepConfig {
+  /** Libellé d'agrégation attendu par l'API (anglais). */
+  aggregation: "scan" | "quarter-hourly" | "hourly" | "daily";
+  /**
+   * Fenêtre de fraîcheur en minutes, pour /observations/latest.
+   * Ignorée en `daily` : voir getDailyLatestDelayMinutes.
+   */
+  delay: number;
 }
 
+/**
+ * Pas de temps de l'application vers l'agrégation de l'API.
+ */
+const TIME_STEP_CONFIGS: Record<string, TimeStepConfig> = {
+  instantane: { aggregation: "scan", delay: 181 },
+  deuxMin: { aggregation: "scan", delay: 3 },
+  quartHeure: { aggregation: "quarter-hourly", delay: 19 },
+  heure: { aggregation: "hourly", delay: 64 },
+  jour: { aggregation: "daily", delay: 2880 },
+};
+
+/**
+ * Fenêtre de fraîcheur, en minutes, pour la moyenne journalière de la veille.
+ *
+ * L'API horodate une moyenne journalière au début du jour UTC (J-1 → J-1T00:00Z).
+ * Son âge varie donc de 24 h à 48 h au fil de la journée : aucune constante ne
+ * convient. Trop courte, la carte se vide en fin de journée ; trop longue, J-2
+ * entre dans la fenêtre juste après minuit UTC et s'affiche comme la veille pour
+ * les capteurs dont J-1 manque (ou n'est pas encore publiée).
+ *
+ * On calcule donc la fenêtre pour qu'elle s'arrête pile à J-1 00:00 UTC
+ * (+1 min pour inclure la borne) : J-1 toujours incluse, J-2 jamais.
+ */
+export const getDailyLatestDelayMinutes = (now: Date = new Date()): number => {
+  const startOfYesterdayUtc = Date.UTC(
+    now.getUTCFullYear(),
+    now.getUTCMonth(),
+    now.getUTCDate() - 1
+  );
+  return Math.ceil((now.getTime() - startOfYesterdayUtc) / 60000) + 1;
+};
+
+/** Plafond dur de l'API. Toujours le demander : le défaut est 500 et tronque en silence. */
+const MAX_LIMIT = 500000;
+
+/**
+ * Taille de tranche temporelle, en jours, par agrégation.
+ *
+ * Ce n'est pas `limit` qui dimensionne ces tranches — son plafond de 500 000 est
+ * bien au-delà de ce qu'une tranche produit. La contrainte est la **taille de
+ * réponse** : l'API plafonne `/observations` à 12 MiB et tronque au-delà.
+ *
+ * Cette troncature est particulièrement traître pour un client web. Elle enlève
+ * des **capteurs**, pas du temps : sur une fenêtre de 30 jours en horaire, la
+ * réponse revient avec 62 capteurs au lieu de 125, sur toute la plage demandée.
+ * Le JSON est valide, la carte et le graphique se dessinent — simplement avec la
+ * moitié du parc en moins. Et l'en-tête `X-Truncated` qui la signale n'est pas
+ * exposé par CORS, donc illisible depuis le navigateur : rien ne permet de la
+ * détecter côté client. La seule parade est de rester franchement sous le cap.
+ *
+ * D'où ces valeurs, mesurées le 2026-09-04 (PM2.5, tout le parc, `limit=500000`),
+ * qui visent ~60 % du plafond :
+ *   scan 0,25 j          -> 22 218 lignes, 7,2 Mo (59 %), 21 s
+ *   quarter-hourly 2 j   -> 23 344 lignes, 7,6 Mo (63 %), 22 s
+ *   hourly 8 j           -> 22 722 lignes, 7,3 Mo (61 %), 21 s
+ *   daily 180 j          -> ~14 000 lignes, ~4,6 Mo (~38 %)
+ *
+ * Les valeurs précédentes (scan 0,5 j, quart-horaire 3 j, horaire 12 j, daily
+ * 365 j) tenaient entre 90 et 100 % du cap : `scan` était déjà tronqué, et les
+ * autres l'auraient été à la première croissance du parc. Elles étaient aussi
+ * deux fois plus lentes par requête (34 à 41 s contre 21 s).
+ */
+const CHUNK_DAYS_BY_AGGREGATION: Record<TimeStepConfig["aggregation"], number> =
+  {
+    scan: 0.25,
+    "quarter-hourly": 2,
+    hourly: 8,
+    daily: 180,
+  };
+
+/** Préfixe du placeholder interne que l'API laisse fuiter dans `location_name`. */
+const AUTO_CREATED_LOCATION_PREFIX = "auto created for device";
+
+const CACHE_DURATION_MS = 30 * 60 * 1000; // 30 min : les métadonnées changent rarement
+
 export class AtmoMicroService extends BaseDataService {
-  private readonly BASE_URL = "https://api.atmosud.org/observations/capteurs";
+  private readonly BASE_URL = getMicrospotApiBaseUrl();
+
   private lastMeasuresUnavailable = false;
-  
-  // Cache STATIQUE partagé entre toutes les instances pour éviter les requêtes multiples
-  // Les métadonnées (sites) changent rarement, donc cache long (30 minutes)
-  private static sitesCache: AtmoMicroSite[] | null = null;
-  private static lastSitesFetch: number = 0;
-  private static readonly SITES_CACHE_DURATION = 30 * 60 * 1000; // 30 minutes - métadonnées changent rarement
-  // Verrou pour éviter les appels API parallèles simultanés
-  private static sitesFetchPromise: Promise<AtmoMicroSite[]> | null = null;
 
-
-  // fonction pour logguer les sites exclus de l'affichage et la raison d'exclusion
-  private logExcludedSites(
-    excludedSites: Array<{ id_site: number; nom_site: string; reason: string }>,
-    context: { pollutant: string; atmoMicroVariable: string }
-  ): void {
-    // Diagnostic seulement : NEXT_PUBLIC_HISTORICAL_MODE_LOGS=true (au build).
-    if (!featureFlags.historicalModeLogs || excludedSites.length === 0) return;
-
-    // DEBUG ETAPE 1:
-    // Ces logs listent uniquement les capteurs presents dans capteurs/sites
-    // mais exclus au moment du filtrage par variable (polluant demande).
-    // Exemple: un site existe, mais ne mesure pas PM2.5 => il est exclu ici.
-    console.groupCollapsed(
-      `[AtmoMicro][DEBUG] ${excludedSites.length} capteur(s) exclus de l'affichage (source capteurs/sites) - polluant=${context.pollutant}, variable=${context.atmoMicroVariable}`
-    );
-    excludedSites.forEach((site) => {
-      // Format volontairement compact pour faciliter le tri/copier-coller en investigation.
-      console.log(
-        `[AtmoMicro][EXCLUDED] id_site=${site.id_site} | nom_site="${site.nom_site}" | raison=${site.reason}`
+  /** Auth Keycloak / params privilégiés : uniquement l'API microspot. */
+  private isMicrospotUrl(url: string): boolean {
+    if (url.startsWith(this.BASE_URL)) {
+      return true;
+    }
+    // BASE relative `/microspot` vs URL absolue same-origin
+    try {
+      const parsed = new URL(
+        url,
+        typeof window !== 'undefined' ? window.location.origin : 'http://localhost'
       );
-    });
-    console.groupEnd();
+      return parsed.pathname === '/microspot' || parsed.pathname.startsWith('/microspot/');
+    } catch {
+      return false;
+    }
   }
 
-  private isValidCoordinate(lat: number, lon: number): boolean {
+  /**
+   * Injecte le Bearer Keycloak + params privilégiés sur les appels microspot.
+   * Les autres URLs (ex. AtmoRef pour le QAQC) restent intactes — pas d'auth.
+   * Si l'API refuse le Bearer (401), repli sur l'appel public.
+   *
+   * @see uspot-api-export docs/auth-keycloak-front.md
+   */
+  protected async makeRequest(
+    url: string,
+    options?: RequestInit
+  ): Promise<unknown> {
+    const token = getAccessToken();
+    if (!token || !this.isMicrospotUrl(url)) {
+      return super.makeRequest(url, options);
+    }
+
+    const enrichedUrl = this.withPrivilegedParams(url);
+    // Plain object : BaseDataService fusionne via spread (Headers ne s'étale pas).
+    const headers: Record<string, string> = {
+      Authorization: `Bearer ${token}`,
+    };
+    if (options?.headers) {
+      new Headers(options.headers).forEach((value, key) => {
+        headers[key] = value;
+      });
+      headers.Authorization = `Bearer ${token}`;
+    }
+
+    try {
+      return await super.makeRequest(enrichedUrl, { ...options, headers });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      // Bearer absent côté API / expiré / azp refusé → ne pas casser la carte.
+      if (/\bstatus: 401\b/.test(message)) {
+        console.warn(
+          '[AtmoMicro] appel privilégié refusé (401), repli public:',
+          enrichedUrl
+        );
+        return super.makeRequest(url, options);
+      }
+      throw error;
+    }
+  }
+
+  /** `invalid` / `include_non_exposed` selon la route microspot. */
+  private withPrivilegedParams(url: string): string {
+    const base =
+      typeof window !== 'undefined' ? window.location.origin : 'http://localhost';
+    const parsed = new URL(url, base);
+    const path = parsed.pathname;
+
+    if (path.includes('/observations')) {
+      parsed.searchParams.set('invalid', 'true');
+      parsed.searchParams.set('include_non_exposed', 'true');
+    } else if (path.includes('/lists/')) {
+      parsed.searchParams.set('include_non_exposed', 'true');
+    }
+
+    // Conserver une URL relative si l'appel l'était (proxy `/microspot`).
+    if (url.startsWith('/')) {
+      return `${parsed.pathname}${parsed.search}`;
+    }
+    return parsed.toString();
+  }
+
+  // Caches STATIQUES partagés entre instances, pour éviter les requêtes
+  // redondantes : plusieurs composants instancient le service.
+  private static devicesCache: MicrospotDevice[] | null = null;
+  private static devicesFetchedAt = 0;
+  private static devicesFetchPromise: Promise<MicrospotDevice[]> | null = null;
+
+  private static locationsCache: Map<string, MicrospotLocation> | null = null;
+  private static locationsFetchedAt = 0;
+  private static locationsFetchPromise: Promise<
+    Map<string, MicrospotLocation>
+  > | null = null;
+
+  constructor() {
+    super("atmoMicro");
+  }
+
+  /**
+   * Vide les caches statiques. Destiné aux tests, qui n'ont ainsi plus besoin
+   * de percer les champs privés via `as any`.
+   */
+  static resetCaches(): void {
+    AtmoMicroService.devicesCache = null;
+    AtmoMicroService.devicesFetchedAt = 0;
+    AtmoMicroService.devicesFetchPromise = null;
+    AtmoMicroService.locationsCache = null;
+    AtmoMicroService.locationsFetchedAt = 0;
+    AtmoMicroService.locationsFetchPromise = null;
+    resetQaqcStationsCache();
+  }
+
+  /**
+   * Set des `location_id` microspot en co-location station (QAQC), ou vide
+   * si le flag est off. Construit une fois depuis /lists/locations × AtmoRef.
+   */
+  private async getQaqcLocationIdsIfEnabled(
+    locations?: Map<string, MicrospotLocation>
+  ): Promise<Set<string>> {
+    if (!featureFlags.hideAtmoMicroStationQaqc) {
+      return new Set();
+    }
+    const locs =
+      locations ??
+      (await this.getCachedLocations().catch(() => {
+        console.warn(
+          "[AtmoMicro] lists/locations indisponible pour le filtre QAQC"
+        );
+        return new Map<string, MicrospotLocation>();
+      }));
+    const stations = await getCachedQaqcRefStations((url) =>
+      this.makeRequest(url)
+    );
+    return getCachedQaqcLocationIdSet(locs, stations);
+  }
+
+  /**
+   * Expose l'état incident pour permettre à l'UI d'afficher un bandeau.
+   *
+   * Un résultat vide (204) n'est PAS un incident : c'est une réponse valide
+   * signifiant « aucune donnée ne correspond aux filtres ». Seule une panne
+   * réelle (réseau, HTTP >= 400) lève le drapeau.
+   */
+  isMeasuresUnavailableIncident(): boolean {
+    return this.lastMeasuresUnavailable;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Correspondances
+  // ---------------------------------------------------------------------------
+
+  private getVariableIsoCode(pollutant: string): string | null {
+    return VARIABLE_ISO_CODES[pollutant] ?? null;
+  }
+
+  private getTimeStepConfig(timeStep: string): TimeStepConfig | null {
+    return TIME_STEP_CONFIGS[timeStep] ?? null;
+  }
+
+  /**
+   * Nom affichable d'un capteur.
+   *
+   * Ni `name` ni `location_name` ne suffit seul : sur les capteurs sans site
+   * nommé, `location_name` vaut "auto created for device <id>" (placeholder
+   * interne de l'API) alors que `name` est propre ; sur les capteurs installés
+   * sur un site nommé, c'est l'inverse et `name` est null.
+   */
+  private buildDisplayName(source: {
+    id: string;
+    name?: string | null;
+    locationName?: string | null;
+  }): string {
+    const { id, name, locationName } = source;
+
+    if (locationName && !locationName.startsWith(AUTO_CREATED_LOCATION_PREFIX)) {
+      return locationName;
+    }
+
+    return name || locationName || id;
+  }
+
+  /** Compose le champ `address` attendu par l'UI : "<nom>, <influence>" si connue. */
+  private buildAddress(
+    displayName: string,
+    locationId: string | null | undefined,
+    locations: Map<string, MicrospotLocation>
+  ): string {
+    const influence = locationId
+      ? locations.get(locationId)?.influence
+      : undefined;
+
+    return influence ? `${displayName}, ${influence}` : displayName;
+  }
+
+  private isValidCoordinate(
+    lat: number | null | undefined,
+    lon: number | null | undefined
+  ): boolean {
     return (
       typeof lat === "number" &&
       typeof lon === "number" &&
@@ -75,47 +350,140 @@ export class AtmoMicroService extends BaseDataService {
     );
   }
 
-  private logPostFilterExcludedSites(
-    excludedSites: Array<{ id_site: number; nom_site: string; reason: string }>,
-    context: { pollutant: string; atmoMicroVariable: string }
+  // ---------------------------------------------------------------------------
+  // Journalisation des capteurs écartés
+  //
+  // Le runbook docs/flow-atmomicro-marqueurs.md s'appuie sur ces préfixes de log.
+  // ---------------------------------------------------------------------------
+
+  private logExcludedDevices(
+    excluded: Array<{ id: string; name: string; reason: string }>,
+    context: { pollutant: string; variableIsoCode: string }
   ): void {
     // Diagnostic seulement : NEXT_PUBLIC_HISTORICAL_MODE_LOGS=true (au build).
-    if (!featureFlags.historicalModeLogs || excludedSites.length === 0) return;
+    if (!featureFlags.historicalModeLogs || excluded.length === 0) return;
 
-    // DEBUG ETAPE 2:
-    // Ces logs listent les capteurs qui ont passe le filtre capteurs/sites,
-    // mais qui restent non affichables ensuite (ex: coordonnees invalides, incoherence site/mesure).
     console.groupCollapsed(
-      `[AtmoMicro][DEBUG] ${excludedSites.length} capteur(s) exclus apres filtrage sites (non affiches sur carte) - polluant=${context.pollutant}, variable=${context.atmoMicroVariable}`
+      `[AtmoMicro][DEBUG] ${excluded.length} capteur(s) exclus de l'affichage (source lists/devices) - polluant=${context.pollutant}, variable=${context.variableIsoCode}`
     );
-    excludedSites.forEach((site) => {
-      // Chaque ligne explique le "pourquoi" exact de l'ecartement pour ce capteur.
+    excluded.forEach((device) => {
       console.log(
-        `[AtmoMicro][POST_FILTER_EXCLUDED] id_site=${site.id_site} | nom_site="${site.nom_site}" | raison=${site.reason}`
+        `[AtmoMicro][EXCLUDED] id=${device.id} | nom="${device.name}" | raison=${device.reason}`
       );
     });
     console.groupEnd();
   }
 
-  constructor() {
-    super("atmoMicro");
+  private logPostFilterExcludedDevices(
+    excluded: Array<{ id: string; name: string; reason: string }>,
+    context: { pollutant: string; variableIsoCode: string }
+  ): void {
+    // Diagnostic seulement : NEXT_PUBLIC_HISTORICAL_MODE_LOGS=true (au build).
+    if (!featureFlags.historicalModeLogs || excluded.length === 0) return;
+
+    console.groupCollapsed(
+      `[AtmoMicro][DEBUG] ${excluded.length} capteur(s) exclus apres filtrage (non affiches sur carte) - polluant=${context.pollutant}, variable=${context.variableIsoCode}`
+    );
+    excluded.forEach((device) => {
+      console.log(
+        `[AtmoMicro][POST_FILTER_EXCLUDED] id=${device.id} | nom="${device.name}" | raison=${device.reason}`
+      );
+    });
+    console.groupEnd();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Caches de référentiels
+  // ---------------------------------------------------------------------------
+
+  /** Parc de capteurs, avec leurs variables, marque/modèle et localisation courante. */
+  private async getCachedDevices(): Promise<MicrospotDevice[]> {
+    const now = Date.now();
+    const cacheValid =
+      AtmoMicroService.devicesCache &&
+      now - AtmoMicroService.devicesFetchedAt < CACHE_DURATION_MS;
+
+    if (cacheValid && AtmoMicroService.devicesCache) {
+      return AtmoMicroService.devicesCache;
+    }
+
+    // Verrou : si un fetch est déjà en cours, attendre sa complétion plutôt que
+    // d'en lancer un second.
+    if (AtmoMicroService.devicesFetchPromise) {
+      return await AtmoMicroService.devicesFetchPromise;
+    }
+
+    AtmoMicroService.devicesFetchPromise = (async () => {
+      try {
+        const url = `${this.BASE_URL}/lists/devices`;
+        const response = await this.makeRequest(url);
+        // Réponse inattendue (page HTML, 204, objet d'erreur) : on lève pour ne
+        // pas mettre en cache une liste vide pendant CACHE_DURATION_MS.
+        if (!Array.isArray(response)) {
+          throw new Error("lists/devices : réponse inattendue (tableau attendu)");
+        }
+        const devices: MicrospotDevice[] = response;
+
+        AtmoMicroService.devicesCache = devices;
+        AtmoMicroService.devicesFetchedAt = Date.now();
+        return devices;
+      } finally {
+        AtmoMicroService.devicesFetchPromise = null;
+      }
+    })();
+
+    return await AtmoMicroService.devicesFetchPromise;
   }
 
   /**
-   * Stations AtmoRef pour le filtre QAQC, ou [] si le flag est off / échec réseau.
+   * Sites de mesure, indexés par identifiant.
+   *
+   * Sert uniquement à retrouver `influence` (et `typology`), absents des
+   * observations. La route ne couvre qu'une partie des `location_id` référencés
+   * par /lists/devices — c'est une limite de l'API, l'absence est donc un cas
+   * normal et non une erreur.
    */
-  private async getQaqcRefStationsIfEnabled(): Promise<QaqcRefStation[]> {
-    if (!featureFlags.hideAtmoMicroStationQaqc) {
-      return [];
+  private async getCachedLocations(): Promise<Map<string, MicrospotLocation>> {
+    const now = Date.now();
+    const cacheValid =
+      AtmoMicroService.locationsCache &&
+      now - AtmoMicroService.locationsFetchedAt < CACHE_DURATION_MS;
+
+    if (cacheValid && AtmoMicroService.locationsCache) {
+      return AtmoMicroService.locationsCache;
     }
-    return getCachedQaqcRefStations((url) => this.makeRequest(url));
+
+    if (AtmoMicroService.locationsFetchPromise) {
+      return await AtmoMicroService.locationsFetchPromise;
+    }
+
+    AtmoMicroService.locationsFetchPromise = (async () => {
+      try {
+        const url = `${this.BASE_URL}/lists/locations`;
+        const response = await this.makeRequest(url);
+        if (!Array.isArray(response)) {
+          throw new Error("lists/locations : réponse inattendue (tableau attendu)");
+        }
+        const locations: MicrospotLocation[] = response;
+
+        const byId = new Map<string, MicrospotLocation>(
+          locations.map((location) => [location.id, location])
+        );
+
+        AtmoMicroService.locationsCache = byId;
+        AtmoMicroService.locationsFetchedAt = Date.now();
+        return byId;
+      } finally {
+        AtmoMicroService.locationsFetchPromise = null;
+      }
+    })();
+
+    return await AtmoMicroService.locationsFetchPromise;
   }
 
-  // Expose l'état incident pour permettre à l'UI d'afficher un bandeau,
-  // tout en conservant les marqueurs inactifs issus de capteurs/sites.
-  isMeasuresUnavailableIncident(): boolean {
-    return this.lastMeasuresUnavailable;
-  }
+  // ---------------------------------------------------------------------------
+  // Marqueurs de la carte
+  // ---------------------------------------------------------------------------
 
   async fetchData(params: {
     pollutant: string;
@@ -126,16 +494,17 @@ export class AtmoMicroService extends BaseDataService {
     selectedSensors?: string[];
     signalAirSelectedTypes?: string[];
   }): Promise<MeasurementDevice[]> {
+    // Avant les sorties anticipées (polluant ou pas de temps non supporté) :
+    // sans requête, pas d'incident hérité du chargement précédent.
+    this.lastMeasuresUnavailable = false;
     try {
-      // Mapping du polluant vers le format AtmoMicro
-      const atmoMicroVariable = this.getAtmoMicroVariable(params.pollutant);
-      if (!atmoMicroVariable) {
+      const variableIsoCode = this.getVariableIsoCode(params.pollutant);
+      if (!variableIsoCode) {
         console.warn(`Polluant ${params.pollutant} non supporté par AtmoMicro`);
         return [];
       }
 
-      // Configuration du pas de temps
-      const timeStepConfig = this.getAtmoMicroTimeStepConfig(params.timeStep);
+      const timeStepConfig = this.getTimeStepConfig(params.timeStep);
       if (!timeStepConfig) {
         console.warn(
           `Pas de temps ${params.timeStep} non supporté par AtmoMicro`
@@ -143,235 +512,228 @@ export class AtmoMicroService extends BaseDataService {
         return [];
       }
 
-      this.lastMeasuresUnavailable = false;
-      // Faire les appels API en parallèle.
-      // En cas d'incident mesures/dernieres (204/vide), on continue avec [] pour
-      // garder les capteurs grisés (inactifs) issus de capteurs/sites.
-      // Les stations AtmoRef ne sont chargées que si le flag QAQC est actif.
-      const [sitesResult, measuresResponse, qaqcStations] = await Promise.all([
-        this.fetchSites(atmoMicroVariable),
-        this.fetchMeasures(
-          atmoMicroVariable,
+      // Trois appels en parallèle. Les observations portent déjà les
+      // métadonnées utiles (marque, modèle) : /lists/devices ne sert
+      // qu'aux capteurs sans mesure récente, et
+      // /lists/locations qu'à retrouver `influence` (+ filtre QAQC).
+      const [observations, devices, locations] = await Promise.all([
+        this.fetchLatestObservations(
+          variableIsoCode,
           timeStepConfig.aggregation,
-          timeStepConfig.delais
+          timeStepConfig.aggregation === "daily"
+            ? getDailyLatestDelayMinutes()
+            : timeStepConfig.delay
         ).catch((error: unknown) => {
-          // Toute erreur sur mesures/dernieres : fallback sur capteurs/sites (marqueurs inactifs).
-          // (204, corps vide, reseau, HTTP, JSON invalide, etc.)
+          // Panne réelle : on garde les capteurs grisés issus de /lists/devices.
           this.lastMeasuresUnavailable = true;
-          if (!(error instanceof AtmoMicroMeasuresUnavailableError)) {
-            console.warn(
-              "[AtmoMicro] mesures/dernieres indisponible, fallback sites uniquement:",
-              error
-            );
-          }
-          return [];
+          console.warn(
+            "[AtmoMicro] observations/latest indisponible, fallback capteurs uniquement:",
+            error
+          );
+          return [] as MicrospotObservation[];
         }),
-        this.getQaqcRefStationsIfEnabled(),
+        this.getCachedDevices().catch((error: unknown) => {
+          console.warn("[AtmoMicro] lists/devices indisponible:", error);
+          return [] as MicrospotDevice[];
+        }),
+        this.getCachedLocations().catch((error: unknown) => {
+          // `influence` est un enrichissement : son absence ne doit pas priver
+          // la carte de ses marqueurs.
+          console.warn("[AtmoMicro] lists/locations indisponible:", error);
+          return new Map<string, MicrospotLocation>();
+        }),
       ]);
-      const { filteredSites: sitesResponse, excludedSites } = sitesResult;
-      const filterQaqc = featureFlags.hideAtmoMicroStationQaqc;
 
+      // Après locations : croiser avec AtmoRef pour obtenir les location_id QAQC.
+      const qaqcLocationIds = await this.getQaqcLocationIdsIfEnabled(locations);
 
-      // Log des sites exclus de l'affichage et la raison d'exclusion
-      this.logExcludedSites(excludedSites, {
+      const { eligibleDevices, excludedDevices } = this.filterDevicesByVariable(
+        devices,
+        variableIsoCode
+      );
+
+      this.logExcludedDevices(excludedDevices, {
         pollutant: params.pollutant,
-        atmoMicroVariable,
+        variableIsoCode,
       });
 
-      if (!Array.isArray(sitesResponse)) {
-        console.warn("Réponse sites AtmoMicro invalide");
+      const pollutantConfig = pollutants[params.pollutant];
+      if (!pollutantConfig) {
+        console.warn(`Polluant ${params.pollutant} non configuré`);
         return [];
       }
 
-      // Une mesure sans aucune valeur exploitable vaut « pas de mesure » : le
-      // site passe à l'étape 2 (marqueur gris) au lieu d'afficher un faux 0.
-      const measuresList: AtmoMicroMeasure[] = (
-        Array.isArray(measuresResponse) ? measuresResponse : []
-      ).filter(
-        (measure) =>
-          this.resolveMeasureValues(measure, timeStepConfig.aggregation)
-            .displayValue !== undefined
-      );
-      if (!Array.isArray(measuresResponse)) {
-        this.lastMeasuresUnavailable = true;
-        console.warn(
-          "[AtmoMicro] Format mesures/dernieres inattendu, fallback sites uniquement"
-        );
-      }
-
-      // Créer un map des mesures par ID de site pour un accès rapide
-      const measuresMap = new Map<number, AtmoMicroMeasure>();
-      measuresList.forEach((measure) => {
-        measuresMap.set(measure.id_site, measure);
-      });
-
-      // Créer un map des sites par ID pour un accès rapide
-      const sitesMap = new Map<number, AtmoMicroSite>();
-      sitesResponse.forEach((site) => {
-        sitesMap.set(site.id_site, site);
-      });
-
-      // Transformer les données en MeasurementDevice
-      const devices: MeasurementDevice[] = [];
-      const postFilterExcludedSites: Array<{
-        id_site: number;
-        nom_site: string;
+      const measurementDevices: MeasurementDevice[] = [];
+      const postFilterExcluded: Array<{
+        id: string;
+        name: string;
         reason: string;
       }> = [];
+      const seenDeviceIds = new Set<string>();
+      // Une même horloge pour toutes les observations de la réponse.
+      const now = new Date();
 
-      // 1. Traiter d'abord les sites avec des mesures récentes (coordonnées à jour)
-      for (const measure of measuresList) {
-        const site = sitesMap.get(measure.id_site);
+      // 1. Les capteurs ayant une mesure récente : coordonnées et métadonnées
+      //    proviennent de l'observation, donc à jour.
+      for (const observation of observations) {
+        const displayName = this.buildDisplayName({
+          id: observation.id,
+          name: observation.name,
+          locationName: observation.location_name,
+        });
 
-        if (site) {
-          // Site avec mesure disponible - utiliser les coordonnées de mesures/dernieres
-          const pollutant = pollutants[params.pollutant];
+        if (!this.isValidCoordinate(observation.lat, observation.lon)) {
+          postFilterExcluded.push({
+            id: observation.id,
+            name: displayName,
+            reason: `coordonnees invalides dans observations/latest (lat=${observation.lat}, lon=${observation.lon})`,
+          });
+          // Marqué comme vu pour qu'il ne réapparaisse pas en marqueur gris à
+          // l'étape 2 : le capteur mesure bel et bien, l'afficher « inactif »
+          // affirmerait le contraire. Sans position exploitable, on l'écarte.
+          seenDeviceIds.add(observation.id);
+          continue;
+        }
 
-          // Déterminer quelle valeur utiliser
-          const {
-            displayValue: resolvedValue,
-            correctedValue,
-            rawValue,
-            hasCorrection,
-          } = this.resolveMeasureValues(
-            measure,
-            timeStepConfig.aggregation
-          );
-          const displayValue = resolvedValue ?? 0;
+        if (qaqcLocationIds.size > 0 && observation.location_id) {
+          if (qaqcLocationIds.has(String(observation.location_id))) {
+            postFilterExcluded.push({
+              id: observation.id,
+              name: displayName,
+              reason: `colocation station ref QAQC (location_id=${observation.location_id})`,
+            });
+            seenDeviceIds.add(observation.id);
+            continue;
+          }
+        }
 
-          const qualityLevel = getAirQualityLevel(
+        // `value_ref` est la meilleure valeur disponible (corrigée sinon brute)
+        // et n'est jamais nulle quand une mesure existe.
+        // Nulle, il n'y a pas de mesure (pas de temps « R » reconstruit, toujours
+        // vide) : le capteur n'est pas marqué vu et passe à l'étape 2, en gris,
+        // au lieu d'afficher un faux 0 « actif ».
+        if (observation.value_ref === null || observation.value_ref === undefined) {
+          continue;
+        }
+        // Même traitement pour une mesure d'un autre créneau que celui de la
+        // TimeBar : `delay` laisse passer le créneau précédent tant que le
+        // suivant n'est pas publié, et la fenêtre journalière s'arrête au
+        // jour UTC, en retard d'un jour entre minuit à Paris et minuit UTC.
+        if (!isInLiveSlot(observation.time, params.timeStep, now)) {
+          continue;
+        }
+        const displayValue = observation.value_ref;
+
+        // Détection de correction : `value_raw` est renseigné sur 100 % des
+        // lignes dès lors qu'on demande include=raw_value, donc `value` non nul
+        // suffit.
+        const hasCorrection = observation.value !== null;
+
+        measurementDevices.push({
+          id: observation.id,
+          name: displayName,
+          latitude: observation.lat,
+          longitude: observation.lon,
+          source: this.sourceCode,
+          pollutant: params.pollutant,
+          value: displayValue,
+          unit: observation.unit,
+          timestamp: observation.time,
+          status: "active",
+          qualityLevel: getAirQualityLevel(
             displayValue,
-            pollutant.thresholds
-          );
+            pollutantConfig.thresholds
+          ),
+          address: this.buildAddress(
+            displayName,
+            observation.location_id,
+            locations
+          ),
+          // Microspot ne fournit pas de département.
+          departmentId: "",
+          corrected_value: hasCorrection ? observation.value ?? undefined : undefined,
+          raw_value: observation.value_raw ?? undefined,
+          has_correction: hasCorrection,
+        });
 
-          // IMPORTANT DEBUG:
-          // On ne log que les capteurs non affichables apres capteurs/sites.
-          // Ici, un capteur est ecarte si ses coordonnees sont invalides, car Leaflet ne pourra pas l'afficher correctement.
-          if (!this.isValidCoordinate(measure.lat, measure.lon)) {
-            postFilterExcludedSites.push({
-              id_site: measure.id_site,
-              nom_site: site.nom_site,
-              reason: `coordonnees invalides dans mesures/dernieres (lat=${measure.lat}, lon=${measure.lon})`,
-            });
-            continue;
-          }
+        seenDeviceIds.add(observation.id);
+      }
 
-          if (filterQaqc) {
-            const qaqcReason = getLegacySiteQaqcExclusionReason({
-              lat: measure.lat,
-              lon: measure.lon,
-              locationName: site.nom_site,
-              codeStationCommun: site.code_station_commun,
-              stations: qaqcStations,
-            });
-            if (qaqcReason) {
-              postFilterExcludedSites.push({
-                id_site: measure.id_site,
-                nom_site: site.nom_site,
-                reason: `colocation station ref QAQC (${qaqcReason})`,
-              });
-              continue;
-            }
-          }
+      // 2. Les capteurs sans mesure récente, en gris. Coordonnées issues de
+      //    /lists/devices, donc potentiellement moins fraîches.
+      for (const device of eligibleDevices) {
+        if (seenDeviceIds.has(device.id)) continue;
 
-          devices.push({
-            id: measure.id_site.toString(),
-            name: site.nom_site,
-            latitude: measure.lat, // Coordonnées à jour depuis mesures/dernieres
-            longitude: measure.lon, // Coordonnées à jour depuis mesures/dernieres
-            source: this.sourceCode,
-            pollutant: params.pollutant,
-            value: displayValue, // Valeur affichée sur le marqueur
-            unit: measure.unite,
-            timestamp: measure.time,
-            status: "active",
-            // Propriétés supplémentaires pour le marqueur
-            qualityLevel,
-            address: `${site.nom_site}, ${site.influence}`,
-            departmentId: site.code_station_commun || "",
-            // Propriétés pour les valeurs corrigées
-            corrected_value: correctedValue,
-            raw_value: rawValue,
-            has_correction: hasCorrection,
-          } as MeasurementDevice & {
-            qualityLevel: string;
-            address: string;
-            departmentId: string;
-            corrected_value?: number;
-            raw_value?: number;
-            has_correction?: boolean;
-          });
-        } else {
-          postFilterExcludedSites.push({
-            id_site: measure.id_site,
-            nom_site: `site_${measure.id_site}`,
+        const displayName = this.buildDisplayName({
+          id: device.id,
+          name: device.name,
+          locationName: device.actual_location,
+        });
+
+        // Un capteur sans site n'est pas plaçable sur une carte. C'est un cas
+        // attendu, et voulu côté API : un capteur passé sur une campagne non
+        // diffusable reste listé ici, mais sans localisation, puisque sa position
+        // courante appartient à cette campagne. Sa donnée reste accessible sur
+        // /observations pour la période où il était sur une campagne diffusable —
+        // le mode temporel la reprendra donc naturellement, les observations
+        // portant alors leurs propres coordonnées.
+        if (!device.location_id) {
+          postFilterExcluded.push({
+            id: device.id,
+            name: displayName,
             reason:
-              "mesure recue mais site absent du sous-ensemble filtre de capteurs/sites",
+              "capteur sans location_id (campagne courante non diffusable) — non placable en temps reel",
           });
+          continue;
         }
-      }
 
-      // 2. Ajouter les sites sans mesures récentes (coordonnées potentiellement obsolètes)
-      for (const site of sitesResponse) {
-        // Vérifier si ce site n'a pas déjà été traité (pas de mesure récente)
-        if (!measuresMap.has(site.id_site)) {
-          if (!this.isValidCoordinate(site.lat, site.lon)) {
-            postFilterExcludedSites.push({
-              id_site: site.id_site,
-              nom_site: site.nom_site,
-              reason: `coordonnees invalides dans capteurs/sites (lat=${site.lat}, lon=${site.lon})`,
+        if (!this.isValidCoordinate(device.lat, device.lon)) {
+          postFilterExcluded.push({
+            id: device.id,
+            name: displayName,
+            reason: `coordonnees invalides dans lists/devices (lat=${device.lat}, lon=${device.lon})`,
+          });
+          continue;
+        }
+
+        if (qaqcLocationIds.size > 0 && device.location_id) {
+          if (qaqcLocationIds.has(String(device.location_id))) {
+            postFilterExcluded.push({
+              id: device.id,
+              name: displayName,
+              reason: `colocation station ref QAQC (location_id=${device.location_id})`,
             });
             continue;
           }
-
-          if (filterQaqc) {
-            const qaqcReason = getLegacySiteQaqcExclusionReason({
-              lat: site.lat,
-              lon: site.lon,
-              locationName: site.nom_site,
-              codeStationCommun: site.code_station_commun,
-              stations: qaqcStations,
-            });
-            if (qaqcReason) {
-              postFilterExcludedSites.push({
-                id_site: site.id_site,
-                nom_site: site.nom_site,
-                reason: `colocation station ref QAQC (${qaqcReason})`,
-              });
-              continue;
-            }
-          }
-
-          devices.push({
-            id: site.id_site.toString(),
-            name: site.nom_site,
-            latitude: site.lat, // Coordonnées potentiellement obsolètes depuis sites
-            longitude: site.lon, // Coordonnées potentiellement obsolètes depuis sites
-            source: this.sourceCode,
-            pollutant: params.pollutant,
-            value: 0,
-            unit: "µg/m³",
-            timestamp: new Date().toISOString(),
-            status: "inactive",
-            // Propriétés supplémentaires pour le marqueur
-            qualityLevel: "default",
-            address: `${site.nom_site}, ${site.influence}`,
-            departmentId: site.code_station_commun || "",
-          } as MeasurementDevice & {
-            qualityLevel: string;
-            address: string;
-            departmentId: string;
-          });
         }
+
+        measurementDevices.push({
+          id: device.id,
+          name: displayName,
+          latitude: device.lat as number,
+          longitude: device.lon as number,
+          source: this.sourceCode,
+          pollutant: params.pollutant,
+          value: 0,
+          unit: "µg/m³",
+          timestamp: new Date().toISOString(),
+          status: "inactive",
+          qualityLevel: "default",
+          address: this.buildAddress(
+            displayName,
+            device.location_id,
+            locations
+          ),
+          departmentId: "",
+        });
       }
 
-      // Log des sites exclus apres filtrage sites (non affiches sur carte)
-      this.logPostFilterExcludedSites(postFilterExcludedSites, {
+      this.logPostFilterExcludedDevices(postFilterExcluded, {
         pollutant: params.pollutant,
-        atmoMicroVariable,
+        variableIsoCode,
       });
 
-      return devices;
+      return measurementDevices;
     } catch (error) {
       console.error(
         "Erreur lors de la récupération des données AtmoMicro:",
@@ -381,271 +743,220 @@ export class AtmoMicroService extends BaseDataService {
     }
   }
 
-  private async fetchSites(
-    variable: string
-  ): Promise<{
-    filteredSites: AtmoMicroSite[];
-    excludedSites: Array<{ id_site: number; nom_site: string; reason: string }>;
-  }> {
-    // OPTIMISATION: Utiliser le cache au lieu de faire un appel API direct
-    // Le cache contient déjà tous les sites avec métadonnées
-    const allSites = await this.getCachedAllSites();
-    
-    // Filtrer les sites pour ne garder que ceux qui mesurent cette variable
-    const filteredSites: AtmoMicroSite[] = [];
-    const excludedSites: Array<{
-      id_site: number;
-      nom_site: string;
+  /**
+   * Ne garde que les capteurs mesurant la variable demandée.
+   */
+  private filterDevicesByVariable(
+    devices: MicrospotDevice[],
+    variableIsoCode: string
+  ): {
+    eligibleDevices: MicrospotDevice[];
+    excludedDevices: Array<{ id: string; name: string; reason: string }>;
+  } {
+    const eligibleDevices: MicrospotDevice[] = [];
+    const excludedDevices: Array<{
+      id: string;
+      name: string;
       reason: string;
     }> = [];
 
-    allSites.forEach((site) => {
-      if (!site.variables) {
-        excludedSites.push({
-          id_site: site.id_site,
-          nom_site: site.nom_site,
-          reason: "variables absentes ou vides dans capteurs/sites",
-        });
-        return;
-      }
-      
-      // Vérifier si la variable est présente dans la liste des variables du site
-      // Les variables sont stockées comme une chaîne séparée par des virgules (ex: "PM10, PM2.5, PM1")
-      const variablesList = site.variables.split(",").map((v) => v.trim());
-      const hasRequestedVariable = variablesList.includes(variable.toUpperCase());
+    for (const device of devices) {
+      const displayName = this.buildDisplayName({
+        id: device.id,
+        name: device.name,
+        locationName: device.actual_location,
+      });
 
-      if (!hasRequestedVariable) {
-        excludedSites.push({
-          id_site: site.id_site,
-          nom_site: site.nom_site,
-          reason: `variable demandee absente (${variable.toUpperCase()}) ; variables site=[${variablesList.join(", ")}]`,
+      if (!Array.isArray(device.variables) || device.variables.length === 0) {
+        excludedDevices.push({
+          id: device.id,
+          name: displayName,
+          reason: "variables absentes ou vides dans lists/devices",
         });
-        return;
+        continue;
       }
 
-      filteredSites.push(site);
-    });
-    
-    return { filteredSites, excludedSites };
+      const measuresVariable = device.variables.some(
+        (variable) => variable.variable_iso_code === variableIsoCode
+      );
+
+      if (!measuresVariable) {
+        const declared = device.variables
+          .map((variable) => variable.variable_iso_code)
+          .join(", ");
+        excludedDevices.push({
+          id: device.id,
+          name: displayName,
+          reason: `variable demandee absente (${variableIsoCode}) ; variables capteur=[${declared}]`,
+        });
+        continue;
+      }
+
+      eligibleDevices.push(device);
+    }
+
+    return { eligibleDevices, excludedDevices };
   }
 
-  // `valeur` porte la valeur corrigée, `valeur_brute` la mesure du capteur.
-  // Deux pièges côté API : la correction n'est calculée qu'à l'agrégation
-  // `horaire` (`valeur` vaut toujours `null` en `brute` et `quart-horaire`), et
-  // `valeur_brute` n'est renvoyé que si la requête a passé `valeur_brute=true`.
-  // On se fie donc à la seule présence d'une valeur corrigée exploitable : tester
-  // `valeur_brute !== null` faisait passer un champ absent (`undefined`) pour une
-  // valeur brute et annonçait une correction inexistante.
-  private resolveMeasureValues(
-    measure: {
-      valeur?: number | null;
-      valeur_ref?: number | null;
-      valeur_brute?: number | null;
-    },
-    aggregation: string
-  ): {
-    displayValue: number | undefined;
-    correctedValue: number | undefined;
-    rawValue: number | undefined;
-    hasCorrection: boolean;
-  } {
-    const toFinite = (value: unknown): number | undefined =>
-      typeof value === "number" && Number.isFinite(value) ? value : undefined;
-
-    const correctedValue = toFinite(measure.valeur);
-    const rawValue = toFinite(measure.valeur_brute);
-    const refValue = toFinite(measure.valeur_ref);
-
-    return {
-      // En quart-horaire, `valeur_ref` porte la meilleure valeur disponible.
-      displayValue:
-        aggregation === "quart-horaire"
-          ? refValue ?? rawValue ?? correctedValue
-          : correctedValue ?? rawValue,
-      correctedValue,
-      rawValue,
-      hasCorrection: correctedValue !== undefined,
-    };
-  }
-
-  private async fetchMeasures(
-    variable: string,
+  /**
+   * Dernière mesure de chaque capteur pour une variable.
+   *
+   * Un 204 (aucune donnée) remonte un tableau vide, pas une erreur : c'est une
+   * réponse valide de l'API.
+   */
+  private async fetchLatestObservations(
+    variableIsoCode: string,
     aggregation: string,
-    delais: number
-  ): Promise<AtmoMicroMeasure[]> {
-    // Important: demander au moins 1 décimale pour éviter une troncature entière côté API.
-    // Le rendu carte arrondit ensuite à l'entier le plus proche dans createCustomIcon.
-    const url = `${this.BASE_URL}/mesures/dernieres?format=json&download=false&nb_dec=1&valeur_brute=true&type_capteur=true&variable=${variable}&aggregation=${aggregation}&delais=${delais}`;
+    delay: number
+  ): Promise<MicrospotObservation[]> {
+    const url =
+      `${this.BASE_URL}/observations/latest` +
+      `?aggregation=${aggregation}` +
+      `&variable=${variableIsoCode}` +
+      `&delay=${delay}` +
+      // 1 décimale : le rendu carte arrondit ensuite à l'entier dans createCustomIcon,
+      // mais une troncature entière côté API fausserait les seuils de qualité.
+      `&decimals=1` +
+      `&include=raw_value,device_model` +
+      `&limit=${MAX_LIMIT}`;
+
     const response = await this.makeRequest(url);
 
-    // Incident métier connu: API disponible mais sans données mesures/dernieres.
+    // 204 ou corps vide : BaseDataService renvoie null.
     if (response === null) {
-      throw new AtmoMicroMeasuresUnavailableError();
+      return [];
     }
 
     if (!Array.isArray(response)) {
-      throw new Error("Format de réponse inattendu pour mesures/dernieres");
+      throw new Error("Format de réponse inattendu pour observations/latest");
     }
 
-    if (response.length === 0) {
-      throw new AtmoMicroMeasuresUnavailableError();
-    }
+    this.warnIfTruncated(response.length, MAX_LIMIT, "observations/latest");
 
     return response;
   }
 
-  private getAtmoMicroVariable(pollutant: string): string | null {
-    // Mapping de nos codes vers les variables AtmoMicro
-    const variableMapping: Record<string, string> = {
-      pm25: "pm2.5",
-      pm10: "pm10",
-      pm1: "pm1",
-      no2: "no2",
-      o3: "o3",
-      so2: "so2",
-    };
+  /**
+   * Avertit quand une réponse a probablement été tronquée par `limit`.
+   *
+   * L'API signale la troncature par les en-têtes X-Truncated / X-Result-Count,
+   * mais elle ne les expose pas via Access-Control-Expose-Headers : ils sont
+   * illisibles depuis le navigateur. On se rabat donc sur le nombre de lignes,
+   * ce qui est fiable puisque c'est ce service qui fixe `limit`.
+   *
+   * Depuis le passage du plafond à 500 000, ce garde-fou ne devrait plus jamais
+   * se déclencher aux tailles de tranche retenues : s'il parle, c'est que la
+   * volumétrie a explosé et que le découpage est à revoir.
+   *
+   * Attention, il ne couvre PAS l'autre mode de troncature, celui du cap de
+   * 12 MiB : la réponse est alors du JSON valide amputé de la moitié des
+   * capteurs, avec un nombre de lignes très inférieur à `limit`. Aucun signal
+   * exploitable côté navigateur tant que l'API n'expose pas `X-Truncated` via
+   * `Access-Control-Expose-Headers` — d'où le dimensionnement prudent de
+   * CHUNK_DAYS_BY_AGGREGATION, seule protection disponible.
+   */
+  private warnIfTruncated(
+    rowCount: number,
+    limit: number,
+    context: string
+  ): boolean {
+    if (rowCount < limit) return false;
 
-    return variableMapping[pollutant] || null;
+    console.warn(
+      `[AtmoMicro] ${context}: ${rowCount} lignes reçues pour une limite de ${limit} — ` +
+        `réponse probablement tronquée, des données manquent. ` +
+        `Resserrer les filtres ou réduire la fenêtre temporelle.`
+    );
+    return true;
   }
 
-  private getAtmoMicroTimeStepConfig(
-    timeStep: string
-  ): { aggregation: string; delais: number } | null {
-    // Configuration des pas de temps supportés par AtmoMicro
-    const timeStepConfigs: Record<
-      string,
-      { aggregation: string; delais: number }
-    > = {
-      instantane: { aggregation: "brute", delais: 181 }, // Scan -> brute avec délai 181 minutes
-      deuxMin: { aggregation: "brute", delais: 3 }, // ≤ 2 minutes -> brute avec délai 181 minutes
-      quartHeure: { aggregation: "quart-horaire", delais: 19 }, // 15 minutes -> quart-horaire avec délai 19 minutes
-      heure: { aggregation: "horaire", delais: 64 }, // Heure -> horaire avec délai 64 minutes
-      // jour: Pas supporté par AtmoMicro
-    };
+  // ---------------------------------------------------------------------------
+  // Métadonnées d'un capteur
+  // ---------------------------------------------------------------------------
 
-    return timeStepConfigs[timeStep] || null;
-  }
-
-  // Méthode pour récupérer tous les sites avec cache STATIQUE partagé et verrou
-  private async getCachedAllSites(): Promise<AtmoMicroSite[]> {
-    const now = Date.now();
-    const cacheValid = AtmoMicroService.sitesCache &&
-      now - AtmoMicroService.lastSitesFetch < AtmoMicroService.SITES_CACHE_DURATION;
-
-    // Vérifier si le cache STATIQUE est valide
-    if (cacheValid && AtmoMicroService.sitesCache) {
-      return AtmoMicroService.sitesCache;
-    }
-
-    // Si un fetch est déjà en cours, attendre sa completion au lieu d'en lancer un nouveau
-    if (AtmoMicroService.sitesFetchPromise) {
-      return await AtmoMicroService.sitesFetchPromise;
-    }
-
-    // Récupérer tous les sites et mettre à jour le cache STATIQUE
-    
-    // Créer une promesse partagée pour éviter les appels parallèles
-    AtmoMicroService.sitesFetchPromise = (async () => {
-      try {
-        // Récupérer tous les sites actifs (sans filtre de variable)
-        const url = `${this.BASE_URL}/sites?format=json&actifs=2880`;
-        const sites = await this.makeRequest(url);
-        const sitesArray = Array.isArray(sites) ? sites : [];
-        AtmoMicroService.sitesCache = sitesArray;
-        AtmoMicroService.lastSitesFetch = Date.now();
-        return sitesArray;
-      } finally {
-        // Libérer le verrou une fois terminé
-        AtmoMicroService.sitesFetchPromise = null;
-      }
-    })();
-
-    return await AtmoMicroService.sitesFetchPromise;
-  }
-
-  // Méthode pour récupérer les variables disponibles d'un site
+  /**
+   * Variables mesurées et modèle d'un capteur. Lit le cache, sans appel réseau
+   * supplémentaire.
+   *
+   * Note : microspot n'expose que les 6 polluants diffusés.
+   */
   async fetchSiteVariables(siteId: string): Promise<{
-    variables: Record<
-      string,
-      { label: string; code_iso: string; en_service: boolean }
-    >;
+    variables: Record<string, StationVariable>;
     sensorModel?: string;
   }> {
     try {
-      // Utiliser le cache au lieu de faire un appel API par site
-      const allSites = await this.getCachedAllSites();
-      const site = allSites.find((s) => s.id_site.toString() === siteId);
+      const devices = await this.getCachedDevices();
+      const device = devices.find((candidate) => candidate.id === siteId);
 
-      if (!site) {
-        console.warn(`Site ${siteId} non trouvé dans le cache`);
+      if (!device) {
+        console.warn(`Capteur ${siteId} non trouvé dans le cache`);
         return { variables: {} };
       }
 
-      // Parser la chaîne de variables (ex: "PM10, PM2.5, Air Pres., Air Temp., Air Hum., PM1")
-      const variablesString = site.variables;
-      const availableVariables: Record<
-        string,
-        { label: string; code_iso: string; en_service: boolean }
-      > = {};
+      const variables: Record<string, StationVariable> = {};
 
-      // Extraire les variables et les mapper vers nos codes de polluants
-      const variableList = variablesString.split(",").map((v) => v.trim());
-
-      for (const variable of variableList) {
-        const pollutantCode = ATMOMICRO_POLLUTANT_MAPPING[variable];
+      for (const variable of device.variables ?? []) {
+        const pollutantCode = POLLUTANT_BY_ISO_CODE[variable.variable_iso_code];
         if (pollutantCode && pollutants[pollutantCode]) {
-          availableVariables[pollutantCode] = {
+          variables[pollutantCode] = {
             label: pollutants[pollutantCode].name,
-            code_iso: variable,
-            en_service: true, // On suppose que si la variable est listée, elle est en service
+            code_iso: variable.variable_iso_code,
+            // /lists/devices ne liste que les variables effectivement mesurées :
+            // une variable présente est en service.
+            en_service: true,
           };
         }
       }
 
-      // Récupérer le modèle du capteur
-      const sensorModel = site.modele_capteur || undefined;
-
       return {
-        variables: availableVariables,
-        sensorModel,
+        variables,
+        sensorModel: device.model || undefined,
       };
     } catch (error) {
       console.error(
-        "Erreur lors de la récupération des variables du site:",
+        "Erreur lors de la récupération des variables du capteur:",
         error
       );
       throw error;
     }
   }
 
-  // Méthode pour récupérer le pas de temps par défaut d'un capteur
+  /**
+   * Cadence de mesure du capteur, en secondes.
+   *
+   * Lue sur `include=metadata` des observations (cadence CAPTEUR, renseignée
+   * partout) et non sur le `scan_interval` de /lists/devices (cadence par
+   * variable, renseignée sur une poignée de couples seulement).
+   */
   async fetchSensorTimeStep(
     siteId: string,
     pollutant: string
   ): Promise<number | null> {
     try {
-      // Mapping du polluant vers le format AtmoMicro
-      const atmoMicroVariable = this.getAtmoMicroVariable(pollutant);
-      if (!atmoMicroVariable) {
+      const variableIsoCode = this.getVariableIsoCode(pollutant);
+      if (!variableIsoCode) {
         console.warn(`Polluant ${pollutant} non supporté par AtmoMicro`);
         return null;
       }
 
-      // Récupérer les dernières mesures pour ce site et ce polluant
-      const url = `${this.BASE_URL}/mesures/dernieres?id_site=${siteId}&format=json&download=false&nb_dec=0&variable=${atmoMicroVariable}&valeur_brute=false&type_capteur=false&detail_position=false`;
+      const url =
+        `${this.BASE_URL}/observations/latest` +
+        `?aggregation=scan` +
+        `&device_id=${encodeURIComponent(siteId)}` +
+        `&variable=${variableIsoCode}` +
+        `&decimals=0` +
+        `&include=metadata` +
+        `&limit=1`;
+
       const response = await this.makeRequest(url);
 
-      // Vérifier si on a une réponse valide
       if (!response || !Array.isArray(response) || response.length === 0) {
-        console.warn(`Aucune mesure trouvée pour le site ${siteId}`);
+        console.warn(`Aucune mesure trouvée pour le capteur ${siteId}`);
         return null;
       }
 
-      // Extraire le pas de temps (en secondes) de la première mesure
-      const firstMeasure = response[0];
-      const timeStep = firstMeasure.pas_de_temps;
-
-      return typeof timeStep === "number" ? timeStep : null;
+      const scanInterval = (response[0] as MicrospotObservation).scan_interval;
+      return typeof scanInterval === "number" ? scanInterval : null;
     } catch (error) {
       console.error(
         "Erreur lors de la récupération du pas de temps du capteur:",
@@ -655,75 +966,369 @@ export class AtmoMicroService extends BaseDataService {
     }
   }
 
-  // Méthode pour récupérer les coordonnées d'un site AtmoMicro
+  /** Coordonnées à jour d'un capteur, avec repli sur le référentiel. */
   async fetchSiteCoordinates(
     siteId: string
   ): Promise<{ latitude: number; longitude: number } | null> {
     try {
-      // Récupérer les dernières mesures pour obtenir les coordonnées à jour
-      // Utiliser n'importe quel polluant pour récupérer les coordonnées
-      const url = `${this.BASE_URL}/mesures/dernieres?id_site=${siteId}&format=json&download=false&nb_dec=0&variable=PM25&valeur_brute=false&type_capteur=false&detail_position=false`;
+      const url =
+        `${this.BASE_URL}/observations/latest` +
+        `?aggregation=scan` +
+        `&device_id=${encodeURIComponent(siteId)}` +
+        `&decimals=0` +
+        `&limit=1`;
+
       const response = await this.makeRequest(url);
 
-      // Vérifier si on a une réponse valide
-      if (!response || !Array.isArray(response) || response.length === 0) {
-        // Si pas de mesures récentes, essayer avec l'API sites
-        const sitesUrl = `${this.BASE_URL}/sites?format=json&download=false`;
-        const sitesResponse = await this.makeRequest(sitesUrl);
-
-        if (sitesResponse && Array.isArray(sitesResponse)) {
-          const site = sitesResponse.find(
-            (s: AtmoMicroSite) => s.id_site.toString() === siteId
-          );
-          if (site) {
-            return {
-              latitude: site.lat,
-              longitude: site.lon,
-            };
-          }
+      if (Array.isArray(response) && response.length > 0) {
+        const observation = response[0] as MicrospotObservation;
+        if (this.isValidCoordinate(observation.lat, observation.lon)) {
+          return { latitude: observation.lat, longitude: observation.lon };
         }
-
-        console.warn(`Site ${siteId} non trouvé`);
-        return null;
       }
 
-      // Utiliser les coordonnées de la première mesure (les plus récentes)
-      const firstMeasure = response[0];
-      if (firstMeasure.lat && firstMeasure.lon) {
+      // Pas de mesure récente : se rabattre sur la position du référentiel.
+      const devices = await this.getCachedDevices();
+      const device = devices.find((candidate) => candidate.id === siteId);
+
+      if (device && this.isValidCoordinate(device.lat, device.lon)) {
         return {
-          latitude: firstMeasure.lat,
-          longitude: firstMeasure.lon,
+          latitude: device.lat as number,
+          longitude: device.lon as number,
         };
       }
 
+      console.warn(`Capteur ${siteId} non trouvé`);
       return null;
     } catch (error) {
       console.error(
-        "Erreur lors de la récupération des coordonnées du site:",
+        "Erreur lors de la récupération des coordonnées du capteur:",
         error
       );
       return null;
     }
   }
 
-  // Méthode pour récupérer les données historiques d'un site
+  // ---------------------------------------------------------------------------
+  // Historique des localisations
+  // ---------------------------------------------------------------------------
+
+  private static readonly AUTO_LOCATION_NAME_PREFIX = "auto created for device";
+
+  /** Libellés de repli Site A, Site B, … (ordre chronologique de première apparition). */
+  private static siteFallbackLabel(index: number): string {
+    const letter = String.fromCharCode(65 + (index % 26));
+    const cycle = Math.floor(index / 26);
+    return cycle === 0 ? `Site ${letter}` : `Site ${letter}${cycle + 1}`;
+  }
+
+  private isAutoLocationName(name: string | null | undefined): boolean {
+    if (!name) return true;
+    return name
+      .toLowerCase()
+      .startsWith(AtmoMicroService.AUTO_LOCATION_NAME_PREFIX);
+  }
+
+  /**
+   * Agrège des observations (sans gapfill) en séjours par location_id.
+   * Exposée pour les tests unitaires de la logique d'intervalles.
+   */
+  buildLocationStaysFromObservations(
+    observations: MicrospotObservation[],
+    options: {
+      currentLocationId?: string | null;
+      catalog?: Map<string, MicrospotLocation>;
+    } = {}
+  ): DeviceLocationStay[] {
+    const withLocation = observations
+      .filter((o) => o.location_id)
+      .slice()
+      .sort(
+        (a, b) => new Date(a.time).getTime() - new Date(b.time).getTime()
+      );
+
+    if (withLocation.length === 0) {
+      return [];
+    }
+
+    // Détecter chevauchements : même timestamp, deux sites, tous deux mesurés.
+    const byTime = new Map<string, MicrospotObservation[]>();
+    for (const observation of withLocation) {
+      const list = byTime.get(observation.time) ?? [];
+      list.push(observation);
+      byTime.set(observation.time, list);
+    }
+    for (const [time, rows] of byTime) {
+      const measured = rows.filter((r) => this.observationHasMeasure(r));
+      const locationIds = new Set(
+        measured.map((r) => r.location_id).filter(Boolean)
+      );
+      if (locationIds.size > 1) {
+        console.warn(
+          `[AtmoMicro] Chevauchement multi-sites à ${time}: locations=${[
+            ...locationIds,
+          ].join(", ")}`
+        );
+      }
+    }
+
+    // Intervalles contigus le long de la timeline (changement de site = coupure).
+    type OpenInterval = {
+      locationId: string;
+      start: string;
+      end: string;
+      lat: number;
+      lon: number;
+      rawName: string | null;
+    };
+    const rawIntervals: OpenInterval[] = [];
+    let current: OpenInterval | null = null;
+
+    for (const observation of withLocation) {
+      const locationId = observation.location_id!;
+      if (!current || current.locationId !== locationId) {
+        if (current) {
+          rawIntervals.push(current);
+        }
+        current = {
+          locationId,
+          start: observation.time,
+          end: observation.time,
+          lat: observation.lat,
+          lon: observation.lon,
+          rawName: observation.location_name,
+        };
+      } else {
+        current.end = observation.time;
+        // Garder les dernières coords / nom vus sur ce séjour.
+        current.lat = observation.lat;
+        current.lon = observation.lon;
+        if (observation.location_name) {
+          current.rawName = observation.location_name;
+        }
+      }
+    }
+    if (current) {
+      rawIntervals.push(current);
+    }
+
+    // Regrouper par location_id (un site = N intervalles si A→B→A).
+    const firstSeenOrder: string[] = [];
+    const grouped = new Map<
+      string,
+      {
+        intervals: DeviceLocationInterval[];
+        lat: number;
+        lon: number;
+        rawName: string | null;
+      }
+    >();
+
+    for (const interval of rawIntervals) {
+      if (!grouped.has(interval.locationId)) {
+        firstSeenOrder.push(interval.locationId);
+        grouped.set(interval.locationId, {
+          intervals: [],
+          lat: interval.lat,
+          lon: interval.lon,
+          rawName: interval.rawName,
+        });
+      }
+      const entry = grouped.get(interval.locationId)!;
+      entry.intervals.push({ start: interval.start, end: interval.end });
+      entry.lat = interval.lat;
+      entry.lon = interval.lon;
+      if (interval.rawName) {
+        entry.rawName = interval.rawName;
+      }
+    }
+
+    if (grouped.size < 2) {
+      return [];
+    }
+
+    const catalog = options.catalog;
+    const currentLocationId = options.currentLocationId ?? null;
+
+    const stays: DeviceLocationStay[] = firstSeenOrder.map(
+      (locationId, index) => {
+        const entry = grouped.get(locationId)!;
+        const meta = catalog?.get(locationId);
+        const fromCatalog = Boolean(meta);
+        const catalogName = meta?.name?.trim() || null;
+        const useFallback =
+          !catalogName || this.isAutoLocationName(catalogName);
+        const obsFallback = this.isAutoLocationName(entry.rawName);
+
+        const namedLabel =
+          !useFallback && catalogName
+            ? catalogName
+            : !obsFallback && entry.rawName
+              ? entry.rawName
+              : null;
+        const label =
+          namedLabel ?? AtmoMicroService.siteFallbackLabel(index);
+
+        return {
+          locationId,
+          label,
+          lat: meta?.lat ?? entry.lat,
+          lon: meta?.lon ?? entry.lon,
+          intervals: entry.intervals,
+          isCurrent: currentLocationId === locationId,
+          influence: meta?.influence ?? null,
+          typology: meta?.typology ?? null,
+          fromCatalog,
+          rawName: entry.rawName,
+          labelIsFallback: namedLabel === null,
+        };
+      }
+    );
+
+    // Actuel en premier, puis ordre chronologique de première apparition.
+    stays.sort((a, b) => {
+      if (a.isCurrent !== b.isCurrent) {
+        return a.isCurrent ? -1 : 1;
+      }
+      return (
+        firstSeenOrder.indexOf(a.locationId) -
+        firstSeenOrder.indexOf(b.locationId)
+      );
+    });
+
+    return stays;
+  }
+
+  /**
+   * Historique des sites d'un capteur (multi location_id).
+   * Source : observations daily sans gapfill ; enrichissement /lists/locations.
+   */
+  async fetchDeviceLocationHistory(params: {
+    deviceId: string;
+    startDate?: string;
+    endDate?: string;
+  }): Promise<DeviceLocationStay[]> {
+    try {
+      const end = params.endDate
+        ? this.formatDateForHistoricalMode(params.endDate, true)
+        : new Date().toISOString();
+      const start = params.startDate
+        ? this.formatDateForHistoricalMode(params.startDate, false)
+        : new Date(Date.now() - 365 * 24 * 60 * 60 * 1000).toISOString();
+
+      const url =
+        `${this.BASE_URL}/observations` +
+        `?aggregation=daily` +
+        `&device_id=${encodeURIComponent(params.deviceId)}` +
+        `&variable=39` +
+        `&from_date_time=${start}` +
+        `&date_time=${end}` +
+        `&decimals=1` +
+        `&limit=${MAX_LIMIT}`;
+
+      const [response, devices, locations] = await Promise.all([
+        this.makeRequest(url),
+        this.getCachedDevices().catch(() => [] as MicrospotDevice[]),
+        this.getCachedLocations().catch(
+          () => new Map<string, MicrospotLocation>()
+        ),
+      ]);
+
+      if (!response || !Array.isArray(response)) {
+        return [];
+      }
+
+      this.warnIfTruncated(
+        response.length,
+        MAX_LIMIT,
+        `location history (capteur ${params.deviceId})`
+      );
+
+      const device = devices.find((d) => d.id === params.deviceId);
+      return this.buildLocationStaysFromObservations(
+        response as MicrospotObservation[],
+        {
+          currentLocationId: device?.location_id ?? null,
+          catalog: locations,
+        }
+      );
+    } catch (error) {
+      console.error(
+        "Erreur lors de la récupération de l'historique des localisations:",
+        error
+      );
+      return [];
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Séries historiques
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Indique si une observation porte une mesure exploitable (corrigée ou brute).
+   * Les lignes « vides » de gapfill ont value / value_ref / value_raw à null.
+   */
+  private observationHasMeasure(observation: MicrospotObservation): boolean {
+    return (
+      observation.value !== null ||
+      observation.value_ref !== null ||
+      (observation.value_raw !== null && observation.value_raw !== undefined)
+    );
+  }
+
+  /**
+   * Déduplique les observations historiques par timestamp.
+   *
+   * Avec `gapfill=true`, l'API construit une grille temporelle **par
+   * location_id**. Un capteur déplacé (plusieurs sites sur la période, ex.
+   * Neb-033) renvoie donc deux lignes au même `time` : la mesure réelle d'un
+   * site et le null de gapfill de l'autre. Le transformateur du graphique
+   * (`.find()` sur le timestamp) prend la première — souvent le null — ce qui
+   * isole les points (connect: false) : la courbe se trace au début puis
+   * disparaît alors que le survol montre encore les points.
+   */
+  private deduplicateObservationsByTime(
+    observations: MicrospotObservation[]
+  ): MicrospotObservation[] {
+    const byTime = new Map<string, MicrospotObservation>();
+
+    for (const observation of observations) {
+      const existing = byTime.get(observation.time);
+      if (!existing) {
+        byTime.set(observation.time, observation);
+        continue;
+      }
+
+      if (
+        !this.observationHasMeasure(existing) &&
+        this.observationHasMeasure(observation)
+      ) {
+        byTime.set(observation.time, observation);
+      }
+    }
+
+    return Array.from(byTime.values()).sort(
+      (a, b) => new Date(a.time).getTime() - new Date(b.time).getTime()
+    );
+  }
+
+  /** Série temporelle d'un capteur, pour le graphique du panneau de détail. */
   async fetchHistoricalData(params: {
     siteId: string;
     pollutant: string;
     timeStep: string;
     startDate: string;
     endDate: string;
-  }): Promise<Array<{ timestamp: string; value: number; unit: string }>> {
+  }): Promise<HistoricalDataPoint[]> {
     try {
-      // Mapping du polluant vers le format AtmoMicro
-      const atmoMicroVariable = this.getAtmoMicroVariable(params.pollutant);
-      if (!atmoMicroVariable) {
+      const variableIsoCode = this.getVariableIsoCode(params.pollutant);
+      if (!variableIsoCode) {
         console.warn(`Polluant ${params.pollutant} non supporté par AtmoMicro`);
         return [];
       }
 
-      // Configuration du pas de temps
-      const timeStepConfig = this.getAtmoMicroTimeStepConfig(params.timeStep);
+      const timeStepConfig = this.getTimeStepConfig(params.timeStep);
       if (!timeStepConfig) {
         console.warn(
           `Pas de temps ${params.timeStep} non supporté par AtmoMicro`
@@ -731,18 +1336,28 @@ export class AtmoMicroService extends BaseDataService {
         return [];
       }
 
-      // Formater les dates pour AtmoMicro (format YYYY-MM-DDTHH:mm:ss.sssZ)
-      const formattedStartDate = this.formatDateForHistoricalMode(
-        params.startDate,
-        false
-      );
-      const formattedEndDate = this.formatDateForHistoricalMode(
-        params.endDate,
-        true
-      );
+      const from = this.formatDateForHistoricalMode(params.startDate, false);
+      const to = this.formatDateForHistoricalMode(params.endDate, true);
 
-      // Construire l'URL pour les données historiques avec les bons paramètres
-      const url = `${this.BASE_URL}/mesures?id_site=${params.siteId}&format=json&download=false&nb_dec=1&valeur_brute=true&variable=${atmoMicroVariable}&type_capteur=true&aggregation=${timeStepConfig.aggregation}&debut=${formattedStartDate}&fin=${formattedEndDate}`;
+      // corrections_detail (value_n1, is_n1/n2_applied) : exposé par l'API
+      // microspot même sans jeton, demandé pour tous les visiteurs.
+      const includeFields = 'raw_value,corrections_detail';
+
+      const url =
+        `${this.BASE_URL}/observations` +
+        `?aggregation=${timeStepConfig.aggregation}` +
+        `&device_id=${encodeURIComponent(params.siteId)}` +
+        `&variable=${variableIsoCode}` +
+        `&from_date_time=${from}` +
+        `&date_time=${to}` +
+        `&decimals=1` +
+        `&include=${includeFields}` +
+        // gapfill : renvoie tous les pas de temps de la période, pour que le
+        // graphique montre les trous au lieu de relier deux points distants.
+        // Attention : une grille par location_id → doublons si le capteur a
+        // bougé ; voir deduplicateObservationsByTime.
+        `&gapfill=true` +
+        `&limit=${MAX_LIMIT}`;
 
       const response = await this.makeRequest(url);
 
@@ -751,32 +1366,39 @@ export class AtmoMicroService extends BaseDataService {
         return [];
       }
 
-      // Transformer les données historiques. Un pas de temps sans aucune
-      // valeur est un trou dans la courbe, pas un point à 0.
-      const historicalData = response.flatMap((measure: any) => {
-        const {
-          displayValue,
-          correctedValue,
-          rawValue,
-          hasCorrection,
-        } = this.resolveMeasureValues(measure, timeStepConfig.aggregation);
-        if (displayValue === undefined) return [];
-        const value = displayValue;
+      this.warnIfTruncated(
+        response.length,
+        MAX_LIMIT,
+        `observations (capteur ${params.siteId})`
+      );
 
-        return [
-          {
-            timestamp: measure.time,
-            value,
-            unit: measure.unite,
-            // Propriétés pour les données corrigées
-            corrected_value: correctedValue,
-            raw_value: rawValue,
-            has_correction: hasCorrection,
-          },
-        ];
+      const observations = this.deduplicateObservationsByTime(
+        response as MicrospotObservation[]
+      );
+
+      return observations.map((observation) => {
+        const hasCorrection = observation.value !== null;
+        const isN1Applied = observation.is_n1_applied === true;
+
+        return {
+          timestamp: observation.time,
+          // null conservé : un créneau gapfill vide (panne, heure à venir) doit
+          // rester un trou dans le graphique, pas un 0 µg/m³.
+          value: observation.value_ref ?? null,
+          unit: observation.unit,
+          corrected_value: hasCorrection
+            ? observation.value ?? undefined
+            : undefined,
+          raw_value: observation.value_raw ?? undefined,
+          has_correction: hasCorrection,
+          n1_value:
+            isN1Applied && observation.value_n1 != null
+              ? observation.value_n1
+              : undefined,
+          is_n1_applied: observation.is_n1_applied,
+          is_n2_applied: observation.is_n2_applied,
+        };
       });
-
-      return historicalData;
     } catch (error) {
       console.error(
         "Erreur lors de la récupération des données historiques AtmoMicro:",
@@ -786,47 +1408,18 @@ export class AtmoMicroService extends BaseDataService {
     }
   }
 
-  // Méthode pour récupérer les données temporelles pour la visualisation historique
-  async fetchTemporalData(params: {
-    pollutant: string;
-    timeStep: string;
-    startDate: string;
-    endDate: string;
-    sites?: string[]; // Sites spécifiques si nécessaire
-  }): Promise<TemporalDataPoint[]> {
-    // Mapping du polluant vers le format AtmoMicro
-    const atmoMicroVariable = this.getAtmoMicroVariable(params.pollutant);
-    if (!atmoMicroVariable) return [];
-
-    // Configuration du pas de temps
-    const timeStepConfig = this.getAtmoMicroTimeStepConfig(params.timeStep);
-    if (!timeStepConfig) return [];
-
-    // OPTIMISATION : Récupérer directement toutes les mesures historiques
-    // sans passer par la récupération des sites
-    const temporalDataPoints = await this.fetchTemporalDataOptimized({
-      variable: atmoMicroVariable,
-      aggregation: timeStepConfig.aggregation,
-      startDate: params.startDate,
-      endDate: params.endDate,
-      pollutant: params.pollutant,
-      sites: params.sites,
-    });
-
-    return temporalDataPoints;
-  }
-
-  // Fonction pour formater les dates selon les besoins du mode historique
+  /**
+   * Convertit une date de l'UI en ISO 8601 UTC.
+   *
+   * Logique alignée sur src/utils/historicalTimeRange.ts.
+   */
   private formatDateForHistoricalMode(
     dateString: string,
     isEndDate: boolean = false
   ): string {
-    // Vérifier si la chaîne contient une composante horaire
     const hasTimeComponent = /T\d{2}:\d{2}/.test(dateString);
 
     if (!hasTimeComponent) {
-      // Si pas d'heure, traiter comme une date locale (YYYY-MM-DD)
-      // Parser la date locale
       const [year, month, day] = dateString.split("-").map(Number);
 
       if (isNaN(year) || isNaN(month) || isNaN(day)) {
@@ -835,239 +1428,241 @@ export class AtmoMicroService extends BaseDataService {
         );
       }
 
-      // CORRECTION : Créer une date locale d'abord, puis convertir en UTC
-      // Pour la date de début : minuit local = 23h UTC la veille (si UTC+1)
-      // Pour la date de fin : minuit local du jour suivant = 23h UTC du jour sélectionné (si UTC+1)
-      // Exemple : date de fin "02/12/2025" → minuit local du 3 = 23h UTC du 2 décembre
-      // Cela garantit que la date de fin est toujours après la date de début
+      // Date de fin : minuit local du jour suivant, pour couvrir la journée
+      // entière une fois converti en UTC.
       if (isEndDate) {
-        // Date de fin : créer minuit local du jour suivant pour couvrir toute la journée
-        // La conversion en UTC donne 23h UTC du jour sélectionné
-        const localNextDay = new Date(year, month - 1, day + 1, 0, 0, 0, 0);
-        return localNextDay.toISOString();
-      } else {
-        // Date de début : créer minuit local, la conversion en UTC donne automatiquement 23h UTC la veille
-        const localDate = new Date(year, month - 1, day, 0, 0, 0, 0);
-        return localDate.toISOString();
+        return new Date(year, month - 1, day + 1, 0, 0, 0, 0).toISOString();
       }
+
+      return new Date(year, month - 1, day, 0, 0, 0, 0).toISOString();
     }
 
-    // Si la date contient déjà une heure, la préserver telle quelle
-    // C'est le cas pour les périodes prédéfinies (3h, 24h, 7d, 30d) qui arrivent avec l'heure exacte
+    // Heure déjà présente (périodes prédéfinies 3h/24h/7d/30d) : la préserver
+    // telle quelle pour respecter exactement la période demandée.
     const date = new Date(dateString);
     if (isNaN(date.getTime())) {
       throw new Error(`Date invalide: ${dateString}`);
     }
 
-    // Préserver l'heure existante - ne pas forcer à 00:00:00 ou 23:59:59
-    // Cela permet de respecter exactement la période demandée (ex: 24h exactement)
     return date.toISOString();
   }
 
-  // Méthode optimisée pour récupérer les données temporelles historiques
-  private async fetchTemporalDataOptimized(params: {
-    variable: string;
-    aggregation: string;
+  // ---------------------------------------------------------------------------
+  // Mode temporel
+  // ---------------------------------------------------------------------------
+
+  /** Une tranche `/observations` — les appels sont indépendants et parallélisables. */
+  private async fetchTemporalChunk(
+    chunk: { startMs: number; endMs: number },
+    timeStepConfig: TimeStepConfig,
+    variableIsoCode: string
+  ): Promise<MicrospotObservation[]> {
+    const url =
+      `${this.BASE_URL}/observations` +
+      `?aggregation=${timeStepConfig.aggregation}` +
+      `&variable=${variableIsoCode}` +
+      `&from_date_time=${new Date(chunk.startMs).toISOString()}` +
+      `&date_time=${new Date(chunk.endMs).toISOString()}` +
+      `&decimals=1` +
+      // include=raw_value même en mode temporel : sans lui, `value_raw` est
+      // absent et la détection de correction devient impossible.
+      `&include=raw_value` +
+      `&limit=${MAX_LIMIT}`;
+
+    const response = await this.makeRequest(url);
+
+    if (!response || !Array.isArray(response)) {
+      console.warn(
+        `[AtmoMicro] Aucune donnée pour la tranche ${new Date(
+          chunk.startMs
+        ).toISOString()} -> ${new Date(chunk.endMs).toISOString()}`
+      );
+      return [];
+    }
+
+    this.warnIfTruncated(
+      response.length,
+      MAX_LIMIT,
+      `observations (tranche ${new Date(chunk.startMs).toISOString()})`
+    );
+
+    return response as MicrospotObservation[];
+  }
+
+  /** Série de tous les capteurs sur une période, pour l'animation temporelle. */
+  async fetchTemporalData(params: {
+    pollutant: string;
+    timeStep: string;
     startDate: string;
     endDate: string;
-    pollutant: string;
     sites?: string[];
   }): Promise<TemporalDataPoint[]> {
-    const { variable, aggregation, startDate, endDate, pollutant, sites } =
-      params;
+    const variableIsoCode = this.getVariableIsoCode(params.pollutant);
+    if (!variableIsoCode) return [];
 
-    // Diviser la période en tranches pour éviter les timeouts
-    const temporalDataPoints: TemporalDataPoint[] = [];
-    const chunkSize = 30; // 30 jours par tranche (plus efficace que 7 jours)
-    const filterQaqc = featureFlags.hideAtmoMicroStationQaqc;
-    const qaqcStations = await this.getQaqcRefStationsIfEnabled();
+    const timeStepConfig = this.getTimeStepConfig(params.timeStep);
+    if (!timeStepConfig) return [];
 
-    // CORRECTION : Convertir les dates locales en UTC correctement
-    const startDateISO = this.formatDateForHistoricalMode(startDate, false);
-    const endDateISO = this.formatDateForHistoricalMode(endDate, true);
+    const pollutantConfig = pollutants[params.pollutant];
+    if (!pollutantConfig) {
+      console.warn(`Polluant ${params.pollutant} non configuré`);
+      return [];
+    }
 
-    // Parser les dates ISO pour calculer les chunks
-    const start = new Date(startDateISO);
-    const end = new Date(endDateISO);
+    const startISO = this.formatDateForHistoricalMode(params.startDate, false);
+    const endISO = this.formatDateForHistoricalMode(params.endDate, true);
 
-    // Calculer le nombre de tranches
-    const totalDays = Math.ceil(
-      (end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)
+    const start = new Date(startISO);
+    const end = new Date(endISO);
+
+    // La taille de tranche dépend de l'agrégation : l'API plafonne à 50 000
+    // lignes, et une tranche fixe de 30 jours dépasse ce plafond dès l'horaire.
+    const chunkDays = CHUNK_DAYS_BY_AGGREGATION[timeStepConfig.aggregation];
+    const chunkMs = chunkDays * 24 * 60 * 60 * 1000;
+
+    const chunks: Array<{ startMs: number; endMs: number }> = [];
+    for (
+      let chunkStart = start.getTime();
+      chunkStart < end.getTime();
+      chunkStart += chunkMs
+    ) {
+      chunks.push({
+        startMs: chunkStart,
+        endMs: Math.min(chunkStart + chunkMs, end.getTime()),
+      });
+    }
+
+    const observationsByTimestamp = new Map<string, MicrospotObservation[]>();
+    const siteFilter = params.sites ? new Set(params.sites) : null;
+    // Uniquement si le flag QAQC est on (sinon aucun appel locations/stations).
+    const qaqcLocationIds = await this.getQaqcLocationIdsIfEnabled();
+
+    // Les tranches n'ont aucune dépendance entre elles : les lancer ensemble
+    // plutôt qu'en boucle `await` évite de payer N fois la latence (~20 s
+    // chacune). Promise.allSettled conserve le contrat « une tranche en échec
+    // ne condamne pas la période ».
+    const chunkResults = await Promise.allSettled(
+      chunks.map((chunk) =>
+        this.fetchTemporalChunk(chunk, timeStepConfig, variableIsoCode)
+      )
     );
-    const chunks = Math.ceil(totalDays / chunkSize);
 
-
-    // Traiter chaque tranche
-    for (let i = 0; i < chunks; i++) {
-      // CORRECTION : Utiliser UTC pour éviter les décalages de fuseau horaire
-      const chunkStart = new Date(
-        start.getTime() + i * chunkSize * 24 * 60 * 60 * 1000
-      );
-
-      // La tranche finit là où commence la suivante : avec `chunkSize - 1`, il
-      // manquait 24 h à chaque jonction. Le point de jonction, s'il revient
-      // dans les deux tranches, est dédoublonné après la boucle.
-      const chunkEnd = new Date(
-        chunkStart.getTime() + chunkSize * 24 * 60 * 60 * 1000
-      );
-
-      // S'assurer qu'on ne dépasse pas la date de fin
-      if (chunkEnd > end) {
-        chunkEnd.setTime(end.getTime());
+    chunkResults.forEach((result, index) => {
+      if (result.status === "rejected") {
+        const { startMs, endMs } = chunks[index];
+        // Une erreur de parsing JSON signale ici une réponse coupée en cours
+        // de transfert (le serveur répond 200 puis interrompt le flux au-delà
+        // d'une vingtaine de mégaoctets) : c'est un trou dans le graphique.
+        console.warn(
+          `[AtmoMicro] Échec de la tranche ${new Date(
+            startMs
+          ).toISOString()} -> ${new Date(endMs).toISOString()} ` +
+            `— ces pas de temps manqueront au graphique:`,
+          result.reason
+        );
+        return;
       }
 
+      for (const observation of result.value) {
+        if (siteFilter && !siteFilter.has(observation.id)) continue;
 
-      try {
-        // Les dates sont déjà en UTC et formatées correctement, utiliser directement
-        // Pour la première tranche, utiliser les dates exactes formatées
-        // Pour la dernière tranche, utiliser la date de fin exacte
-        const isFirstChunk = i === 0;
-        const isLastChunk = i === chunks - 1;
+        const existing = observationsByTimestamp.get(observation.time);
+        if (existing) {
+          existing.push(observation);
+        } else {
+          observationsByTimestamp.set(observation.time, [observation]);
+        }
+      }
+    });
 
-        const formattedChunkStart = isFirstChunk
-          ? startDateISO // Utiliser la date de début formatée initialement
-          : chunkStart.toISOString();
+    const temporalDataPoints: TemporalDataPoint[] = [];
 
-        const formattedChunkEnd = isLastChunk
-          ? endDateISO // Utiliser la date de fin formatée initialement
-          : chunkEnd.toISOString();
+    for (const [timestamp, observations] of observationsByTimestamp) {
+      const devices: MeasurementDevice[] = [];
+      const qualityLevels: Record<string, number> = {};
+      let totalValue = 0;
+      let validValues = 0;
 
-        // Construire l'URL optimisée selon votre exemple
-        const url = `${this.BASE_URL}/mesures?debut=${formattedChunkStart}&fin=${formattedChunkEnd}&format=json&download=false&nb_dec=0&variable=${variable}&valeur_brute=false&aggregation=${aggregation}&type_capteur=false`;
+      for (const observation of observations) {
+        const displayValue = observation.value_ref;
 
-
-        const response = await this.makeRequest(url);
-
-        if (!response || !Array.isArray(response)) {
-          console.warn(`Aucune donnée pour la tranche ${i + 1}`);
+        if (
+          displayValue === null ||
+          displayValue === undefined ||
+          typeof displayValue !== "number" ||
+          isNaN(displayValue)
+        ) {
           continue;
         }
 
-        // Filtrer par sites si spécifiés
-        const filteredResponse = sites
-          ? response.filter((measure: any) =>
-              sites.includes(measure.id_site.toString())
-            )
-          : response;
-
-        // Grouper les mesures par timestamp
-        const measuresByTimestamp = new Map<string, any[]>();
-
-        filteredResponse.forEach((measure: any) => {
-          const timestamp = measure.time;
-          if (!measuresByTimestamp.has(timestamp)) {
-            measuresByTimestamp.set(timestamp, []);
-          }
-          measuresByTimestamp.get(timestamp)!.push(measure);
-        });
-
-        // Créer les points temporels
-        for (const [timestamp, measures] of measuresByTimestamp) {
-          const devices: MeasurementDevice[] = [];
-          let totalValue = 0;
-          let validValues = 0;
-          const qualityLevels: Record<string, number> = {};
-
-          measures.forEach((measure: any) => {
-            const { displayValue, correctedValue, rawValue, hasCorrection } =
-              this.resolveMeasureValues(measure, aggregation);
-
-            // Ne créer le device que si la valeur est valide
-            if (
-              displayValue === null ||
-              displayValue === undefined ||
-              isNaN(displayValue) ||
-              typeof displayValue !== "number"
-            ) {
-              return;
-            }
-
-            // Même garde que le chemin live (mesures/dernieres) : sans lat/lon
-            // valides Leaflet plante (`latlng is null`) au seek TimeBar.
-            if (!this.isValidCoordinate(measure.lat, measure.lon)) {
-              return;
-            }
-
-            if (filterQaqc) {
-              const qaqcReason = getLegacySiteQaqcExclusionReason({
-                lat: measure.lat,
-                lon: measure.lon,
-                locationName: measure.nom_site,
-                stations: qaqcStations,
-              });
-              if (qaqcReason) {
-                return;
-              }
-            }
-
-            totalValue += displayValue;
-            validValues++;
-
-            const pollutantConfig = pollutants[pollutant];
-            if (!pollutantConfig) {
-              return; // Ignorer si le polluant n'est pas configuré
-            }
-
-            const qualityLevel = getAirQualityLevel(
-              displayValue,
-              pollutantConfig.thresholds
-            );
-
-            // Compter les niveaux de qualité
-            qualityLevels[qualityLevel] =
-              (qualityLevels[qualityLevel] || 0) + 1;
-
-            devices.push({
-              id: measure.id_site.toString(),
-              name: measure.nom_site, // Nom du site directement dans la réponse
-              latitude: measure.lat, // Coordonnées directement dans la réponse
-              longitude: measure.lon, // Coordonnées directement dans la réponse
-              source: this.sourceCode,
-              pollutant: pollutant,
-              value: displayValue,
-              unit: measure.unite,
-              timestamp: measure.time,
-              status: "active",
-              qualityLevel,
-              address: `${measure.nom_site}`, // Adresse simplifiée
-              departmentId: "", // Pas disponible dans cette API
-              corrected_value: correctedValue,
-              raw_value: rawValue,
-              has_correction: hasCorrection,
-            } as MeasurementDevice & {
-              qualityLevel: string;
-              address: string;
-              departmentId: string;
-              corrected_value?: number;
-              raw_value?: number;
-              has_correction?: boolean;
-            });
-          });
-
-          const averageValue = validValues > 0 ? totalValue / validValues : 0;
-
-          temporalDataPoints.push({
-            timestamp,
-            devices,
-            deviceCount: devices.length,
-            averageValue,
-            qualityLevels,
-          });
+        // Aligné sur le fetch live : écarter les observations sans coords valides
+        // (sinon crash Leaflet au seek TimeBar).
+        if (!this.isValidCoordinate(observation.lat, observation.lon)) {
+          continue;
         }
 
-      } catch (error) {
-        // Erreur silencieuse pour cette tranche, continuer avec les autres
-        // Continuer avec les autres tranches même en cas d'erreur
+        if (
+          qaqcLocationIds.size > 0 &&
+          observation.location_id &&
+          qaqcLocationIds.has(String(observation.location_id))
+        ) {
+          continue;
+        }
+
+        totalValue += displayValue;
+        validValues++;
+
+        const qualityLevel = getAirQualityLevel(
+          displayValue,
+          pollutantConfig.thresholds
+        );
+        qualityLevels[qualityLevel] = (qualityLevels[qualityLevel] || 0) + 1;
+
+        const hasCorrection = observation.value !== null;
+        const displayName = this.buildDisplayName({
+          id: observation.id,
+          name: observation.name,
+          locationName: observation.location_name,
+        });
+
+        devices.push({
+          id: observation.id,
+          name: displayName,
+          latitude: observation.lat,
+          longitude: observation.lon,
+          source: this.sourceCode,
+          pollutant: params.pollutant,
+          value: displayValue,
+          unit: observation.unit,
+          timestamp: observation.time,
+          status: "active",
+          qualityLevel,
+          address: displayName,
+          // `influence` n'est pas joint ici : le mode temporel n'affiche pas
+          // l'adresse, et le cache locations n'est pas garanti chargé.
+          departmentId: "",
+          corrected_value: hasCorrection
+            ? observation.value ?? undefined
+            : undefined,
+          raw_value: observation.value_raw ?? undefined,
+          has_correction: hasCorrection,
+        });
       }
+
+      temporalDataPoints.push({
+        timestamp,
+        devices,
+        deviceCount: devices.length,
+        averageValue: validValues > 0 ? totalValue / validValues : 0,
+        qualityLevels,
+      });
     }
 
-    // Trier les points temporels par timestamp
-    const uniquePoints = dedupeTemporalPoints(temporalDataPoints);
-    uniquePoints.sort(
+    temporalDataPoints.sort(
       (a, b) =>
         new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime()
     );
 
-    return uniquePoints;
+    return temporalDataPoints;
   }
 }

@@ -131,10 +131,10 @@ export const MapControlRail: React.FC<MapControlRailProps> = ({
       className={cn(
         "glass-1 absolute z-rail flex animate-rail-in",
         isVertical
-          // Réserve 5rem en bas : la bande instrument (rose des vents et échelle)
-            // occupe l'angle bas-gauche, et sur un viewport court le rail
-            // l'atteindrait — mesuré à 620 px de haut.
-            ? "left-3 top-3 max-h-[calc(100%-5rem)] flex-col items-center"
+          // Réserve le bas (--instrument-reserve + top-3) : la bande instrument (rose des vents empilée sur
+            // l'échelle) occupe l'angle bas-gauche, et sur un viewport court le rail
+            // l'atteindrait.
+            ? "left-3 top-3 max-h-[calc(100%-var(--instrument-reserve)-0.75rem)] flex-col items-center"
           : "bottom-2 left-2 right-2 flex-row items-center",
         // Les `max()` protègent d'une taille de police racine réduite.
         isVertical &&

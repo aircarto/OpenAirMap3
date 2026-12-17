@@ -4,11 +4,11 @@ import {
   StationInfo,
   ComparisonState,
   DeviceLocationStay,
-  AtmoMicroLikeService,
   CenterLocationRequest,
 } from "../../types";
 import { pollutants } from "../../constants/pollutants";
 import { MAX_COMPARISON_STATIONS } from "../../constants/comparison";
+import type { AtmoMicroService } from "../../services/AtmoMicroService";
 import { DataServiceFactory } from "../../services/DataServiceFactory";
 import PanelChartBlock from "../charts/PanelChartBlock";
 import ChartTimeControls from "../controls/ChartTimeControls";
@@ -98,7 +98,7 @@ const ComparisonSidePanel: React.FC<ComparisonSidePanelProps> = ({
   const [showRawData, setShowRawData] = useState(false);
   const hasInitializedPollutant = useRef(false);
   const atmoMicroService = useRef(
-    DataServiceFactory.getService('atmoMicro') as AtmoMicroLikeService
+    DataServiceFactory.getService('atmoMicro') as AtmoMicroService
   ).current;
   const [staysByStation, setStaysByStation] = useState<
     Record<string, DeviceLocationStay[]>
@@ -471,10 +471,7 @@ const ComparisonSidePanel: React.FC<ComparisonSidePanelProps> = ({
     const microStations = comparisonState.comparedStations.filter(
       (s) => s.source === 'atmoMicro'
     );
-    if (
-      microStations.length === 0 ||
-      typeof atmoMicroService.fetchDeviceLocationHistory !== 'function'
-    ) {
+    if (microStations.length === 0) {
       setStaysByStation({});
       return;
     }
@@ -482,7 +479,7 @@ const ComparisonSidePanel: React.FC<ComparisonSidePanelProps> = ({
     let cancelled = false;
     Promise.all(
       microStations.map(async (station) => {
-        const stays = await atmoMicroService.fetchDeviceLocationHistory!({
+        const stays = await atmoMicroService.fetchDeviceLocationHistory({
           deviceId: station.id,
         });
         return [station.id, stays] as const;

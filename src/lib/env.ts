@@ -73,9 +73,6 @@ export const env = {
   get matomoSiteId() {
     return process.env.NEXT_PUBLIC_MATOMO_SITE_ID;
   },
-  get useMicrospotApi() {
-    return process.env.NEXT_PUBLIC_USE_MICROSPOT_API;
-  },
   get hideAtmoMicroStationQaqc() {
     return process.env.NEXT_PUBLIC_HIDE_ATMOMICRO_STATION_QAQC;
   },

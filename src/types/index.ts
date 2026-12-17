@@ -316,16 +316,6 @@ export const ATMOREF_POLLUTANT_MAPPING: Record<string, string> = {
   "68": "pm1", // PM1
 };
 
-// Mapping des variables AtmoMicro vers nos codes de polluants
-export const ATMOMICRO_POLLUTANT_MAPPING: Record<string, string> = {
-  "PM2.5": "pm25",
-  PM10: "pm10",
-  PM1: "pm1",
-  NO2: "no2",
-  O3: "o3",
-  SO2: "so2",
-};
-
 // Types pour le side panel et les données historiques
 export interface HistoricalDataPoint {
   timestamp: string;
@@ -447,54 +437,8 @@ export interface ComparisonState {
   failedStationIds?: string[];
 }
 
-// Types spécifiques pour AtmoMicro
-export interface AtmoMicroSite {
-  id_site: number;
-  nom_site: string;
-  type_site: string;
-  influence: string;
-  lon: number;
-  lat: number;
-  code_station_commun: string | null;
-  date_debut_site: string;
-  date_fin_site: string;
-  alti_mer: number | null;
-  alti_sol: number | null;
-  id_campagne: number;
-  nom_campagne: string;
-  id_capteur: number;
-  marque_capteur: string;
-  modele_capteur: string;
-  variables: string;
-}
-
-export interface AtmoMicroMeasure {
-  id_site: number;
-  nom_site: string;
-  variable: string;
-  time: string;
-  lat: number;
-  lon: number;
-  id_pas_de_temps: number;
-  pas_de_temps: number;
-  valeur: number | null; // Valeur corrigée (null hors agrégation horaire)
-  valeur_ref: number | null; // Meilleure valeur : corrigée si disponible, sinon brute
-  valeur_brute?: number; // Valeur brute (absente si valeur_brute=false dans la requête)
-  marque_capteur: string;
-  modele_capteur: string;
-  coef_corr: number | null; // Coefficient de correction
-  biais_corr: number | null; // Biais de correction
-  unite: string;
-  code_etat: string;
-}
-
 // =====================================================
-// Types spécifiques pour l'API microspot (nouvelle API microcapteurs)
-//
-// Cette API remplace https://api.atmosud.org/observations/capteurs. Elle lit
-// directement la base du prestataire, là où l'ancienne passait par une base
-// intermédiaire — d'où des identifiants sans correspondance avec `id_site`,
-// qui n'était qu'un auto-incrément de cette base intermédiaire.
+// Types spécifiques pour l'API microspot (microcapteurs AtmoSud)
 //
 // Le modèle est le CAPTEUR (`id`), pas le site : un capteur déménage, un site
 // non. Le site est en colonne (`location_id`), et peut être absent.
@@ -646,59 +590,6 @@ export interface MicrospotStatusCode {
   id: string;
   label: string | null;
   description: string | null;
-}
-
-/**
- * Contrat commun aux deux implémentations AtmoMicro (ancienne API et microspot).
- *
- * Permet aux appelants de transtyper vers une interface plutôt que vers une
- * classe concrète, et rend visible au compilateur `isMeasuresUnavailableIncident`,
- * aujourd'hui appelée par duck-typing dans useAirQualityData.
- */
-export interface AtmoMicroLikeService {
-  fetchData(params: DataFetchParams): Promise<MeasurementDevice[]>;
-
-  fetchSiteVariables(siteId: string): Promise<{
-    variables: Record<string, StationVariable>;
-    sensorModel?: string;
-  }>;
-
-  fetchSensorTimeStep(
-    siteId: string,
-    pollutant: string
-  ): Promise<number | null>;
-
-  fetchSiteCoordinates(
-    siteId: string
-  ): Promise<{ latitude: number; longitude: number } | null>;
-
-  fetchHistoricalData(params: {
-    siteId: string;
-    pollutant: string;
-    timeStep: string;
-    startDate: string;
-    endDate: string;
-  }): Promise<HistoricalDataPoint[]>;
-
-  /**
-   * Sites successifs d'un capteur (multi location_id). Optionnel : l'ancienne
-   * API AtmoMicro n'a pas d'équivalent et peut renvoyer [].
-   */
-  fetchDeviceLocationHistory?(params: {
-    deviceId: string;
-    startDate?: string;
-    endDate?: string;
-  }): Promise<DeviceLocationStay[]>;
-
-  fetchTemporalData(params: {
-    pollutant: string;
-    timeStep: string;
-    startDate: string;
-    endDate: string;
-    sites?: string[];
-  }): Promise<TemporalDataPoint[]>;
-
-  isMeasuresUnavailableIncident(): boolean;
 }
 
 export interface TemporalDataPoint {

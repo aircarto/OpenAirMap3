@@ -174,8 +174,24 @@
 
   /* Hauteur réservée sous la TimeBar pour l'attribution Leaflet. */
   --attribution-inset: 1.65rem;
-  /* Emprise gauche de la bande instrument (boussole + échelle) : 0 hors md,
-     pour que la TimeBar s'aligne à droite de ce groupe au lieu de passer dessous. */
+
+  /* ── Bande instrument (boussole empilée sur l'échelle, angle bas-gauche) ───
+     Seule source de ces dimensions : la boussole, l'échelle, la TimeBar et la
+     hauteur maximale du rail s'en déduisent. L'échelle est en px car Leaflet
+     calcule sa longueur en px (maxWidth de ScaleControl, 120 + rembourrage). */
+  --instrument-left: 0.75rem;
+  --instrument-gap: 0.5rem;
+  --scale-height: 31px;
+  --scale-max-width: 140px;
+  --compass-height: 2.75rem;
+  /* Bas de la boussole, mesuré depuis le bas de la bande */
+  --compass-offset: calc(var(--scale-height) + var(--instrument-gap));
+  /* Hauteur que le rail doit laisser libre sous lui */
+  --instrument-reserve: calc(
+    var(--attribution-inset) + var(--compass-offset) + var(--compass-height) +
+      var(--instrument-gap)
+  );
+  /* Emprise à gauche de la TimeBar : 0 hors md, où la boussole est masquée. */
   --instrument-band: 0px;
 
   /* ── Mouvement ────────────────────────────────────────────────────────── */
@@ -337,20 +353,92 @@ html {
 
 /* En BAS à gauche, il n'y a pas de rail à contourner : il n'occupe que le haut du
    bord gauche, et sa hauteur maximale réserve cette bande. L'échelle se place donc
-   dans l'angle, juste après la rose des vents — dont la largeur n'est réservée que
-   là où elle est affichée, puisqu'elle disparaît sous md. */
+   dans l'angle, la rose des vents empilée au-dessus d'elle dès md. */
 .leaflet-bottom.leaflet-left {
   margin-inline-start: 0;
 }
 
 @media (min-width: 768px) {
   .leaflet-bottom.leaflet-left {
-    margin-inline-start: 3.75rem;
+    margin-inline-start: var(--instrument-left);
+  }
+
+  .leaflet-control-scale {
+    height: var(--scale-height);
   }
 
   :root {
-    /* left-3 + boussole ~2.25rem + gouttière + échelle (~8.75rem) + 0.5rem */
-    --instrument-band: 13.5rem;
+    --instrument-band: calc(
+      var(--instrument-left) + var(--scale-max-width) + var(--instrument-gap)
+    );
+  }
+}
+
+/* ── TimeBar ───────────────────────────────────────────────────────────────
+   Le curseur passe avant les informations secondaires. Seuils sur la largeur
+   INTERNE de la barre (hors rembourrage, 20 px) : un panneau latéral peut la
+   réduire de moitié sans que la largeur de l'écran change. En rem, pour suivre
+   la taille de police choisie dans le navigateur, comme les boutons. */
+.timebar {
+  container: timebar / inline-size;
+}
+
+.timebar-slot,
+.timebar-text,
+.timebar-bound,
+.timebar-badge {
+  display: none;
+}
+
+@container timebar (min-width: 28.75rem) {
+  .timebar-slot {
+    display: block;
+  }
+}
+
+@container timebar (min-width: 36.25rem) {
+  .timebar-text {
+    display: inline;
+  }
+
+  .timebar-icon {
+    display: none;
+  }
+}
+
+@container timebar (min-width: 50rem) {
+  .timebar-bound {
+    display: block;
+  }
+}
+
+@container timebar (min-width: 56.25rem) {
+  .timebar-badge {
+    display: inline;
+  }
+}
+
+/* ── Légende des seuils ────────────────────────────────────────────────────
+   Libellés courts tant que les complets ne tiennent pas sur une ligne. Seuil
+   calé sur la langue la plus longue, l'italien (659 px à 16 px de police). Sous
+   lg, la légende est verticale et toujours en court. */
+.map-legend-full {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .map-legend {
+    container: map-legend / inline-size;
+  }
+}
+
+@container map-legend (min-width: 42.5rem) {
+  .map-legend-short {
+    display: none;
+  }
+
+  .map-legend-full {
+    display: inline;
   }
 }
 
@@ -722,8 +810,8 @@ html {
 /* ── Échelle de la carte ───────────────────────────────────────────────────
    Reste un contrôle Leaflet : le calcul de la distance dépend du zoom et de la
    latitude, le réimplémenter en React n'apporterait rien. Elle adopte en
-   revanche la surface glass-3 du reste du chrome, et s'adosse à --rail-inset
-   plus la largeur de la rose des vents pour former une bande continue. */
+   revanche la surface glass-3 du reste du chrome, et se place dans l'angle,
+   sous la rose des vents. */
 .leaflet-control-scale {
   background: rgb(var(--glass-tint) / var(--glass-3-alpha)) !important;
   backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)) !important;
@@ -804,7 +892,7 @@ html {
   display: none !important;
 }
 
-/* Échelle + boussole : même bas que la TimeBar, à gauche du --instrument-band.
+/* Échelle : même bas que la TimeBar, dans --instrument-band, sous la boussole.
    Attribution : sous la TimeBar, au-dessus du rail horizontal. */
 .leaflet-bottom.leaflet-left {
   bottom: calc(
@@ -834,7 +922,7 @@ html {
     overflow: visible !important;
   }
 
-  [data-tour="global-legend"] {
+  .map-legend {
     right: 0.5rem !important;
     bottom: calc(
       var(--rail-bottom-inset, 0px) + var(--timebar-inset, 0px) + env(safe-area-inset-bottom, 0px) + 0.5rem
