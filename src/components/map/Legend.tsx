@@ -35,9 +35,11 @@ const Legend: React.FC<LegendProps> = ({
     // Mobile : à droite, au-dessus de l'encart d'attribution.
     // Desktop : réellement centrée sur la colonne carte. Le rail n'occupe que le
     // haut du bord gauche, il n'y a donc rien à compenser en bas — ce que faisait
-    // approximativement le `ml-[-20px]` d'origine. La largeur maximale l'empêche
+    // approximativement le `ml-[-20px]` d'origine. La largeur réservée l'empêche
     // de passer sous la bande instrument à gauche et la colonne de stats à droite.
-    return "absolute right-2 bottom-[calc(var(--rail-bottom-inset,0px)+var(--timebar-inset,0px)+0.75rem)] md:bottom-[calc(var(--rail-bottom-inset,0px)+var(--timebar-inset,0px)+0.75rem)] lg:right-auto lg:left-1/2 lg:-translate-x-1/2 lg:max-w-[calc(100%-26rem)]";
+    // `w` et non `max-w` : un absolu ancré à `left: 50%` se replie sur la moitié
+    // de la carte, d'où une légende sur deux lignes même avec de la place.
+    return "absolute right-2 bottom-[calc(var(--rail-bottom-inset,0px)+var(--timebar-inset,0px)+0.75rem)] md:bottom-[calc(var(--rail-bottom-inset,0px)+var(--timebar-inset,0px)+0.75rem)] lg:right-auto lg:left-1/2 lg:-translate-x-1/2 lg:w-[calc(100%-26rem)]";
   };
 
   const visibilityClass =
@@ -49,10 +51,14 @@ const Legend: React.FC<LegendProps> = ({
 
   return (
     <div
-      className={`${getLegendPosition()} z-map-info transition-all duration-300 ease-in-out max-w-[95vw] md:max-w-none ${visibilityClass}`}
-      data-tour="global-legend"
+      className={`map-legend pointer-events-none ${getLegendPosition()} z-map-info transition-all duration-300 ease-in-out max-w-[95vw] md:max-w-none ${visibilityClass}`}
     >
-      <div className="glass-3 rounded-[var(--r-md)] px-2 py-1.5 lg:px-3 lg:py-2">
+      {/* Le conteneur peut être plus large que l'encart visible : lui seul capte
+          le pointeur et porte l'ancre du tutoriel. */}
+      <div
+        className="glass-3 pointer-events-auto rounded-[var(--r-md)] px-2 py-1.5 lg:mx-auto lg:w-fit lg:px-3 lg:py-2"
+        data-tour="global-legend"
+      >
         {/* Grille des seuils - verticale sur mobile et petits écrans, horizontale sur grands écrans */}
         <div className="flex flex-col gap-1 lg:flex-row lg:flex-wrap lg:gap-2 lg:justify-center">
           {legendItems.map((item) => (
@@ -73,8 +79,8 @@ const Legend: React.FC<LegendProps> = ({
 
               {/* Texte - RTL uniquement sur le texte */}
               <span className="text-[10px] lg:text-xs font-medium whitespace-nowrap text-[color:var(--fg)]" dir={isRtl ? "rtl" : "ltr"}>
-                <span className="lg:hidden">{item.shortLabel}</span>
-                <span className="hidden lg:inline">{item.label}</span>
+                <span className="map-legend-short">{item.shortLabel}</span>
+                <span className="map-legend-full">{item.label}</span>
               </span>
 
               {/* Tooltip au hover - grands écrans uniquement */}
