@@ -138,8 +138,9 @@ test.describe("Surfaces flottantes de la carte", () => {
         geo.rail!.bottom,
         `À ${height}px de haut, le rail atteint la bande instrument`
       ).toBeLessThan(geo.compass!.top);
-      // échelle après la rose des vents, sans chevauchement
-      expect(geo.scale!.left).toBeGreaterThanOrEqual(geo.compass!.right);
+      // échelle sous la rose des vents, même bord gauche, sans chevauchement
+      expect(geo.scale!.top).toBeGreaterThanOrEqual(geo.compass!.bottom);
+      expect(Math.round(geo.scale!.left)).toBe(Math.round(geo.compass!.left));
     }
   });
 

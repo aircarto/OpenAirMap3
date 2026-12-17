@@ -21,11 +21,13 @@ export const PANEL_EXIT_MS = 300;
  *  élargir le panneau au-delà de sa colonne flex, sinon scroll horizontal.
  */
 const WIDTHS = {
-  // Élargissement modéré pour laisser plus de place au graphique (sacrifie un peu de carte).
+  // Part constante de l'écran, plafonnée : 720 px sur un écran de 1920, 576 px sur
+  // un portable 15,6" à 125 % (1536 px utiles). Des paliers fixes y laissaient au
+  // panneau près de la moitié de la largeur, aux dépens de la carte.
   default:
-    "w-full max-w-full min-w-0 shrink-0 sm:w-[320px] md:w-[420px] lg:w-[680px] xl:w-[720px]",
+    "w-full max-w-full min-w-0 shrink-0 sm:w-[320px] md:w-[clamp(26.25rem,37.5vw,45rem)]",
   compact:
-    "w-full max-w-full min-w-0 shrink-0 sm:w-[340px] md:w-[420px] lg:w-[480px] xl:w-[520px]",
+    "w-full max-w-full min-w-0 shrink-0 sm:w-[340px] md:w-[clamp(26.25rem,37.5vw,32.5rem)]",
 } as const;
 
 /** Classes body pour les panneaux centrés sur le graphique (flex + scroll). */

@@ -342,7 +342,9 @@ const MapTimeBar: React.FC<MapTimeBarProps> = ({
       aria-label={t('timeBar.regionLabel')}
       aria-busy={loading || undefined}
       className={cn(
-        'glass-1 pointer-events-auto absolute z-map-search',
+        // `timebar` : conteneur CSS. Ce qui s'affiche dépend de la largeur de la
+        // barre et non de l'écran, qu'un panneau latéral ampute (cf. index.css).
+        'timebar glass-1 pointer-events-auto absolute z-map-search',
         'right-2',
         'flex items-center gap-1 px-2 py-1 sm:gap-1.5 sm:px-2.5',
         loading && 'opacity-90'
@@ -380,9 +382,9 @@ const MapTimeBar: React.FC<MapTimeBarProps> = ({
                   : 'border-gray-200/80 bg-white/80 text-[color:var(--fg)] hover:bg-white'
               )}
             >
-              <span className="hidden sm:inline">{t('timeBar.period')}</span>
+              <span className="timebar-text">{t('timeBar.period')}</span>
               <svg
-                className="h-4 w-4 sm:hidden"
+                className="timebar-icon h-4 w-4"
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="currentColor"
@@ -486,7 +488,7 @@ const MapTimeBar: React.FC<MapTimeBarProps> = ({
       <div className="flex min-w-0 flex-1 items-center gap-0.5 sm:gap-1">
         <span
           data-testid="map-timebar-bound-start"
-          className="hidden w-[3.25rem] shrink-0 text-right text-[10px] font-medium tabular-nums leading-tight text-[color:var(--fg-muted)] sm:block"
+          className="timebar-bound w-[3.25rem] shrink-0 text-right text-[10px] font-medium tabular-nums leading-tight text-[color:var(--fg-muted)]"
           title={startBoundLabel}
         >
           {startBoundLabel}
@@ -600,7 +602,7 @@ const MapTimeBar: React.FC<MapTimeBarProps> = ({
 
         <span
           data-testid="map-timebar-bound-end"
-          className="hidden w-[3.25rem] shrink-0 text-left text-[10px] font-medium tabular-nums leading-tight text-[color:var(--fg-muted)] sm:block"
+          className="timebar-bound w-[3.25rem] shrink-0 text-left text-[10px] font-medium tabular-nums leading-tight text-[color:var(--fg-muted)]"
           title={endBoundLabel}
         >
           {endBoundLabel}
@@ -608,7 +610,7 @@ const MapTimeBar: React.FC<MapTimeBarProps> = ({
 
         {/* Créneau courant — seule info horaire primaire */}
         <p
-          className="hidden min-w-[4.5rem] shrink-0 text-center text-[11px] font-semibold tabular-nums text-[color:var(--fg)] md:block"
+          className="timebar-slot min-w-[4.5rem] shrink-0 text-center text-[11px] font-semibold tabular-nums text-[color:var(--fg)]"
           data-testid="map-timebar-label"
           aria-live={isPlaying ? 'polite' : 'off'}
         >
@@ -725,7 +727,7 @@ const MapTimeBar: React.FC<MapTimeBarProps> = ({
           <span
             data-testid="map-timebar-badge"
             className={cn(
-              'hidden shrink-0 rounded-sm px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide lg:inline',
+              'timebar-badge shrink-0 rounded-sm px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide',
               badge === 'live' &&
                 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200/80',
               badge === 'past' &&
@@ -747,6 +749,7 @@ const MapTimeBar: React.FC<MapTimeBarProps> = ({
           onClick={onGoLive}
           disabled={controlsDisabled}
           aria-pressed={mode === 'live'}
+          aria-label={t('timeBar.now')}
           data-testid="map-timebar-now"
           className={cn(
             'inline-flex h-11 shrink-0 items-center gap-1.5 rounded-[var(--r-md)] px-2.5 text-xs font-semibold',
@@ -766,7 +769,7 @@ const MapTimeBar: React.FC<MapTimeBarProps> = ({
                 : 'bg-gray-400'
             )}
           />
-          <span className="hidden sm:inline">{t('timeBar.now')}</span>
+          <span className="timebar-text">{t('timeBar.now')}</span>
         </button>
       </div>
     </section>

@@ -41,13 +41,12 @@ Fichier cle: `src/services/AtmoMicroService.ts`
 
 Dans `fetchData(params)`:
 
-1. Mapping polluant interne via `getAtmoMicroVariable(params.pollutant)`.
+1. Code ISO de la variable via `getVariableIsoCode(params.pollutant)`.
    - Supporte: `pm25`, `pm10`, `pm1`, `no2`, `o3`, `so2`.
    - Sinon: warning + retour `[]`.
-2. Mapping pas de temps via `getAtmoMicroTimeStepConfig(params.timeStep)`.
-   - Supporte: `instantane`, `deuxMin`, `quartHeure`, `heure`.
-   - `jour` non supporte.
-   - Si non supporte: warning + retour `[]`.
+2. Agregation et delai via `getTimeStepConfig(params.timeStep)`.
+   - Supporte: `instantane`, `deuxMin`, `quartHeure`, `heure`, `jour`.
+   - Sinon: warning + retour `[]`.
 
 Impact affichage:
 - Si un de ces 2 mappings echoue, aucun device AtmoMicro n'est produit, donc aucun marqueur AtmoMicro.
@@ -55,28 +54,26 @@ Impact affichage:
 ## Etape 4 - Requetes API AtmoMicro
 Fichier cle: `src/services/AtmoMicroService.ts`
 
-Deux appels en parallele:
-- `fetchSites(variable)`:
-  - utilise un cache statique de sites (`getCachedAllSites()`)
-  - filtre les sites selon la variable mesuree
-- `fetchMeasures(variable, aggregation, delais)`:
-  - appelle `/mesures/dernieres` avec l'agregation et le delai derives du pas de temps
+Trois appels en parallele:
+- `fetchLatestObservations(...)`: `/observations/latest`, avec l'agregation et le delai derives du pas de temps
+- `getCachedDevices()`: `/lists/devices` (cache 30 min), filtre ensuite par `filterDevicesByVariable()`
+- `getCachedLocations()`: `/lists/locations` (cache 30 min), pour `influence` et le filtre QAQC
 
-Si une reponse est absente/invalide:
-- warning "Aucune donnee recue d'AtmoMicro"
-- retour `[]`
+Si un appel echoue:
+- `/observations/latest`: les capteurs restent affiches en gris et l'incident est signale (`isMeasuresUnavailableIncident()`), ce qui declenche le bandeau. Une reponse vide (`204`) n'est pas un incident.
+- `/lists/devices`: pas de marqueurs gris, seuls les capteurs avec mesure sont affiches
+- `/lists/locations`: pas d'`influence` dans l'adresse
 
 ## Etape 5 - Construction des `MeasurementDevice`
 Fichier cle: `src/services/AtmoMicroService.ts`
 
 Le service construit 2 categories:
 
-### 5.1 Sites avec mesure recente -> `status: "active"`
-Pour chaque mesure:
-- recupere le site associe
-- calcule `displayValue`
-  - si `quart-horaire`: `valeur_ref ?? valeur_brute ?? valeur ?? 0`
-  - sinon: `valeur ?? valeur_brute`
+### 5.1 Capteurs avec mesure recente -> `status: "active"`
+Pour chaque observation:
+- ecarte le capteur si ses coordonnees sont invalides, ou s'il est en co-location sur une station de reference (flag `hideAtmoMicroStationQaqc`)
+- laisse le capteur passer en gris (5.2) si `value_ref` est nulle ou si la mesure n'est pas dans le creneau affiche (`isInLiveSlot`)
+- `displayValue` = `value_ref` (valeur corrigee sinon brute), quel que soit le pas de temps
 - calcule `qualityLevel` avec `getAirQualityLevel(displayValue, thresholdsPolluant)`
 - cree un `MeasurementDevice` avec:
   - `status: "active"`
@@ -84,12 +81,18 @@ Pour chaque mesure:
   - `qualityLevel`: niveau calcule
   - infos correction (`has_correction`, `corrected_value`, `raw_value`)
 
-### 5.2 Sites sans mesure recente -> `status: "inactive"`
-Pour chaque site sans mesure:
-- cree un `MeasurementDevice` avec:
+### 5.2 Capteurs sans mesure recente -> `status: "inactive"`
+Pour chaque capteur de `/lists/devices` qui mesure le polluant et n'a pas ete traite en 5.1:
+- ecarte le capteur s'il n'a pas de `location_id` (campagne courante non diffusable), si ses coordonnees sont invalides ou s'il est en co-location QAQC
+- sinon cree un `MeasurementDevice` avec:
   - `status: "inactive"`
   - `value: 0`
   - `qualityLevel: "default"`
+
+### 5.3 Journal des capteurs ecartes
+Avec `NEXT_PUBLIC_HISTORICAL_MODE_LOGS=true` (au build), la console liste les capteurs ecartes et la raison:
+- `[AtmoMicro][EXCLUDED]`: le capteur ne mesure pas le polluant
+- `[AtmoMicro][POST_FILTER_EXCLUDED]`: coordonnees, site absent ou QAQC
 
 Impact affichage:
 - Les capteurs sans mesure recente sont explicitement forces vers un rendu "par defaut".
@@ -149,7 +152,7 @@ Pour AtmoMicro (`source = atmoMicro`), la base est:
 
 ### A. Marqueur par defaut (`default`)
 Un capteur AtmoMicro est rendu en `default` si au moins une de ces conditions est vraie:
-- `status !== "active"` (cas typique: site sans mesure recente -> `inactive`)
+- `status !== "active"` (cas typique: capteur sans mesure recente -> `inactive`)
 - `value` est `null`
 - `value` est `undefined`
 - `value` est `NaN`
@@ -157,7 +160,7 @@ Un capteur AtmoMicro est rendu en `default` si au moins une de ces conditions es
 - `qualityLevel` absent alors que `hasValidValue` est faux (fallback `default`)
 
 Cas frequent:
-- Les sites sans mesure recente sont construits en `inactive` + `qualityLevel: default` dans le service.
+- Les capteurs sans mesure recente sont construits en `inactive` + `qualityLevel: default` dans le service.
 
 ### B. Marqueur par seuil (colore)
 Un capteur AtmoMicro est rendu avec un niveau `bon` a `extrMauvais` si:
@@ -168,11 +171,11 @@ Un capteur AtmoMicro est rendu avec un niveau `bon` a `extrMauvais` si:
 Le niveau exact depend:
 - du polluant selectionne
 - de ses seuils dans `constants/pollutants.ts`
-- de la valeur retenue (`displayValue`) selon l'agregation
+- de la valeur retenue (`displayValue`, soit `value_ref`)
 
 ## Particularites AtmoMicro a connaitre
 
-- En `quartHeure`, la valeur affichee privilegie `valeur_ref` (puis fallback).
+- La valeur affichee est toujours `value_ref`: corrigee si une correction existe, sinon brute.
 - L'indicateur visuel de correction (petit badge bleu) est affiche si:
   - `device.source === "atmoMicro"`
   - `device.has_correction === true`
@@ -186,19 +189,19 @@ Le niveau exact depend:
 - "Je ne vois aucun marqueur AtmoMicro"
   - Cause probable: polluant/pas de temps non supporte par AtmoMicro, ou source non selectionnee/mal mappee.
 - "Le niveau de couleur ne correspond pas a ce que j'attends"
-  - Cause probable: seuils du polluant courant differents de l'hypothese metier, ou `displayValue` issue de `valeur_ref` en quart-horaire.
+  - Cause probable: seuils du polluant courant differents de l'hypothese metier.
 - "Le chiffre affiche ne correspond pas a la couleur attendue"
-  - Cause probable: confusion entre valeur brute, corrigee et valeur affichee (`displayValue`) selon l'agregation.
+  - Cause probable: confusion entre valeur brute (`value_raw`), corrigee (`value`) et affichee (`value_ref`).
 
 ## Checklist de debug rapide
 
 1. Verifier la source:
    - `selectedSources` contient `atmoMicro` (ou mapping correct via `communautaire.*` si applicable).
 2. Verifier compatibilite:
-   - polluant supporte par `getAtmoMicroVariable`.
-   - pas de temps supporte par `getAtmoMicroTimeStepConfig`.
+   - polluant supporte par `getVariableIsoCode`.
+   - pas de temps supporte par `getTimeStepConfig`.
 3. Verifier payload mesures:
-   - presence de `valeur`, `valeur_brute`, `valeur_ref`, `time`, `lat`, `lon`.
+   - presence de `value`, `value_raw`, `value_ref`, `time`, `lat`, `lon`.
 4. Verifier transformation service:
    - `status` (`active` vs `inactive`)
    - `value` final (`displayValue`)
@@ -220,7 +223,7 @@ flowchart TD
   load --> service[AtmoMicroService fetchData]
   service --> validate{polluant et pas de temps supportes}
   validate -->|non| noData[Retour tableau vide]
-  validate -->|oui| api[Appels sites + mesures]
+  validate -->|oui| api[Appels observations + capteurs + sites]
   api --> build[Construction MeasurementDevice]
   build --> active{status active et value numerique valide}
   active -->|non| defaultMarker[qualityLevel final = default]

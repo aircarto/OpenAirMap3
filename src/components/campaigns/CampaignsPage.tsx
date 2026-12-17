@@ -5,7 +5,7 @@ import dynamic from 'next/dynamic';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../auth/AuthContext';
 import { Link } from '../../i18n/navigation';
-import { VARIABLE_ISO_CODES } from '../../services/AtmoMicroV2Service';
+import { VARIABLE_ISO_CODES } from '../../services/AtmoMicroService';
 import { MicrospotCampaignClient } from '../../services/microspot/MicrospotCampaignClient';
 import { resolveCampaignPeriod } from '../../services/microspot/campaignPeriod';
 import {

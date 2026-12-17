@@ -23,10 +23,9 @@ interface ExpertMenuProps {
   onRawDataChange?: (checked: boolean) => void;
   rawDataAvailable?: boolean;
 
-  // Détail des niveaux de correction N1/N2 (AtmoMicroV2)
+  // Détail des niveaux de correction N1/N2 (AtmoMicro)
   showCorrectionLevels?: boolean;
   onCorrectionLevelsChange?: (checked: boolean) => void;
-  correctionLevelsAvailable?: boolean;
 
   // Option fond coloré par seuil (mode daltoniens)
   hideThresholdBackgroundForColorblind?: boolean;
@@ -47,7 +46,6 @@ const ExpertMenu: React.FC<ExpertMenuProps> = ({
   rawDataAvailable = false,
   showCorrectionLevels = false,
   onCorrectionLevelsChange,
-  correctionLevelsAvailable = false,
   hideThresholdBackgroundForColorblind = false,
   onHideThresholdBackgroundForColorblindChange,
   historicalLocked = false,
@@ -59,7 +57,7 @@ const ExpertMenu: React.FC<ExpertMenuProps> = ({
   const activeOptionsCount =
     (showModeling ? 1 : 0) +
     (showRawDataOption && showRawData ? 1 : 0) +
-    (correctionLevelsAvailable && showCorrectionLevels ? 1 : 0) +
+    (showCorrectionLevels ? 1 : 0) +
     (hideThresholdBackgroundForColorblind ? 1 : 0);
 
   return (
@@ -181,8 +179,8 @@ const ExpertMenu: React.FC<ExpertMenuProps> = ({
           </>
         )}
 
-        {/* Détail niveaux de correction N1/N2 (AtmoMicroV2) */}
-        {onCorrectionLevelsChange && correctionLevelsAvailable && (
+        {/* Détail niveaux de correction N1/N2 (AtmoMicro) */}
+        {onCorrectionLevelsChange && (
           <>
             {(onModelingChange || showRawDataOption) && (
               <DropdownMenuSeparator />
@@ -209,7 +207,7 @@ const ExpertMenu: React.FC<ExpertMenuProps> = ({
           <>
             {(onModelingChange ||
               showRawDataOption ||
-              (onCorrectionLevelsChange && correctionLevelsAvailable)) && (
+              onCorrectionLevelsChange) && (
               <DropdownMenuSeparator />
             )}
             <DropdownMenuCheckboxItem

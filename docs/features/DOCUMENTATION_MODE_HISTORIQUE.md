@@ -270,95 +270,18 @@ return currentPoint ? currentPoint.devices : [];
 
 ### 3. Service de Données (`src/services/AtmoMicroService.ts`)
 
-Le service gère la récupération et transformation des données :
+`fetchTemporalData({ pollutant, timeStep, startDate, endDate })` renvoie un `TemporalDataPoint` par horodatage :
 
-```typescript
-export class AtmoMicroService {
-// Récupération optimisée des données historiques
-async fetchTemporalData({
-pollutant,
-timeStep,
-startDate,
-endDate,
-}): Promise<TemporalDataPoint[]> {
-const temporalDataPoints: TemporalDataPoint[] = [];
+1. **Découpage** : la période est coupée en tranches dont la taille dépend du pas de temps (`CHUNK_DAYS_BY_AGGREGATION` : 6 h en scan, 2 jours en 15 min, 8 jours en horaire, 180 jours en journalier), car l'API tronque les réponses trop lourdes.
+2. **Requêtes en parallèle** : une par tranche. Une tranche en échec laisse un trou, sans bloquer les autres.
 
-// Diviser la période en chunks de 30 jours
-const start = new Date(startDate);
-const end = new Date(endDate);
-const chunkSize = 30 * 24 * 60 * 60 * 1000; // 30 jours en ms
+   ```
+   GET https://api-export-prod.uspot.probesys.net/microspot/observations?aggregation=hourly&variable=39&from_date_time=…&date_time=…&decimals=1&include=raw_value&limit=500000
+   ```
 
-for (
-let current = start;
-current < end;
-current = new Date(current.getTime() + chunkSize)
-) {
-const chunkEnd = new Date(
-Math.min(current.getTime() + chunkSize, end.getTime())
-);
-
-const url =
-`https://api.atmosud.org/observations/capteurs/mesures?` +
-`debut=${current.toISOString()}&` +
-`fin=${chunkEnd.toISOString()}&` +
-`format=json&download=false&nb_dec=0&` +
-`variable=${pollutant}&valeur_brute=false&` +
-`aggregation=${timeStep}&type_capteur=false`;
-
-const response = await fetch(url);
-const data = await response.json();
-
-// Grouper par timestamp
-const measuresByTimestamp = new Map<string, AtmoMicroMeasure[]>();
-
-data.mesures.forEach((measure: AtmoMicroMeasure) => {
-const timestamp = measure.time;
-if (!measuresByTimestamp.has(timestamp)) {
-measuresByTimestamp.set(timestamp, []);
-}
-measuresByTimestamp.get(timestamp)!.push(measure);
-});
-
-// Créer les TemporalDataPoint
-for (const [timestamp, measures] of measuresByTimestamp) {
-const devices: MeasurementDevice[] = measures.map((measure) => ({
-id: measure.id_site.toString(),
-name: measure.nom_site,
-latitude: measure.lat,
-longitude: measure.lon,
-value: measure.valeur || 0,
-timestamp: measure.time,
-source: "atmoMicro",
-pollutant: pollutant,
-unit: "µg/m³",
-status: "active" as const,
-qualityLevel: this.calculateQualityLevel(measure.valeur, pollutant),
-}));
-
-temporalDataPoints.push({
-timestamp,
-devices,
-deviceCount: devices.length,
-averageValue: this.calculateAverage(devices),
-qualityLevels: this.calculateQualityLevels(devices),
-});
-}
-}
-
-return temporalDataPoints.sort(
-(a, b) =>
-new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime()
-);
-}
-}
-```
-
-**Explication** :
-
-- **Chunking** : Divise les requêtes pour éviter les timeouts
-- **Grouping** : Regroupe les mesures par timestamp
-- **Transformation** : Convertit les données API en format interne
-- **Tri** : Ordonne chronologiquement les points temporels
+3. **Regroupement** : les observations sont regroupées par `time`.
+4. **Transformation** : chaque observation devient un `MeasurementDevice` (valeur affichée = `value_ref`). Les mesures vides ou sans coordonnées valides sont écartées.
+5. **Tri** : les points sont rangés par ordre chronologique.
 
 ### 4. Composant Principal (`src/App.tsx`)
 
@@ -885,27 +808,9 @@ return 365; // Autres
 };
 ```
 
-### 3. Amélioration des Données AtmoMicro
+### 3. Valeur affichée pour AtmoMicro
 
-Pour l'agrégation **quart-horaire** (15 minutes), le service utilise maintenant `valeur_ref` au lieu de `valeur` :
-
-```typescript
-// Logique de sélection de valeur
-if (aggregation === "quart-horaire") {
-// valeur_ref = meilleure valeur (corrigée si existe, sinon brute)
-displayValue =
-measure.valeur_ref ?? measure.valeur_brute ?? measure.valeur ?? 0;
-} else {
-// Pour horaire et autres : logique existante
-displayValue = measure.valeur ?? measure.valeur_brute;
-}
-```
-
-**Avantages** :
-
-- Plus de valeurs à 0 inappropriées
-- Meilleure qualité des données affichées
-- Utilisation optimale des données corrigées
+Quel que soit le pas de temps, le service affiche `value_ref` : la valeur corrigée si elle existe, sinon la valeur brute. Une `value_ref` nulle signifie qu'il n'y a pas de mesure : le capteur est ignoré pour ce pas de temps, jamais affiché à 0.
 
 ### 4. Gestion d'Erreurs
 
@@ -1099,7 +1004,7 @@ new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime()
 
 **Points clés** :
 
-- Division en chunks de 30 jours (comme AtmoMicro)
+- Division en chunks de 30 jours
 - Récupération préalable des stations pour les coordonnées
 - Tri final par timestamp
 - Logs détaillés pour le debugging
@@ -1223,12 +1128,12 @@ loading: false,
 | Aspect | AtmoRef | AtmoMicro |
 | --------------------- | ----------------------------------- | -------------------------------- |
 | **Type de capteurs** | Stations fixes de référence | Capteurs mobiles |
-| **Endpoint API** | `/observations/stations/mesures` | `/observations/capteurs/mesures` |
+| **Endpoint API** | `/observations/stations/mesures` (API AtmoSud) | `/observations` (API microspot) |
 | **Structure réponse** | `{ mesures: [...] }` | `[...]` (tableau direct) |
-| **Identifiant** | `id_station` (string) | `id_site` (number) |
+| **Identifiant** | `id_station` (string) | `id` du capteur (string) |
 | **Coordonnées** | Dans `stations` séparé | Dans chaque mesure |
-| **Temporalités** | quart-horaire, horaire, journalière | brute, quart-horaire, horaire |
-| **Données corrigées** | Non | Oui (`valeur` vs `valeur_brute`) |
+| **Temporalités** | quart-horaire, horaire, journalière | scan, quarter-hourly, hourly, daily |
+| **Données corrigées** | Non | Oui (`value` vs `value_raw`) |
 
 ### Problèmes Résolus
 
@@ -1328,7 +1233,7 @@ Pour valider les corrections :
 - Vérifier que les nouvelles requêtes utilisent le bon pas de temps
 
 6. **Test données AtmoMicro quart-horaire** :
-- Pas de temps 15 min : Vérifier utilisation de `valeur_ref`
+- Pas de temps 15 min : Vérifier utilisation de `value_ref`
 - Comparer avec pas de temps horaire
 - Vérifier réduction des valeurs à 0
 
@@ -1336,11 +1241,11 @@ Pour valider les corrections :
 
 | Pas de temps | AtmoRef (temporalite) | AtmoMicro (aggregation) |
 | -------------- | ------------------------- | ------------------------ |
-| **instantane** | quart-horaire (délai 181) | brute (délai 181) |
-| **deuxMin** | Non supporté | brute (délai 181) |
-| **quartHeure** | quart-horaire (délai 19) | quart-horaire (délai 19) |
-| **heure** | horaire (délai 64) | horaire (délai 64) |
-| **jour** | journalière (délai 1444) | Non supporté |
+| **instantane** | quart-horaire (délai 181) | scan (délai 181) |
+| **deuxMin** | Non supporté | scan (délai 3) |
+| **quartHeure** | quart-horaire (délai 19) | quarter-hourly (délai 19) |
+| **heure** | horaire (délai 64) | hourly (délai 64) |
+| **jour** | journalière (délai 1444) | daily (délai calculé) |
 
 Cette approche rend le code maintenable, testable et extensible.
 
@@ -1380,7 +1285,7 @@ Cette approche rend le code maintenable, testable et extensible.
 
 #### Améliorations Techniques
 
-- Utilisation de `valeur_ref` pour AtmoMicro en mode quart-horaire
+- Utilisation de la meilleure valeur disponible pour AtmoMicro en mode quart-horaire
 - Réinitialisation intelligente des données lors du changement de pas de temps
 - Validation des périodes avec messages d'erreur appropriés
 - Interface utilisateur plus informative

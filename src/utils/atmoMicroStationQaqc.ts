@@ -9,9 +9,6 @@
  *    on l'ajoute au set.
  * 2. **Repli heuristique** (transitoire) : nom / code FRxxxxx / proximité
  *    < 50 m — à retirer quand `id_site` est généralisé côté API.
- *
- * Ancienne API capteurs (`id_site` numérique historique) : pas de
- * `location_id` microspot — repli via `getLegacySiteQaqcExclusionReason`.
  */
 
 export interface QaqcRefStation {
@@ -222,44 +219,6 @@ export function buildQaqcLocationIdSet(
   }
 
   return ids;
-}
-
-/** Repli ancienne API : un site sans location_id microspot. */
-export type QaqcSiteExclusionReason =
-  | 'code_station_commun FRxxxxx'
-  | QaqcLocationMatchReason;
-
-export function getLegacySiteQaqcExclusionReason(input: {
-  lat?: number | null;
-  lon?: number | null;
-  locationName?: string | null;
-  codeStationCommun?: string | null;
-  stations: QaqcRefStation[];
-}): QaqcSiteExclusionReason | null {
-  if (hasRefStationCode(input.codeStationCommun)) {
-    return 'code_station_commun FRxxxxx';
-  }
-
-  if (
-    input.locationName == null ||
-    typeof input.lat !== 'number' ||
-    typeof input.lon !== 'number'
-  ) {
-    if (hasRefStationCode(input.locationName)) {
-      return 'nom contient code station FRxxxxx';
-    }
-    return null;
-  }
-
-  return getQaqcLocationMatchReason(
-    {
-      id: '',
-      name: input.locationName,
-      lat: input.lat,
-      lon: input.lon,
-    },
-    input.stations
-  );
 }
 
 function parseStationCoords(
