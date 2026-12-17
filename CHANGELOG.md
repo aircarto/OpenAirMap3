@@ -3,6 +3,29 @@
 Toutes les évolutions notables d'OpenAirMap, générées depuis les messages de commit.
 Les nouveautés destinées aux utilisateurs sont présentées dans l'application.
 
+## [4.3.3](https://github.com/aircarto/OpenAirMap3/releases/tag/v4.3.3) — 2026-12-17
+
+### 🐛 Corrections
+
+- **carte** : Panneau ouvert sur un portable, la TimeBar garde son curseur ([#61](https://github.com/aircarto/OpenAirMap3/pull/61))
+- **atmomicro** : Bandeau d'incident stable et limité au temps réel ([#54](https://github.com/aircarto/OpenAirMap3/pull/54))
+
+### ♻️ Refactoring
+
+- **atmomicro** : Retrait de l'ancienne API capteurs ([#55](https://github.com/aircarto/OpenAirMap3/pull/55))
+
+### 📝 Documentation
+
+- **carte** : Feuxdeforet.fr retiré des README ([#56](https://github.com/aircarto/OpenAirMap3/pull/56))
+
+### 🔧 Outillage
+
+- **ci** : Livraison de la preprod et de la prod par Gitea ([#62](https://github.com/aircarto/OpenAirMap3/pull/62))
+- **ci** : Test de démarrage de l'application construite ([#60](https://github.com/aircarto/OpenAirMap3/pull/60))
+- **ci** : Script d'installation de la prod avec retour arrière ([#59](https://github.com/aircarto/OpenAirMap3/pull/59))
+- **ci** : Build de production vérifié sur chaque PR ([#58](https://github.com/aircarto/OpenAirMap3/pull/58))
+- **ci** : Lint, types et tests vérifiés sur chaque PR ([#57](https://github.com/aircarto/OpenAirMap3/pull/57))
+
 ## [4.3.2](https://github.com/aircarto/OpenAirMap3/releases/tag/v4.3.2) — 2026-12-14
 
 ### 🐛 Corrections
