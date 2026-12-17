@@ -1,0 +1,216 @@
+# Livraison de la preprod et de la prod (Gitea Actions).
+#
+# Un push sur preprod ou prod, une fois le miroir GitHub synchronisé, construit
+# l'app, la vérifie, puis l'envoie à la VM. Là, deploy/openairmap-install
+# l'installe et remet la version précédente si la nouvelle ne répond pas.
+# La branche essai/prod-deploy fait tout, sauf l'envoi.
+#
+# Réglages dans Gitea, Paramètres > Actions :
+#   secrets   PREPROD_* et PROD_* : HOST, PORT, USER, SSH_KEY, KNOWN_HOSTS
+#   variables PREPROD_ENV_FILE et PROD_ENV_FILE : le .env du build
+# Côté VM, la clé SSH ne peut lancer que le script d'installation.
+#
+# Gitea 1.21 n'a ni workflow_dispatch ni concurrency : le runner ne prend
+# qu'un job à la fois, et le script de la VM pose un verrou.
+name: Livraison
+
+on:
+  push:
+    branches: [preprod, prod, essai/prod-deploy]
+
+env:
+  # prod, preprod, ou essai (tout sauf l'envoi).
+  CIBLE: ${{ github.ref == 'refs/heads/prod' && 'prod' || github.ref == 'refs/heads/preprod' && 'preprod' || 'essai' }}
+  # Dépôt source, pour lire l'état de sa CI.
+  DEPOT_GITHUB: aircarto/OpenAirMap3
+  TRAVAIL: /tmp/livraison
+
+jobs:
+  livraison:
+    # Seul le runner dédié porte cette étiquette.
+    runs-on: prod-deploy
+    timeout-minutes: 30
+
+    steps:
+      - name: Isolation du runner
+        run: |
+          echo "Cible : $CIBLE ($GITHUB_REF, $GITHUB_SHA)"
+          if [ -e /var/run/docker.sock ]; then
+            echo "ÉCHEC : le job a accès à Docker (docker_host du runner)"
+            exit 1
+          fi
+
+      - name: Récupérer le code
+        # Actions épinglées par SHA : une étiquette comme v4 peut être déplacée.
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          # Tout l'historique et les tags, pour le contrôle de version.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Installer Node 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+
+      # prod ne reçoit qu'une release : le contenu exact d'un tag de main, dont
+      # la CI GitHub est verte. Le commit de release est poussé sur main sans
+      # PR : c'est ici qu'on s'assure qu'il a bien été vérifié.
+      - name: Contrôle de la version
+        if: env.CIBLE != 'preprod'
+        run: |
+          set -euo pipefail
+          probleme() {
+            if [ "$CIBLE" = prod ]; then
+              echo "ÉCHEC : $*"
+              exit 1
+            fi
+            echo "AVERTISSEMENT (essai, sans effet) : $*"
+          }
+          TAG=v$(node -p "require('./package.json').version")
+          if ! git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            probleme "le tag $TAG n'existe pas"
+            exit 0
+          fi
+          COMMIT=$(git rev-parse "$TAG^{commit}")
+          echo "Release $TAG, commit $COMMIT"
+          git diff --quiet "$TAG" HEAD ||
+            probleme "le contenu de $GITHUB_REF diffère de $TAG"
+          git merge-base --is-ancestor "$COMMIT" origin/main ||
+            probleme "$TAG n'est pas dans main"
+          # API publique de GitHub, sans jeton.
+          mkdir -p "$TRAVAIL"
+          if ! curl -fsS --max-time 20 -o "$TRAVAIL/checks.json" \
+            "https://api.github.com/repos/$DEPOT_GITHUB/commits/$COMMIT/check-runs?per_page=100"; then
+            probleme "état de la CI GitHub illisible"
+            exit 0
+          fi
+          node -e '
+            const runs = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).check_runs;
+            let ok = true;
+            for (const nom of ["Lint, types et tests", "Build de production"]) {
+              const run = runs.find((r) => r.name === nom);
+              const etat = run ? (run.conclusion ?? run.status) : "absent";
+              console.log(`  ${nom} : ${etat}`);
+              if (etat !== "success") ok = false;
+            }
+            process.exit(ok ? 0 : 1);
+          ' "$TRAVAIL/checks.json" || probleme "la CI GitHub n'est pas verte sur $TAG"
+
+      # Les NEXT_PUBLIC_* sont figées dans le JavaScript au build : chaque
+      # environnement a son .env de build. Celui de la VM sert à l'exécution.
+      - name: Fichier .env du build
+        env:
+          ENV_FILE: ${{ github.ref == 'refs/heads/preprod' && vars.PREPROD_ENV_FILE || vars.PROD_ENV_FILE }}
+        run: |
+          set -euo pipefail
+          if [ -z "$ENV_FILE" ]; then
+            echo "ÉCHEC : variable PREPROD_ENV_FILE ou PROD_ENV_FILE vide"
+            exit 1
+          fi
+          printf '%s\n' "$ENV_FILE" | tr -d '\r' > .env
+          if [ "$CIBLE" != preprod ] && grep -qE '^(NEXT_PUBLIC_)?NOINDEX=.' .env; then
+            echo "ÉCHEC : NOINDEX dans le .env de prod, le site sortirait des moteurs de recherche"
+            exit 1
+          fi
+          if grep -q '^MICROSPOT_PROXY_TARGET=' .env; then
+            echo "ÉCHEC : MICROSPOT_PROXY_TARGET relaierait le site public vers le réseau interne"
+            exit 1
+          fi
+          echo "Variables : $(cut -d= -f1 .env | paste -sd' ')"
+
+      - name: Installer les dépendances
+        run: npm ci --no-audit --no-fund
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Tests unitaires
+        run: npm run test:run
+
+      - name: Build
+        run: npm run build
+
+      - name: Archive
+        run: |
+          set -euo pipefail
+          S=.next/standalone
+          VERSION=$(node -p "require('./package.json').version")
+          BUILD=$(cat "$S/.next/BUILD_ID")
+          if [ ! -d "$S/node_modules" ] || [ -L "$S/node_modules" ]; then
+            echo "ÉCHEC : node_modules doit être un vrai dossier"
+            exit 1
+          fi
+          if ! grep -rqF --include='*.js' "\"$VERSION\"" "$S/.next/static"; then
+            echo "ÉCHEC : la version $VERSION est absente du JavaScript construit"
+            exit 1
+          fi
+          mkdir -p "$TRAVAIL"
+          ARCHIVE=$TRAVAIL/openairmap.tar.gz
+          tar -czf "$ARCHIVE" -C "$S" .
+          SHA=$(sha256sum "$ARCHIVE" | cut -d' ' -f1)
+          {
+            echo "ARCHIVE=$ARCHIVE"
+            echo "BUILD=$BUILD"
+            echo "SHA=$SHA"
+          } >> "$GITHUB_ENV"
+          echo "v$VERSION, BUILD_ID $BUILD, $(du -h "$ARCHIVE" | cut -f1), sha256 $SHA"
+
+      # Sur l'archive elle-même, décompressée : c'est elle qui part sur la VM.
+      - name: Démarrage de l'archive
+        run: |
+          set -euo pipefail
+          mkdir "$TRAVAIL/essai"
+          tar -xzf "$ARCHIVE" -C "$TRAVAIL/essai"
+          scripts/verifier-standalone.sh "$TRAVAIL/essai"
+          rm -rf "$TRAVAIL/essai"
+
+      # La VM n'accepte que « BUILD_ID sha256 » et l'archive sur l'entrée
+      # standard. Codes du script : 0 installée, 1 refus ou retour à la version
+      # précédente, 2 la version précédente ne répond pas non plus.
+      - name: Envoi et installation
+        if: env.CIBLE != 'essai'
+        env:
+          HOTE: ${{ github.ref == 'refs/heads/prod' && secrets.PROD_HOST || secrets.PREPROD_HOST }}
+          PORT_SSH: ${{ github.ref == 'refs/heads/prod' && secrets.PROD_PORT || secrets.PREPROD_PORT }}
+          COMPTE: ${{ github.ref == 'refs/heads/prod' && secrets.PROD_USER || secrets.PREPROD_USER }}
+          CLE: ${{ github.ref == 'refs/heads/prod' && secrets.PROD_SSH_KEY || secrets.PREPROD_SSH_KEY }}
+          HOTES_CONNUS: ${{ github.ref == 'refs/heads/prod' && secrets.PROD_KNOWN_HOSTS || secrets.PREPROD_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          for nom in HOTE PORT_SSH COMPTE CLE HOTES_CONNUS; do
+            if [ -z "${!nom}" ]; then
+              echo "ÉCHEC : secret manquant pour $CIBLE ($nom)"
+              exit 1
+            fi
+          done
+          SSH_DIR=$(mktemp -d)
+          trap 'rm -rf "$SSH_DIR"' EXIT
+          printf '%s\n' "$CLE" | tr -d '\r' > "$SSH_DIR/cle"
+          chmod 600 "$SSH_DIR/cle"
+          printf '%s\n' "$HOTES_CONNUS" | tr -d '\r' > "$SSH_DIR/hotes"
+          code=0
+          ssh -i "$SSH_DIR/cle" -o IdentitiesOnly=yes -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$SSH_DIR/hotes" \
+            -o ConnectTimeout=20 -o ServerAliveInterval=15 \
+            -p "$PORT_SSH" "$COMPTE@$HOTE" "$BUILD $SHA" < "$ARCHIVE" || code=$?
+          case $code in
+            0) echo "Installée sur $CIBLE : BUILD_ID $BUILD" ;;
+            1) echo "ÉCHEC : archive refusée, ou version précédente remise en service (voir ci-dessus)" ;;
+            2) echo "ÉCHEC GRAVE : la version précédente ne répond pas non plus, intervenir sur la VM" ;;
+            *) echo "ÉCHEC : connexion SSH impossible (code $code)" ;;
+          esac
+          exit "$code"
+
+      # La VM a déjà validé l'installation : un écart ici n'est qu'un
+      # avertissement (cache, proxy, ou site injoignable depuis le runner).
+      - name: Site public
+        if: env.CIBLE != 'essai'
+        env:
+          SITE: ${{ github.ref == 'refs/heads/prod' && 'https://openairmap.atmosud.org' || 'https://preprod-openairmap.atmosud.org' }}
+        run: |
+          if curl -fsS --max-time 20 "$SITE/" | grep -qF "$BUILD"; then
+            echo "$SITE sert le BUILD_ID $BUILD"
+          else
+            echo "AVERTISSEMENT : $SITE ne sert pas $BUILD, ou n'est pas joignable d'ici"
+          fi
