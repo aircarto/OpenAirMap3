@@ -485,12 +485,14 @@ function startOfUtcDay(date: Date): Date {
 }
 
 /**
- * Cache des détections en mode historique, une entrée par jour rejoué.
+ * Cache des détections en mode historique, une entrée par jour rejoué et par
+ * période.
  *
  * Sans lui, parcourir une semaine au pas horaire déclencherait 168 requêtes pour
- * 7 journées de données. Chaque entrée couvre [début du jour − 24 h, fin du jour],
- * soit le sur-ensemble de toutes les fenêtres glissantes de 24 h se terminant dans
- * la journée : le filtrage fin se fait ensuite côté client, sans nouvelle requête.
+ * 7 journées de données. Chaque entrée couvre [début du jour − période, fin du
+ * jour], soit le sur-ensemble de toutes les fenêtres glissantes de cette période
+ * se terminant dans la journée : le filtrage fin se fait ensuite côté client,
+ * sans nouvelle requête.
  *
  * Le cache ne sert QUE le mode historique : le temps réel doit rester frais.
  */
@@ -499,17 +501,20 @@ const HOTSPOTS_DAY_CACHE_MAX_ENTRIES = 8;
 
 async function fetchHotspotsDayBucket(
   mapBounds: MapBounds,
-  referenceDate: Date
+  referenceDate: Date,
+  period: HotspotPeriod
 ): Promise<GeoJSON.Feature[]> {
   const dayStart = startOfUtcDay(referenceDate);
-  const cacheKey = `${dayStart.toISOString().slice(0, 10)}|${getBboxParam(mapBounds)}`;
+  const lookbackMs = HOTSPOT_PERIOD_HOURS[period] * 60 * 60 * 1000;
+  const cacheKey = `${dayStart.toISOString().slice(0, 10)}|${period}|${getBboxParam(mapBounds)}`;
 
   const cached = hotspotsDayCache.get(cacheKey);
   if (cached) {
     return cached;
   }
 
-  const bucketStart = new Date(dayStart.getTime() - 24 * 60 * 60 * 1000);
+  // Avec une seule journée en arrière, la fenêtre « 7 jours » était tronquée.
+  const bucketStart = new Date(dayStart.getTime() - lookbackMs);
   const bucketEnd = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000);
 
   const wfsUrl = new URL(EFFIS_GWIS_BASE_URL);
@@ -591,7 +596,7 @@ export async function createEffisHotspotsGeoJSONLayer(
   if (referenceDate) {
     // Mode historique : on passe par le cache journalier puis on découpe la fenêtre
     // exacte côté client, ce qui rend le déplacement dans la timeline instantané.
-    const bucket = await fetchHotspotsDayBucket(mapBounds, referenceDate);
+    const bucket = await fetchHotspotsDayBucket(mapBounds, referenceDate, period);
     const windowStart =
       referenceDate.getTime() - HOTSPOT_PERIOD_HOURS[period] * 60 * 60 * 1000;
     const windowEnd = referenceDate.getTime();

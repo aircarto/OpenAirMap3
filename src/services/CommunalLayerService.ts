@@ -96,22 +96,3 @@ export async function createCommunalGeoJSONLayer(
   }
 }
 
-/**
- * Crée un layer WMS Leaflet pour le découpage communal
- * Version simplifiée sans SLD - utilise une opacité très faible
- * @returns Un layer Leaflet WMS
- */
-export function createCommunalWMSLayer(): L.TileLayer.WMS {
-  return L.tileLayer.wms(GEOSERVER_BASE_URL.replace("/ows", "/wms"), {
-    layers: "cigale:entites_simplified",
-    format: "image/png",
-    transparent: true,
-    version: "1.1.0",
-    attribution: "AtmoSud",
-    opacity: 0.3, // Opacité très faible pour voir le fond de carte
-    minZoom: 1,
-    maxZoom: 18,
-    pane: "overlayPane",
-    cql_filter: "rang_entite=4 and (id_entite/1000 = 4 or id_entite/1000 = 5 or id_entite/1000 = 6 or id_entite/1000 = 13 or id_entite/1000 = 83 or id_entite/1000 = 84)",
-  });
-}

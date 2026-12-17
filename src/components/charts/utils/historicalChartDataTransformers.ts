@@ -200,8 +200,6 @@ export const fillGapsInData = (data: any[], timeStep?: string): any[] => {
   // Construire le tableau final avec les gaps remplis
   // Selon la doc amCharts: insérer des valeurs null pour créer des gaps avec connect: false
   const filledData: any[] = [];
-  let gapCount = 0;
-  let dataPointCount = 0;
 
   expectedTimestamps.forEach((expectedTs) => {
     const existingPoint = dataMap.get(expectedTs);
@@ -214,7 +212,6 @@ export const fillGapsInData = (data: any[], timeStep?: string): any[] => {
         timestampValue: expectedTs, // Utiliser le timestamp arrondi attendu
       };
       filledData.push(point);
-      dataPointCount++;
     } else {
       // Gap détecté : créer un point avec des valeurs null
       // Selon la doc amCharts, les valeurs null créent des gaps avec connect: false
@@ -245,7 +242,6 @@ export const fillGapsInData = (data: any[], timeStep?: string): any[] => {
       }
 
       filledData.push(gapPoint);
-      gapCount++;
     }
   });
 
@@ -285,7 +281,6 @@ export const transformComparisonData = (
   // Créer les points de données
   const transformedData = sortedTimestamps.map(
     ([timestampMs, originalTimestamp]) => {
-      const date = new Date(timestampMs);
       const timestamp = formatTimestamp(originalTimestamp, isMobile);
 
       const point: any = {
@@ -379,24 +374,6 @@ export const transformNormalData = (
     return normalizeTimestamp(a) - normalizeTimestamp(b);
   });
 
-  // Log pour déboguer les problèmes de pas de temps
-  if (selectedPollutants.includes("pm25") && sortedTimestamps.length > 0) {
-    const firstTs = normalizeTimestamp(sortedTimestamps[0]);
-    const lastTs = normalizeTimestamp(
-      sortedTimestamps[sortedTimestamps.length - 1]
-    );
-    const timeDiff = lastTs - firstTs;
-    const hours = timeDiff / (60 * 60 * 1000);
-    const expectedPoints =
-      timeStep === "quartHeure"
-        ? hours * 4
-        : timeStep === "heure"
-        ? hours
-        : timeStep === "jour"
-        ? hours / 24
-        : sortedTimestamps.length;
-  }
-
   // Créer les points de données
   const transformedData = sortedTimestamps.map((timestamp) => {
     const dateMs = normalizeTimestamp(timestamp);
@@ -424,35 +401,82 @@ export const transformNormalData = (
             : 24 * 60 * 60 * 1000) / 2
         : 1000; // 1 seconde pour les pas de temps non agrégés
 
-      // Chercher les données mesurées pour ce polluant
+      // Chercher les données mesurées pour ce polluant.
+      // Si plusieurs points matchent le même créneau (doublons API multi-sites),
+      // préférer celui qui a une valeur corrigée / brute réelle plutôt que le
+      // premier (souvent un null de gapfill) — sinon connect:false isole les
+      // points et la courbe disparaît sur les longues périodes.
       if (data[pollutant]) {
-        const dataPoint = data[pollutant].find((p) => {
+        const dataPoint = data[pollutant].reduce<
+          (typeof data)[string][number] | undefined
+        >((best, p) => {
           const pTimestampMs = normalizeTimestamp(p.timestamp);
-          // Comparer en millisecondes avec une tolérance adaptée au pas de temps
-          return Math.abs(pTimestampMs - timestampMs) < tolerance;
-        });
+          if (Math.abs(pTimestampMs - timestampMs) >= tolerance) {
+            return best;
+          }
+          if (!best) {
+            return p;
+          }
+          const bestScore =
+            (best.corrected_value !== undefined ? 2 : 0) +
+            (best.raw_value !== undefined || best.value != null ? 1 : 0);
+          const score =
+            (p.corrected_value !== undefined ? 2 : 0) +
+            (p.raw_value !== undefined || p.value != null ? 1 : 0);
+          return score > bestScore ? p : best;
+        }, undefined);
 
         if (dataPoint) {
-          // Valeur corrigée si disponible
+          // Valeur N2 / corrigée classique
           if (dataPoint.corrected_value !== undefined) {
             point[`${pollutant}_corrected`] = ensureNonNegativeValue(
               dataPoint.corrected_value
             );
           }
 
-          // Valeur brute
+          // N2 explicite uniquement quand corrections_detail confirme l'application
+          if (
+            dataPoint.is_n2_applied === true &&
+            dataPoint.corrected_value !== undefined
+          ) {
+            point[`${pollutant}_n2`] = ensureNonNegativeValue(
+              dataPoint.corrected_value
+            );
+          }
+
+          // Valeur N1 (include=corrections_detail)
+          if (dataPoint.n1_value !== undefined) {
+            point[`${pollutant}_n1`] = ensureNonNegativeValue(
+              dataPoint.n1_value
+            );
+          }
+
+          // Valeur brute (ne pas écraser ensuite avec value_ref)
           if (dataPoint.raw_value !== undefined) {
             point[`${pollutant}_raw`] = ensureNonNegativeValue(
               dataPoint.raw_value
             );
           }
 
-          // Valeur principale : pour AtmoMicro avec données corrigées, utiliser _corrected
+          // AtmoMicro sans N2 : la courbe principale classique doit rester
+          // value_ref (souvent N1). On la mappe en _corrected pour le label
+          // « corrigé », tout en gardant _raw = value_raw si présent.
           if (source === "atmoMicro") {
             if (dataPoint.corrected_value === undefined) {
-              point[`${pollutant}_raw`] = ensureNonNegativeValue(
-                dataPoint.value
-              );
+              if (dataPoint.n1_value !== undefined) {
+                point[`${pollutant}_corrected`] = ensureNonNegativeValue(
+                  dataPoint.n1_value
+                );
+              } else if (
+                dataPoint.raw_value === undefined &&
+                dataPoint.value != null
+              ) {
+                // Créneau gapfill vide (value null) : rien écrit, la courbe
+                // brute garde un trou au lieu de tomber à 0.
+                point[`${pollutant}_raw`] = ensureNonNegativeValue(
+                  dataPoint.value
+                );
+              }
             }
           } else {
             point[pollutant] = ensureNonNegativeValue(dataPoint.value);

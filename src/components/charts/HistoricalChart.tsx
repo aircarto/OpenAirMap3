@@ -5,7 +5,7 @@ import React, {
   useMemo,
   useCallback,
 } from "react";
-import { HistoricalDataPoint, StationInfo } from "../../types";
+import { DeviceLocationStay, HistoricalDataPoint, StationInfo } from "../../types";
 import {
   exportAmChartsAsPNG,
   exportDataAsCSV,
@@ -17,13 +17,15 @@ import { useHistoricalChartData } from "./hooks/useHistoricalChartData";
 import { useAmChartsChart } from "./hooks/useAmChartsChart";
 import { getChartMargins } from "./utils/historicalChartConfig";
 
-interface HistoricalChartProps {
+export interface HistoricalChartProps {
   data: Record<string, HistoricalDataPoint[]>;
   selectedPollutants: string[];
   source: string; // Source de données (atmoRef, atmoMicro, comparison, etc.)
   onHasCorrectedDataChange?: (hasCorrectedData: boolean) => void;
   stations?: any[]; // Stations pour le mode comparaison
   showRawData?: boolean; // Contrôler l'affichage des données brutes
+  /** Superpose brute / N1 / N2 sur le graphique (AtmoMicroV2). */
+  showCorrectionLevels?: boolean;
   stationInfo?: StationInfo | null; // Informations de la station pour les exports
   timeStep?: string; // Pas de temps sélectionné (pour les métadonnées d'export)
   sensorTimeStep?: number | null; // Pas de temps du capteur en secondes (pour le mode instantane)
@@ -32,6 +34,8 @@ interface HistoricalChartProps {
   playbackMarkerDate?: string;
   xAxisMin?: string;
   xAxisMax?: string;
+  locationStays?: DeviceLocationStay[];
+  highlightedLocationId?: string | null;
 }
 
 const HistoricalChart: React.FC<HistoricalChartProps> = ({
@@ -41,6 +45,7 @@ const HistoricalChart: React.FC<HistoricalChartProps> = ({
   onHasCorrectedDataChange,
   stations = [],
   showRawData = true,
+  showCorrectionLevels = false,
   stationInfo = null,
   timeStep,
   sensorTimeStep,
@@ -49,6 +54,8 @@ const HistoricalChart: React.FC<HistoricalChartProps> = ({
   playbackMarkerDate,
   xAxisMin,
   xAxisMax,
+  locationStays = [],
+  highlightedLocationId = null,
 }) => {
   // État pour détecter le mode paysage sur mobile
   const [isLandscapeMobile, setIsLandscapeMobile] = useState(false);
@@ -127,6 +134,7 @@ const HistoricalChart: React.FC<HistoricalChartProps> = ({
     stations,
     isMobile,
     showRawData,
+    showCorrectionLevels,
     useSolidNebuleAirLines,
     timeStep,
     modelingData,
@@ -160,6 +168,8 @@ const HistoricalChart: React.FC<HistoricalChartProps> = ({
     source,
     selectedPollutants,
     showRawData,
+    locationStays,
+    highlightedLocationId,
   });
 
   // Notifier le composant parent si des données corrigées sont disponibles
@@ -242,14 +252,18 @@ const HistoricalChart: React.FC<HistoricalChartProps> = ({
 
   return (
     <div className="flex flex-col h-full relative">
-      {/* Bouton burger et menu d'export en haut à droite */}
-      <ExportMenu
-        hasData={chartData.length > 0}
-        onExportPNG={handleExportPNG}
-        onExportCSV={handleExportCSV}
-      />
+      <div
+        className="absolute top-2 right-2 z-10"
+        data-export-ignore="true"
+      >
+        <ExportMenu
+          hasData={chartData.length > 0}
+          onExportPNG={handleExportPNG}
+          onExportCSV={handleExportCSV}
+        />
+      </div>
 
-      {/* Graphique (zoom/pan axe Y via scrollbar Y native amCharts) */}
+      {/* Graphique (zoom Y via rail fin à gauche de l'axe) */}
       <div className="flex-1 min-h-0">
         <div
           ref={containerRef}

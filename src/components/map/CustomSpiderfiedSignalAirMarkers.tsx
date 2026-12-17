@@ -23,7 +23,6 @@ const CustomSpiderfiedSignalAirMarkers: React.FC<CustomSpiderfiedSignalAirMarker
     getMarkerPosition,
     isMarkerSpiderfied,
     getSpiderfiedData,
-    spiderfiedMarkers,
     groupCenters,
   } = useSignalAirSpiderfier({
     reports,

@@ -55,45 +55,25 @@ export const useVisibleDevices = ({
     reportsGridRef.current = new SpatialGrid(0.1);
   }
 
-  // Reconstruire les grilles spatiales quand les listes changent
-  // IMPORTANT: On rebuild à chaque changement pour garantir la cohérence
-  // Utilisation d'une clé basée sur le contenu pour forcer la reconstruction
-  const devicesHashRef = useRef<string>('');
-  const reportsHashRef = useRef<string>('');
-
+  // Reconstruire les grilles spatiales à chaque nouvelle liste. Un hash limité
+  // aux 10 premiers appareils laissait la grille sur les anciens objets quand
+  // seuls les suivants changeaient (valeurs périmées sur la carte). La
+  // reconstruction est en O(n), comme le filtrage qui suit de toute façon.
+  // Cet effet est déclaré avant celui qui met à jour les appareils visibles :
+  // il s'exécute donc avant lui.
   useEffect(() => {
-    // Créer un hash simple basé sur la longueur, IDs, positions ET valeurs pour détecter les changements
-    // IMPORTANT : En mode historique, les devices ont les mêmes positions mais des valeurs différentes
-    // Il faut donc inclure les valeurs dans le hash pour détecter les changements
-    // Plus fiable que de dépendre uniquement de la référence
-    const devicesHash = `${devices.length}_${devices.slice(0, 10).map(d => 
-      `${d.id}_${d.latitude.toFixed(2)}_${d.longitude.toFixed(2)}_${d.value?.toFixed(2) || '0'}_${d.timestamp || ''}`
-    ).join('|')}`;
-    
-    // Reconstruire seulement si le hash a changé
-    if (devicesHash !== devicesHashRef.current) {
-      devicesHashRef.current = devicesHash;
-      
-      if (devices.length > 0) {
-        devicesGridRef.current!.build(devices);
-      } else {
-        devicesGridRef.current!.clear();
-      }
+    if (devices.length > 0) {
+      devicesGridRef.current!.build(devices);
+    } else {
+      devicesGridRef.current!.clear();
     }
   }, [devices]);
 
   useEffect(() => {
-    // Même logique pour les reports
-    const reportsHash = `${reports.length}_${reports.slice(0, 10).map(r => `${r.id}_${r.latitude.toFixed(2)}_${r.longitude.toFixed(2)}`).join('|')}`;
-    
-    if (reportsHash !== reportsHashRef.current) {
-      reportsHashRef.current = reportsHash;
-      
-      if (reports.length > 0) {
-        reportsGridRef.current!.build(reports);
-      } else {
-        reportsGridRef.current!.clear();
-      }
+    if (reports.length > 0) {
+      reportsGridRef.current!.build(reports);
+    } else {
+      reportsGridRef.current!.clear();
     }
   }, [reports]);
 

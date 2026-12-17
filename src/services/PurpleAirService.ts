@@ -20,17 +20,6 @@ interface PurpleAirSensor {
   confidence: number;
 }
 
-interface PurpleAirResponse {
-  api_version: string;
-  time_stamp: number;
-  data_time_stamp: number;
-  location_type: number;
-  max_age: number;
-  firmware_default_version: string;
-  fields: string[];
-  data: PurpleAirSensor[];
-}
-
 export class PurpleAirService extends BaseDataService {
   private readonly BASE_URL = "https://api.purpleair.com/v1";
   private readonly API_KEY = "0C03EEE0-770A-11ED-B6F4-42010A800007";
@@ -202,7 +191,6 @@ export class PurpleAirService extends BaseDataService {
         !(lat > 50.0 && lng > 8.0) // Exclure l'est de l'Alsace
       );
     });
-
 
     return frenchSensors;
   }

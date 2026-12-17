@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useMemo } from "react";
+import { useEffect, useState, useMemo } from "react";
 import { useMap } from "react-leaflet";
 import { MeasurementDevice } from "../types";
 
@@ -38,7 +38,6 @@ export const useCustomSpiderfier = ({
     Map<number, [number, number]>
   >(new Map());
   const [currentZoom, setCurrentZoom] = useState<number>(map?.getZoom() || 0);
-  const markerRefs = useRef<Map<string, any>>(new Map());
 
   // Écouter les changements de zoom
   useEffect(() => {
@@ -74,6 +73,14 @@ export const useCustomSpiderfier = ({
   const devicesByPosition = useMemo(() => {
     const groups = new Map<string, MeasurementDevice[]>();
     devices.forEach((device) => {
+      if (
+        typeof device.latitude !== 'number' ||
+        typeof device.longitude !== 'number' ||
+        !Number.isFinite(device.latitude) ||
+        !Number.isFinite(device.longitude)
+      ) {
+        return;
+      }
       // Utiliser une clé normalisée pour éviter les problèmes de précision flottante
       const key = getPositionKey(device.latitude, device.longitude);
       if (!groups.has(key)) {

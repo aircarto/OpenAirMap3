@@ -1,9 +1,21 @@
-import React, { useState, useRef, useEffect, useMemo, useCallback } from "react";
+import React, {
+  useState,
+  useRef,
+  useEffect,
+  useId,
+  useMemo,
+  useCallback,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { ToggleGroup, ToggleGroupItem } from "../ui/button-group";
 import { cn } from "../../lib/utils";
 import type { TimeRange } from "../../utils/historicalTimeRange";
 import { getMaxHistoryDays } from "../../utils/historicalTimeRange";
+import { toLocalDateInput } from "../../utils/dateUtils";
+import {
+  chartSegmentGroupClass,
+  chartSegmentItemClass,
+} from "./chartSegmentStyles";
 
 interface HistoricalTimeRangeSelectorProps {
   timeRange: TimeRange;
@@ -11,6 +23,27 @@ interface HistoricalTimeRangeSelectorProps {
   className?: string;
   timeStep?: string; // Pas de temps actuel pour valider les limites
   disabled?: boolean;
+  /**
+   * Rendu du bloc de période personnalisée.
+   *
+   * `"popover"` (défaut) le superpose en `absolute` sous son déclencheur, et
+   * arme un écouteur `mousedown` sur `document` pour le refermer au clic
+   * extérieur. C'est le comportement historique des cinq panneaux latéraux qui
+   * consomment ce composant.
+   *
+   * `"inline"` le rend dans le flux et n'arme aucun écouteur. Nécessaire dès que
+   * le composant vit dans un conteneur défilant : un enfant `absolute` y est
+   * rogné par l'`overflow`, et aucun `z-index` n'y change rien puisqu'il se
+   * résout dans le contexte d'empilement de l'ancêtre. L'écouteur `document`
+   * ferait par ailleurs doublon avec le `DismissableLayer` d'un popover Radix
+   * hôte.
+   */
+  customRangePresentation?: "popover" | "inline";
+  /**
+   * `"toolbar"` : en-tête compact pour la barre plate sous le graphique
+   * (ChartTimeControls). `"default"` conserve le libellé Historique classique.
+   */
+  variant?: "default" | "toolbar";
 }
 
 // Fonction pour calculer le nombre de jours entre deux dates
@@ -37,9 +70,20 @@ const getPresetDays = (preset: "3h" | "24h" | "7d" | "30d"): number => {
 
 const HistoricalTimeRangeSelector: React.FC<
   HistoricalTimeRangeSelectorProps
-> = ({ timeRange, onTimeRangeChange, className = "", timeStep, disabled = false }) => {
+> = ({
+  timeRange,
+  onTimeRangeChange,
+  className = "",
+  timeStep,
+  disabled = false,
+  customRangePresentation = "popover",
+  variant = "default",
+}) => {
   const { t, i18n } = useTranslation();
+  const isToolbar = variant === "toolbar";
   const [isCustomOpen, setIsCustomOpen] = useState(false);
+  const isInlineCustomRange = customRangePresentation === "inline";
+  const customRangeId = useId();
 
   const formatMaxDaysDisplay = useCallback(
     (maxDays: number): string =>
@@ -55,6 +99,44 @@ const HistoricalTimeRangeSelector: React.FC<
   const [validationError, setValidationError] = useState<string | null>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
+  /**
+   * Effacement différé du message de validation.
+   *
+   * Un seul timer, mémorisé et annulé : les quatre `setTimeout` d'origine ne
+   * gardaient aucune poignée, et l'effet de validation qui en armait trois se
+   * réexécute à chaque changement de `timeRange` (un objet) — les timers
+   * s'empilaient donc, et le plus ancien pouvait effacer un message plus récent.
+   * Anodin dans un panneau qui vit longtemps, systématique dans un contenu
+   * monté et démonté à chaque ouverture d'un menu.
+   */
+  const errorTimerRef = useRef<number | null>(null);
+
+  const cancelErrorTimer = () => {
+    if (errorTimerRef.current !== null) {
+      window.clearTimeout(errorTimerRef.current);
+      errorTimerRef.current = null;
+    }
+  };
+
+  const clearValidationError = useCallback(() => {
+    cancelErrorTimer();
+    setValidationError(null);
+  }, []);
+
+  const flashValidationError = useCallback(
+    (message: string, delayMs: number) => {
+      cancelErrorTimer();
+      setValidationError(message);
+      errorTimerRef.current = window.setTimeout(() => {
+        errorTimerRef.current = null;
+        setValidationError(null);
+      }, delayMs);
+    },
+    []
+  );
+
+  useEffect(() => cancelErrorTimer, []);
+
   // Calculer la limite maximale selon le pas de temps
   const maxDays = useMemo(() => getMaxHistoryDays(timeStep), [timeStep]);
   
@@ -63,7 +145,7 @@ const HistoricalTimeRangeSelector: React.FC<
     if (!maxDays) return null;
     const now = new Date();
     const maxDate = new Date(now.getTime() - maxDays * 24 * 60 * 60 * 1000);
-    return maxDate.toISOString().split("T")[0];
+    return toLocalDateInput(maxDate);
   }, [maxDays]);
 
   // Initialiser les dates personnalisées si elles existent
@@ -78,8 +160,8 @@ const HistoricalTimeRangeSelector: React.FC<
       const now = new Date();
       const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000);
 
-      setCustomStartDate(yesterday.toISOString().split("T")[0]);
-      setCustomEndDate(now.toISOString().split("T")[0]);
+      setCustomStartDate(toLocalDateInput(yesterday));
+      setCustomEndDate(toLocalDateInput(now));
       setCustomStartTime("00:00");
       setCustomEndTime("23:59");
     }
@@ -88,7 +170,7 @@ const HistoricalTimeRangeSelector: React.FC<
   // Vérifier si la période actuelle est valide quand le pas de temps change
   useEffect(() => {
     if (!maxDays) {
-      setValidationError(null);
+      clearValidationError();
       return;
     }
 
@@ -96,16 +178,16 @@ const HistoricalTimeRangeSelector: React.FC<
     if (timeRange.type === "preset" && timeRange.preset) {
       const presetDays = getPresetDays(timeRange.preset);
       if (presetDays > maxDays) {
-        setValidationError(
+        flashValidationError(
           t("historical.presetExceedsLimit", {
             preset: timeRange.preset,
             max: formatMaxDaysDisplay(maxDays),
             timeStep: timeStep ? t(`timeSteps.${timeStep}`) : timeStep,
-          })
+          }),
+          5000
         );
-        setTimeout(() => setValidationError(null), 5000);
       } else {
-        setValidationError(null);
+        clearValidationError();
       }
     } else if (timeRange.type === "custom" && timeRange.custom) {
       const daysDiff = getDaysDifference(
@@ -113,34 +195,49 @@ const HistoricalTimeRangeSelector: React.FC<
         timeRange.custom.endDate
       );
       if (daysDiff > maxDays) {
-        setValidationError(
+        flashValidationError(
           t("historical.customExceedsLimit", {
             days: daysDiff,
             max: formatMaxDaysDisplay(maxDays),
             timeStep: timeStep ? t(`timeSteps.${timeStep}`) : timeStep,
-          })
+          }),
+          5000
         );
-        setTimeout(() => setValidationError(null), 5000);
       } else {
         const now = new Date();
         const maxStartDate = new Date(now.getTime() - maxDays * 24 * 60 * 60 * 1000);
         const startDate = new Date(timeRange.custom.startDate);
         if (startDate < maxStartDate) {
-          setValidationError(
+          flashValidationError(
             t("historical.periodAdjustedTo", {
               max: formatMaxDaysDisplay(maxDays),
               timeStep: timeStep ? t(`timeSteps.${timeStep}`) : timeStep,
-            })
+            }),
+            5000
           );
-          setTimeout(() => setValidationError(null), 5000);
         } else {
-          setValidationError(null);
+          clearValidationError();
         }
       }
     }
-  }, [timeStep, maxDays, timeRange, t, formatMaxDaysDisplay]);
+  }, [
+    timeStep,
+    maxDays,
+    timeRange,
+    t,
+    formatMaxDaysDisplay,
+    flashValidationError,
+    clearValidationError,
+  ]);
 
+  // Fermeture au clic extérieur, réservée au rendu superposé. En `inline` le bloc
+  // est dans le flux : il ne masque rien, donc rien ne justifie de le refermer
+  // sur un clic ailleurs — et l'écouteur ferait doublon avec le
+  // `DismissableLayer` d'un popover Radix hôte, qui écoute lui aussi sur
+  // `document`.
   useEffect(() => {
+    if (isInlineCustomRange) return;
+
     const handleClickOutside = (event: MouseEvent) => {
       if (
         dropdownRef.current &&
@@ -152,7 +249,7 @@ const HistoricalTimeRangeSelector: React.FC<
 
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
+  }, [isInlineCustomRange]);
 
   // Vérifier si un preset est valide selon la limite
   const isPresetValid = (preset: "3h" | "24h" | "7d" | "30d"): boolean => {
@@ -274,12 +371,8 @@ const HistoricalTimeRangeSelector: React.FC<
       }
     }
 
-    const formatDateForInput = (date: Date): string => {
-      return date.toISOString().split("T")[0];
-    };
-
-    const startDateStr = formatDateForInput(start);
-    const endDateStr = formatDateForInput(end);
+    const startDateStr = toLocalDateInput(start);
+    const endDateStr = toLocalDateInput(end);
 
     // Vérifier la limite si elle existe
     if (maxDays) {
@@ -287,17 +380,18 @@ const HistoricalTimeRangeSelector: React.FC<
       if (daysDiff > maxDays) {
         // Ajuster automatiquement à la limite maximale
         const adjustedStart = new Date(end.getTime() - maxDays * 24 * 60 * 60 * 1000);
-        const adjustedStartStr = formatDateForInput(adjustedStart);
+        const adjustedStartStr = toLocalDateInput(adjustedStart);
         setCustomStartDate(adjustedStartStr);
         setCustomEndDate(endDateStr);
-        setValidationError(
+        flashValidationError(
           t("historical.periodAdjustedTo", {
             max: formatMaxDaysDisplay(maxDays),
             timeStep: timeStep ? t(`timeSteps.${timeStep}`) : timeStep,
-          })
+          }),
+          3000
         );
-        setTimeout(() => setValidationError(null), 3000);
-        
+
+
         onTimeRangeChange({
           type: "custom",
           custom: {
@@ -312,7 +406,7 @@ const HistoricalTimeRangeSelector: React.FC<
       }
     }
 
-    setValidationError(null);
+    clearValidationError();
     setCustomStartDate(startDateStr);
     setCustomEndDate(endDateStr);
     setCustomStartTime("00:00");
@@ -356,24 +450,46 @@ const HistoricalTimeRangeSelector: React.FC<
 
   const isCustomSelected = timeRange.type === "custom";
 
+  // Rangée date + heure. En `inline` la largeur utile tombe à ~270 px : le champ
+  // `time` en `w-24` ne laisserait que ~168 px au champ date, sous la largeur
+  // intrinsèque d'un sélecteur de date natif. Un `flex-wrap` et une largeur
+  // plancher les empilent plutôt que de les écraser — et contrairement à un
+  // `sm:`, cela dépend de la place réelle et non de la taille de la fenêtre.
+  const dateTimeRowClass = isInlineCustomRange
+    ? "flex flex-wrap gap-2"
+    : "flex gap-2";
+  const dateFieldClass = cn(
+    "flex-1 px-2 py-1 text-xs border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500",
+    isInlineCustomRange ? "min-w-[9.5rem]" : "min-w-0"
+  );
+
   return (
     <div className={`relative rtl-on-ar ${className}`} ref={dropdownRef}>
-      <div className="flex items-center space-x-2 mb-2.5 sm:mb-3">
-        <svg
-          className="w-4 h-4 text-gray-600 flex-shrink-0"
-          fill="none"
-          stroke="currentColor"
-          viewBox="0 0 24 24"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={2}
-            d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"
-          />
-        </svg>
-        <span className="text-sm font-medium text-gray-700">{t("historical.periodLabel")}</span>
-      </div>
+      {isToolbar ? (
+        <div className="mb-1 text-[11px] font-medium uppercase tracking-wide text-[color:var(--fg-muted)]">
+          {t("historical.periodLabel")}
+        </div>
+      ) : (
+        <div className="mb-2.5 flex items-center space-x-2 sm:mb-3">
+          <svg
+            className="h-4 w-4 flex-shrink-0 text-gray-600"
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth={2}
+              d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"
+            />
+          </svg>
+          <span className="text-sm font-medium text-gray-700">
+            {t("historical.periodLabel")}
+          </span>
+        </div>
+      )}
 
       {/* Boutons des périodes prédéfinies */}
       <ToggleGroup
@@ -384,7 +500,9 @@ const HistoricalTimeRangeSelector: React.FC<
             handlePresetChange(value);
           }
         }}
-        className="w-full mb-2"
+        className={cn(
+          isToolbar ? cn(chartSegmentGroupClass, "mb-1.5") : "mb-2 w-full"
+        )}
       >
         {[
           { key: "3h" as const },
@@ -405,8 +523,8 @@ const HistoricalTimeRangeSelector: React.FC<
                   : undefined
               }
               className={cn(
-                "text-xs min-w-0",
-                !isValid && "opacity-50"
+                isToolbar ? chartSegmentItemClass : "min-w-0 text-xs",
+                !isValid && "opacity-40"
               )}
             >
               {t(`historical.preset${key}`)}
@@ -414,18 +532,30 @@ const HistoricalTimeRangeSelector: React.FC<
           );
         })}
       </ToggleGroup>
-      
-      
 
       {/* Bouton pour la sélection personnalisée */}
       <button
+        type="button"
         onClick={handleCustomToggle}
         disabled={disabled}
-        className={`w-full px-2.5 py-1.5 text-xs rounded-md transition-all duration-200 border ${
-          isCustomSelected
-            ? "bg-blue-50 text-blue-700 border-blue-200"
-            : "bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100"
-        }`}
+        aria-expanded={isCustomOpen}
+        aria-controls={customRangeId}
+        className={cn(
+          "w-full text-left transition-colors motion-reduce:transition-none",
+          isToolbar
+            ? cn(
+                "flex h-8 items-center justify-between rounded-lg border px-2.5 text-[11px] sm:text-xs",
+                isCustomSelected
+                  ? "border-[rgb(16_32_56_/_0.12)] bg-white text-[color:var(--fg)] shadow-sm"
+                  : "border-transparent bg-[rgb(16_32_56_/_0.04)] text-[color:var(--fg-muted)] hover:bg-[rgb(16_32_56_/_0.07)]"
+              )
+            : cn(
+                "min-h-11 rounded-md border px-2.5 py-1.5 text-xs",
+                isCustomSelected
+                  ? "border-blue-200 bg-blue-50 text-blue-700"
+                  : "border-gray-200 bg-gray-50 text-gray-700 hover:bg-gray-100"
+              )
+        )}
       >
         <div className="flex items-center justify-between">
           <span className="flex items-center">
@@ -464,7 +594,18 @@ const HistoricalTimeRangeSelector: React.FC<
 
       {/* Dropdown pour la sélection personnalisée */}
       {isCustomOpen && (
-        <div className="absolute z-[2000] w-full mt-1 bg-white border border-gray-300 rounded-md shadow-lg">
+        <div
+          id={customRangeId}
+          className={cn(
+            "mt-1 rounded-md border border-gray-300 bg-white",
+            isInlineCustomRange
+              ? // Dans le flux : la largeur vient du parent, et aucune ombre —
+                // un bloc dépliant n'a pas à se présenter comme une surface
+                // flottante au-dessus du reste.
+                "w-full"
+              : "absolute z-popover w-full shadow-lg"
+          )}
+        >
           <div className="p-3 space-y-3">
             <div>
               <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-2">
@@ -520,7 +661,7 @@ const HistoricalTimeRangeSelector: React.FC<
                   <label className="block text-xs text-gray-600 mb-1">
                     {t("historical.startDate")}
                   </label>
-                  <div className="flex gap-2">
+                  <div className={dateTimeRowClass}>
                     <input
                       type="date"
                       value={customStartDate}
@@ -528,9 +669,9 @@ const HistoricalTimeRangeSelector: React.FC<
                         handleCustomDateChange("start", e.target.value)
                       }
                       disabled={disabled}
-                      className="flex-1 min-w-0 px-2 py-1 text-xs border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                      className={dateFieldClass}
                       max={
-                        customEndDate || new Date().toISOString().split("T")[0]
+                        customEndDate || toLocalDateInput(new Date())
                       }
                       min={maxStartDate || undefined}
                     />
@@ -554,7 +695,7 @@ const HistoricalTimeRangeSelector: React.FC<
                   <label className="block text-xs text-gray-600 mb-1">
                     {t("historical.endDate")}
                   </label>
-                  <div className="flex gap-2">
+                  <div className={dateTimeRowClass}>
                     <input
                       type="date"
                       value={customEndDate}
@@ -562,9 +703,9 @@ const HistoricalTimeRangeSelector: React.FC<
                         handleCustomDateChange("end", e.target.value)
                       }
                       disabled={disabled}
-                      className="flex-1 min-w-0 px-2 py-1 text-xs border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                      className={dateFieldClass}
                       min={customStartDate}
-                      max={new Date().toISOString().split("T")[0]}
+                      max={toLocalDateInput(new Date())}
                     />
                     <input
                       type="time"

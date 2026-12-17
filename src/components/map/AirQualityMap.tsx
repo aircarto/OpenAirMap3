@@ -1,4 +1,10 @@
-import React, { useEffect, useState, useCallback, useRef, useMemo } from "react";
+import React, {
+  useEffect,
+  useState,
+  useCallback,
+  useRef,
+  useMemo,
+} from "react";
 import { useTranslation } from "react-i18next";
 import {
   MapContainer,
@@ -10,25 +16,17 @@ import {
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import "maplibre-gl/dist/maplibre-gl.css";
-import "geoportal-extensions-leaflet";
 import "leaflet-velocity";
 import "leaflet-velocity/dist/leaflet-velocity.css";
 import { DomainConfig } from "../../config/domainConfig";
 
-// Déclaration de type pour l'extension Geoportal
-declare module "leaflet" {
-  namespace L {
-    namespace geoportalControl {
-      function SearchEngine(options?: any): any;
-    }
-  }
-}
 import {
-  AtmoMicroLikeService,
   MeasurementDevice,
   SignalAirReport,
   StationInfo,
   WildfireReport,
+  BoatTrack,
+  PlaneTrack,
 } from "../../types";
 import { BaseLayerKey, ModelingLayerType } from "../../constants/mapLayers";
 import {
@@ -37,36 +35,40 @@ import {
   isWithinHotspotsRetention,
 } from "../../services/EffisLayerService";
 import { MAX_COMPARISON_STATIONS } from "../../constants/comparison";
-import BaseLayerControl from "../controls/BaseLayerControl";
 import CustomSearchControl from "../controls/CustomSearchControl";
+import MapControlRail from "./rail/MapControlRail";
+import { useMapControls } from "../../contexts/mapControlsContext";
 import ScaleControl from "../controls/ScaleControl";
 import NorthArrow from "../controls/NorthArrow";
-import Legend from "./Legend";
+import MapTimeBar from "../controls/MapTimeBar";
 import MapReadyNotifier from "./MapReadyNotifier";
-import MobileAirRoutes from "./MobileAirRoutes";
-import CustomSpiderfiedMarkers from "./CustomSpiderfiedMarkers";
-import CustomSpiderfiedSignalAirMarkers from "./CustomSpiderfiedSignalAirMarkers";
-import MarkerWithTooltip from "./MarkerWithTooltip";
-import DeviceStatistics from "./DeviceStatistics";
-import MapFloatingActions from "./MapFloatingActions";
 import MapPanelsContainer from "./MapPanelsContainer";
 import MapDataMarkers from "./MapDataMarkers";
 import MapOverlays from "./MapOverlays";
 import MapViewSyncHandler from "./MapViewSyncHandler";
-import SensorPromoCard from "./SensorPromoCard";
+import PastLocationMarker from "./PastLocationMarker";
 import { AtmoRefService } from "../../services/AtmoRefService";
+import type {
+  AtmoMicroLikeService,
+  CenterLocationRequest,
+  DeviceLocationStay,
+} from "../../types";
 import { NebuleAirService } from "../../services/NebuleAirService";
 import { DataServiceFactory } from "../../services/DataServiceFactory";
 // Hooks personnalisés
 import { useMapView } from "./hooks/useMapView";
 import { useMapLayers } from "./hooks/useMapLayers";
 import { useWildfireLayer } from "./hooks/useWildfireLayer";
+import { useBoatLayer } from "./hooks/useBoatLayer";
+import { usePlaneLayer } from "./hooks/usePlaneLayer";
+import { useZonesLayer } from "./hooks/useZonesLayer";
 import { useMapAttribution } from "./hooks/useMapAttribution";
 import { useSidePanels } from "./hooks/useSidePanels";
 import { useSignalAir } from "./hooks/useSignalAir";
 import { useMobileAir } from "./hooks/useMobileAir";
-import { useMarkerTooltip } from "./hooks/useMarkerTooltip";
 import { useVisibleDevices } from "./hooks/useVisibleDevices";
+import { getObservedDailyPeriodStart } from "../../utils/dataPeriodUtils";
+import { useMapSurfaceHints } from "./hooks/useMapSurfaceHints";
 
 // Utilitaires
 import {
@@ -74,11 +76,10 @@ import {
   createSignalIcon,
   createWildfireIcon,
   getMarkerKey,
-  isDeviceSelected,
   sortDevicesByPriority,
   calculateZIndexOffset,
+  isValidLatLng,
 } from "./utils/mapIconUtils";
-import { getOptimalZoomLevel } from "./utils/mapMarkerUtils";
 import {
   createLoadComparisonDataHandler,
   createRemoveStationFromComparisonHandler,
@@ -86,6 +87,13 @@ import {
 import { trackEvent, trackFeatureUsage } from "../../services/analyticsService";
 import { featureFlags } from "../../config/featureFlags";
 import { advertisingConfig } from "../../config/advertisingConfig";
+
+// Couches optionnelles, chargées à la demande : absentes du téléchargement
+// initial sur les déploiements qui ne les activent pas.
+const BoatTracks = React.lazy(() => import("./BoatTracks"));
+const PlaneTracks = React.lazy(() => import("./PlaneTracks"));
+const PlaneRouteLine = React.lazy(() => import("./PlaneRouteLine"));
+const ZoneOverlays = React.lazy(() => import("./ZoneOverlays"));
 
 // Correction pour les icônes Leaflet
 delete (L.Icon.Default.prototype as any)._getIconUrl;
@@ -107,12 +115,11 @@ interface AirQualityMapProps {
   selectedSources: string[];
   selectedTimeStep: string;
   currentModelingLayer: ModelingLayerType | null;
+  /** Index Azur 0–47 ; `null` masque la couche (hors fenêtre) ; absent = heure live */
+  modelingHourIndex?: number | null;
   loading?: boolean;
-  signalAirPeriod: { startDate: string; endDate: string };
   signalAirSelectedTypes: string[];
-  onSignalAirPeriodChange: (startDate: string, endDate: string) => void;
   onSignalAirTypesChange: (types: string[]) => void;
-  onSignalAirLoadRequest: () => void;
   isSignalAirLoading?: boolean;
   signalAirHasLoaded?: boolean;
   signalAirReportsCount?: number;
@@ -120,9 +127,16 @@ interface AirQualityMapProps {
   isHistoricalModeWithSignalAirData?: boolean;
   onSignalAirSourceDeselected?: () => void;
   onMobileAirSensorSelected?: (
-    sensorId: string,
-    period: { startDate: string; endDate: string }
+    sensorIds: string[],
+    period: { startDate: string; endDate: string },
   ) => void;
+  /** Clic sur un marqueur live Scan → charge −24h + session du point. */
+  onMobileAirLiveClick?: (payload: {
+    sensorId: string;
+    sessionId: number;
+  }) => void;
+  /** Sessions à privilégier au seed (clic live). */
+  preferredMobileAirSessions?: Record<string, number>;
   onMobileAirSourceDeselected?: () => void;
   isHistoricalModeActive?: boolean;
   // Nouveaux props pour gérer SignalAir et MobileAir indépendamment
@@ -132,14 +146,22 @@ interface AirQualityMapProps {
   isMobileAirVisible?: boolean;
   onSignalAirToggle?: (visible: boolean) => void;
   onMobileAirToggle?: (visible: boolean) => void;
-  onSignalAirPanelOpen?: () => void;
-  onMobileAirPanelOpen?: () => void;
-  /** Incrémenter pour demander l'ouverture du panel SignalAir (depuis le header) */
-  openSignalAirPanelRequest?: number;
-  /** Incrémenter pour demander l'ouverture du panel MobileAir (depuis le header) */
-  openMobileAirPanelRequest?: number;
+  selectedMobileAirSensors?: string[];
+  mobileAirSensorVisibility?: Record<string, boolean>;
+  mobileAirSensorPeriods?: Record<string, { startDate: string; endDate: string }>;
+  mobileAirDefaultPeriod?: { startDate: string; endDate: string };
+  mobileAirSensorStatus?: Record<string, 'idle' | 'loading' | 'ready' | 'error'>;
+  isMobileAirLoading?: boolean;
+  onMobileAirSensorRemove?: (sensorId: string) => void;
+  onMobileAirSensorPeriodChange?: (
+    sensorId: string,
+    period: { startDate: string; endDate: string },
+  ) => void;
+  onMobileAirSensorVisibilityChange?: (sensorId: string, visible: boolean) => void;
   /** Date actuellement affichée en mode historique (pour la période dans DeviceStatistics) */
   historicalCurrentDate?: string;
+  /** Plage formatée du mode « mesure en mobilité » (chip période) */
+  mobilityPeriodRange?: string;
   historicalStartDate?: string;
   historicalEndDate?: string;
   historicalTimeStep?: string;
@@ -191,18 +213,18 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
   selectedSources,
   selectedTimeStep,
   currentModelingLayer,
+  modelingHourIndex,
   loading,
-  signalAirPeriod,
-  signalAirSelectedTypes,
-  onSignalAirPeriodChange,
-  onSignalAirTypesChange,
-  onSignalAirLoadRequest,
+  signalAirSelectedTypes: _signalAirSelectedTypes,
+  onSignalAirTypesChange: _onSignalAirTypesChange,
   isSignalAirLoading = false,
   signalAirHasLoaded = false,
   signalAirReportsCount = 0,
   isHistoricalModeWithSignalAirData = false,
   onSignalAirSourceDeselected,
   onMobileAirSensorSelected,
+  onMobileAirLiveClick,
+  preferredMobileAirSessions = {},
   onMobileAirSourceDeselected,
   isHistoricalModeActive = false,
   isSignalAirEnabled = false,
@@ -211,11 +233,17 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
   isMobileAirVisible = true,
   onSignalAirToggle,
   onMobileAirToggle,
-  onSignalAirPanelOpen,
-  onMobileAirPanelOpen,
-  openSignalAirPanelRequest = 0,
-  openMobileAirPanelRequest = 0,
+  selectedMobileAirSensors = [],
+  mobileAirSensorVisibility = {},
+  mobileAirSensorPeriods = {},
+  mobileAirDefaultPeriod,
+  mobileAirSensorStatus = {},
+  isMobileAirLoading = false,
+  onMobileAirSensorRemove,
+  onMobileAirSensorPeriodChange,
+  onMobileAirSensorVisibilityChange,
   historicalCurrentDate,
+  mobilityPeriodRange,
   historicalStartDate,
   historicalEndDate,
   historicalTimeStep,
@@ -225,8 +253,12 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
   mapBounds,
 }) => {
   const { t } = useTranslation();
+  // AirQualityMap est rendu dans MapControlsProvider : il peut consommer le
+  // contexte pour transmettre les notices applicatives à la pile unique.
+  const mapControls = useMapControls();
+  const mapColumnRef = useRef<HTMLDivElement | null>(null);
   // Configuration du spiderfier
-  const [spiderfyConfig, setSpiderfyConfig] = useState(defaultSpiderfyConfig);
+  const [spiderfyConfig] = useState(defaultSpiderfyConfig);
   const [currentBaseLayer, setCurrentBaseLayer] =
     useState<BaseLayerKey>("Carte standard");
   const [mapReadyVersion, setMapReadyVersion] = useState(0);
@@ -268,7 +300,7 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
    * que l'utilisateur prendrait pour une absence de feux.
    */
   const isHotspotsBeyondRetention = Boolean(
-    effisReferenceDate && !isWithinHotspotsRetention(effisReferenceDate)
+    effisReferenceDate && !isWithinHotspotsRetention(effisReferenceDate),
   );
   const [isWildfireLayerEnabledByControl, setIsWildfireLayerEnabledByControl] =
     useState(featureFlags.wildfireLayer);
@@ -309,8 +341,10 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
     selectedTimeStep,
     selectedPollutant,
     currentModelingLayer,
+    modelingHourIndex,
     isCommunalLayerEnabled,
-    isEffisHotspotsEnabled: isEffisHotspotsEnabled && !isHotspotsBeyondRetention,
+    isEffisHotspotsEnabled:
+      isEffisHotspotsEnabled && !isHotspotsBeyondRetention,
     isEffisBurnedAreasEnabled,
     effisHotspotsPeriod,
     effisBurnedAreasPeriod,
@@ -320,6 +354,21 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
 
   const wildfire = useWildfireLayer(isWildfireLayerEnabledByControl);
   const isWildfireVisible = wildfire.isWildfireLayerEnabled;
+
+  const isScanMode = selectedTimeStep === "instantane";
+  const boats = useBoatLayer(selectedTimeStep);
+  const planes = usePlaneLayer(selectedTimeStep);
+  const zones = useZonesLayer();
+
+  // Ces panneaux n'existent qu'en temps réel : on les ferme en mode historique.
+  useEffect(() => {
+    if (!isHistoricalModeActive) return;
+    boats.handleCloseBoatPanel();
+    planes.handleClosePlanePanel();
+    zones.closePanel();
+    // Uniquement à l'entrée en mode historique.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isHistoricalModeActive]);
 
   const sidePanels = useSidePanels({
     initialSelectedPollutant: selectedPollutant,
@@ -331,7 +380,6 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
     isSignalAirLoading,
     reports,
     mapRef: mapView.mapRef,
-    onSignalAirLoadRequest,
     isEnabled: isSignalAirEnabled,
     isHistoricalModeWithSignalAirData,
   });
@@ -341,43 +389,9 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
     mapRef: mapView.mapRef,
     onMobileAirSensorSelected,
     isEnabled: isMobileAirEnabled,
+    sensorVisibility: mobileAirSensorVisibility,
+    preferredSessionsBySensor: preferredMobileAirSessions,
   });
-
-  // Ouvrir les panels SignalAir / MobileAir quand le header demande (bouton "Sources spéciales")
-  useEffect(() => {
-    // Important: on ne traite qu'une nouvelle requête d'ouverture.
-    // Sans ce garde-fou, un rerender peut rouvrir le panneau juste
-    // après que l'utilisateur l'a fermé via la croix.
-    if (
-      openSignalAirPanelRequest > 0 &&
-      openSignalAirPanelRequest !== lastHandledSignalAirOpenRequestRef.current
-    ) {
-      signalAir.handleOpenSignalAirPanel();
-      lastHandledSignalAirOpenRequestRef.current = openSignalAirPanelRequest;
-    }
-    // Pourquoi cette dépendance ?
-    // React "capture" les valeurs au moment du render. En listant le handler,
-    // on garantit que l'effet utilisera toujours la version la plus récente.
-  }, [openSignalAirPanelRequest, signalAir]);
-
-  useEffect(() => {
-    // Même logique pour MobileAir: ignorer les rerenders et ne réagir
-    // qu'à un nouvel identifiant de requête d'ouverture.
-    if (
-      openMobileAirPanelRequest > 0 &&
-      openMobileAirPanelRequest !== lastHandledMobileAirOpenRequestRef.current
-    ) {
-      mobileAir.handleOpenMobileAirSelectionPanel();
-      lastHandledMobileAirOpenRequestRef.current = openMobileAirPanelRequest;
-    }
-    // Même principe ici : on évite un "stale closure" si le handler change.
-  }, [openMobileAirPanelRequest, mobileAir]);
-
-  // Hook pour gérer le tooltip au hover sur les marqueurs (désactivé - on utilise les tooltips Leaflet natifs maintenant)
-  // const { tooltip, showTooltip, hideTooltip, isHidden } = useMarkerTooltip({
-  //   minZoom: 11,
-  //   mapRef: mapView.mapRef,
-  // });
 
   // Hook pour filtrer les appareils visibles dans le viewport
   // OPTIMISATION : Récupère aussi les statistiques pré-calculées
@@ -388,6 +402,16 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
       reports,
       debounceMs: 100,
     });
+
+  // Jour réellement affiché en pas `jour`, lu sur l'ensemble des capteurs (pas
+  // seulement ceux du viewport) pour que le libellé ne change pas au déplacement.
+  const observedDailyPeriodStart = useMemo(
+    () =>
+      selectedTimeStep === "jour"
+        ? getObservedDailyPeriodStart(devices)
+        : undefined,
+    [devices, selectedTimeStep]
+  );
 
   // Trier les devices par priorité pour mettre en avant les valeurs hautes des sources fiables
   const sortedDevices = useMemo(() => {
@@ -402,13 +426,6 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
   const isComparisonPanelVisible =
     sidePanels.comparisonState.isComparisonMode &&
     sidePanels.comparisonState.comparedStations.length > 0;
-
-  // Référence pour suivre l'état précédent du mode historique
-  const prevHistoricalModeRef = useRef(isHistoricalModeActive);
-  // Ces refs mémorisent la dernière requête d'ouverture déjà traitée.
-  // Elles évitent les réouvertures involontaires des panels lors des rerenders.
-  const lastHandledSignalAirOpenRequestRef = useRef(0);
-  const lastHandledMobileAirOpenRequestRef = useRef(0);
 
   // Refs pour empêcher les clics multiples rapides
   const isProcessingClickRef = useRef(false);
@@ -428,7 +445,7 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
             {
               elapsed: `${elapsed}ms`,
               lastClicked: lastClickedDeviceIdRef.current,
-            }
+            },
           );
           isProcessingClickRef.current = false;
           lastClickedDeviceIdRef.current = null;
@@ -444,42 +461,38 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
     return () => clearInterval(checkAndReset);
   }, []);
 
-  // Effet pour fermer tous les side panels quand le mode historique est activé
-  useEffect(() => {
-    // Ne fermer les panels que lors du passage de false à true
-    if (isHistoricalModeActive && !prevHistoricalModeRef.current) {
-      // Fermer complètement tous les side panels (pas juste rabattus)
-      sidePanels.handleCloseSidePanel();
-
-      // Fermer les panels SignalAir
-      signalAir.handleCloseSignalAirPanel();
-      signalAir.handleCloseSignalAirDetailPanel();
-
-      // Fermer les panels MobileAir
-      mobileAir.handleCloseMobileAirSelectionPanel();
-      mobileAir.handleCloseMobileAirDetailPanel();
-    }
-
-    // Mettre à jour la référence
-    prevHistoricalModeRef.current = isHistoricalModeActive;
-    // On inclut les objets utilisés dans l'effet pour rester synchronisé
-    // avec leur état courant (règle exhaustive-deps).
-  }, [isHistoricalModeActive, sidePanels, signalAir, mobileAir]);
+  /**
+   * Un panneau, quelle que soit sa famille, occupe de la largeur dans la colonne
+   * carte. « Occupe de la largeur » et non « est ouvert » : un panneau replié
+   * (`panelSize === "hidden"`) sort du flux flex et la carte reprend sa place.
+   *
+   * Quatre familles de panneaux, donc quatre clauses. Nommé et calculé une fois
+   * plutôt que réécrit à chaque consommateur — l'attribution Leaflet s'efface,
+   * et le rail se resserre, sur exactement la même condition.
+   */
+  const isMapColumnSqueezed =
+    (sidePanels.isSidePanelOpen && sidePanels.panelSize !== "hidden") ||
+    (isComparisonPanelVisible && sidePanels.panelSize !== "hidden") ||
+    (mobileAir.isMobileAirDetailPanelOpen &&
+      mobileAir.mobileAirDetailPanelSize !== "hidden") ||
+    (signalAir.isSignalAirDetailPanelOpen &&
+      signalAir.signalAirDetailPanelSize !== "hidden") ||
+    (Boolean(boats.selectedBoat) && boats.boatPanelSize !== "hidden") ||
+    (Boolean(planes.selectedPlane) && planes.planePanelSize !== "hidden") ||
+    (Boolean(zones.selectedZone) && zones.panelSize !== "hidden");
 
   // Gestion de l'attribution Leaflet
-  useMapAttribution({
-    shouldHide:
-      (sidePanels.isSidePanelOpen && sidePanels.panelSize !== "hidden") ||
-      (isComparisonPanelVisible && sidePanels.panelSize !== "hidden") ||
-      (mobileAir.isMobileAirSelectionPanelOpen &&
-        mobileAir.mobileAirSelectionPanelSize !== "hidden") ||
-      (mobileAir.isMobileAirDetailPanelOpen &&
-        mobileAir.mobileAirDetailPanelSize !== "hidden") ||
-      (signalAir.isSignalAirPanelOpen &&
-        signalAir.signalAirPanelSize !== "hidden") ||
-      (signalAir.isSignalAirDetailPanelOpen &&
-        signalAir.signalAirDetailPanelSize !== "hidden"),
-  });
+  useMapAttribution({ shouldHide: isMapColumnSqueezed });
+
+  /**
+   * Position du dernier capteur cliqué (carte ou recherche). À l'ouverture du
+   * panneau, la colonne carte rétrécit par la gauche et `pan: false` garde le
+   * coin haut-gauche fixe : un capteur cliqué à droite sortait de l'écran.
+   */
+  const focusedDeviceLatLngRef = useRef<L.LatLngTuple | null>(null);
+  const isStationPanelShown =
+    (sidePanels.isSidePanelOpen || isComparisonPanelVisible) &&
+    sidePanels.panelSize !== "hidden";
 
   // Effet pour redimensionner la carte quand les panneaux latéraux changent de taille
   useEffect(() => {
@@ -489,19 +502,33 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
     const mapInstance = mapView.mapRef.current;
     if (!mapInstance) return;
 
-    // Appel immédiat pour les changements rapides
+    // Appel immédiat pour les changements rapides.
+    // `pan: false` : sinon Leaflet recentre à chaque resize pendant que le
+    // panneau pousse la colonne — en conflit avec un panTo éventuel et avec la
+    // sync moveend → setView, ce qui fait trembler la carte.
     const immediateTimeout = setTimeout(() => {
-      mapInstance.invalidateSize();
+      mapInstance.invalidateSize({ animate: false, pan: false });
     }, 0);
 
     // Appel après la transition CSS (300ms + marge)
     const transitionTimeout = setTimeout(() => {
-      mapInstance.invalidateSize();
+      mapInstance.invalidateSize({ animate: false, pan: false });
     }, 350);
 
-    // Appel supplémentaire pour s'assurer que tout est bien redimensionné
+    // Appel supplémentaire pour s'assurer que tout est bien redimensionné,
+    // puis un unique déplacement minimal si le capteur cliqué est sorti de la
+    // zone visible (après la transition : pas de conflit avec le resize).
     const finalTimeout = setTimeout(() => {
-      mapInstance.invalidateSize();
+      mapInstance.invalidateSize({ animate: false, pan: false });
+      const focused = focusedDeviceLatLngRef.current;
+      if (isStationPanelShown && focused) {
+        mapInstance.panInside(focused, {
+          // Marges : rail et période en haut à gauche, légende et TimeBar en bas.
+          paddingTopLeft: [128, 96],
+          paddingBottomRight: [72, 160],
+          animate: true,
+        });
+      }
     }, 500);
 
     return () => {
@@ -513,126 +540,150 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
     mapView.mapRef,
     sidePanels.panelSize,
     sidePanels.isSidePanelOpen,
-    mobileAir.mobileAirSelectionPanelSize,
+    isStationPanelShown,
     mobileAir.mobileAirDetailPanelSize,
-    mobileAir.isMobileAirSelectionPanelOpen,
     mobileAir.isMobileAirDetailPanelOpen,
-    signalAir.signalAirPanelSize,
-    signalAir.isSignalAirPanelOpen,
     signalAir.signalAirDetailPanelSize,
     signalAir.isSignalAirDetailPanelOpen,
     isComparisonPanelVisible,
+    boats.selectedBoat,
+    boats.boatPanelSize,
+    planes.selectedPlane,
+    planes.planePanelSize,
+    zones.selectedZone,
+    zones.panelSize,
   ]);
 
-  const handleBaseLayerChange = (layerKey: BaseLayerKey) => {
-    setCurrentBaseLayer(layerKey);
-  };
+  // Indices de surface consommés par les classes .glass-* (voir index.css)
+  useMapSurfaceHints(
+    mapColumnRef,
+    mapView.mapRef,
+    currentBaseLayer as BaseLayerKey,
+    mapReadyVersion
+  );
+
 
   // Handlers pour la comparaison
   const handleLoadComparisonData = createLoadComparisonDataHandler(
-    sidePanels.setComparisonState
-  );
-  const removeStationFromComparisonBase = createRemoveStationFromComparisonHandler(
-    sidePanels.comparisonState,
     sidePanels.setComparisonState,
-    sidePanels.setIsSidePanelOpen,
-    sidePanels.setSelectedStation
   );
+  const removeStationFromComparisonBase =
+    createRemoveStationFromComparisonHandler(
+      sidePanels.comparisonState,
+      sidePanels.setComparisonState,
+      sidePanels.setIsSidePanelOpen,
+      sidePanels.setSelectedStation,
+    );
   const handleRemoveStationFromComparison = useCallback(
     (stationId: string) => {
       const removedStation = sidePanels.comparisonState.comparedStations.find(
-        (station) => station.id === stationId
+        (station) => station.id === stationId,
       );
       removeStationFromComparisonBase(stationId);
       trackEvent(
         "comparison",
         "remove_station",
-        removedStation?.source ?? "unknown"
+        removedStation?.source ?? "unknown",
       );
       trackFeatureUsage("comparison_station_removed", {
         source: removedStation?.source ?? "unknown",
         remainingStations: Math.max(
           sidePanels.comparisonState.comparedStations.length - 1,
-          0
+          0,
         ),
       });
     },
-    [sidePanels.comparisonState.comparedStations, removeStationFromComparisonBase]
+    [
+      sidePanels.comparisonState.comparedStations,
+      removeStationFromComparisonBase,
+    ],
   );
 
   // Handler pour ajouter une station à la comparaison
   // useCallback rend la fonction stable entre renders.
   // Cela évite que les callbacks dépendants se recréent inutilement.
-  const handleAddStationToComparison = useCallback(async (device: MeasurementDevice) => {
-    // Vérifier que la station n'est pas déjà dans la liste
-    const isAlreadyAdded = sidePanels.comparisonState.comparedStations.some(
-      (station) => station.id === device.id
-    );
+  const handleAddStationToComparison = useCallback(
+    async (device: MeasurementDevice) => {
+      // Vérifier que la station n'est pas déjà dans la liste
+      const isAlreadyAdded = sidePanels.comparisonState.comparedStations.some(
+        (station) => station.id === device.id,
+      );
 
-    // Si la station est déjà ajoutée, la retirer (désélection)
-    if (isAlreadyAdded) {
-      handleRemoveStationFromComparison(device.id);
-      return;
-    }
-
-    // Vérifier les limites (max N stations) seulement si on ajoute une nouvelle station
-    if (sidePanels.comparisonState.comparedStations.length >= MAX_COMPARISON_STATIONS) {
-      console.warn(`Maximum ${MAX_COMPARISON_STATIONS} stations autorisées en comparaison`);
-      return;
-    }
-
-    try {
-      let variables: Record<
-        string,
-        { label: string; code_iso: string; en_service: boolean }
-      > = {};
-
-      // Récupérer les informations détaillées selon la source
-      let sensorModel: string | undefined;
-      let lastSeenSec: number | undefined;
-
-      if (device.source === "atmoRef") {
-        const atmoRefService = DataServiceFactory.getService('atmoRef') as AtmoRefService;
-        variables = await atmoRefService.fetchStationVariables(device.id);
-      } else if (device.source === "atmoMicro") {
-        const atmoMicroService = DataServiceFactory.getService('atmoMicro') as AtmoMicroLikeService;
-        const siteInfo = await atmoMicroService.fetchSiteVariables(device.id);
-        variables = siteInfo.variables;
-        sensorModel = siteInfo.sensorModel;
-      } else if (device.source === "nebuleair") {
-        const nebuleAirService = new NebuleAirService();
-        const siteInfo = await nebuleAirService.fetchSiteInfo(device.id);
-        variables = siteInfo.variables;
-        lastSeenSec = siteInfo.lastSeenSec;
+      // Si la station est déjà ajoutée, la retirer (désélection)
+      if (isAlreadyAdded) {
+        handleRemoveStationFromComparison(device.id);
+        return;
       }
 
-      const stationInfo: StationInfo = {
-        id: device.id,
-        name: device.name,
-        address: device.address || "",
-        departmentId: device.departmentId || "",
-        source: device.source,
-        variables,
-        sensorModel,
-        ...(lastSeenSec !== undefined && { lastSeenSec }),
-      };
+      // Vérifier les limites (max N stations) seulement si on ajoute une nouvelle station
+      if (
+        sidePanels.comparisonState.comparedStations.length >=
+        MAX_COMPARISON_STATIONS
+      ) {
+        console.warn(
+          `Maximum ${MAX_COMPARISON_STATIONS} stations autorisées en comparaison`,
+        );
+        return;
+      }
 
-      sidePanels.setComparisonState((prev) => ({
-        ...prev,
-        comparedStations: [...prev.comparedStations, stationInfo],
-      }));
-      trackEvent("comparison", "add_station", device.source);
-      trackFeatureUsage("comparison_station_added", {
-        source: device.source,
-        stationCount: sidePanels.comparisonState.comparedStations.length + 1,
-      });
-    } catch (error) {
-      console.error(
-        "Erreur lors de l'ajout de la station à la comparaison:",
-        error
-      );
-    }
-  }, [sidePanels, handleRemoveStationFromComparison]);
+      try {
+        let variables: Record<
+          string,
+          { label: string; code_iso: string; en_service: boolean }
+        > = {};
+
+        // Récupérer les informations détaillées selon la source
+        let sensorModel: string | undefined;
+        let lastSeenSec: number | undefined;
+
+        if (device.source === "atmoRef") {
+          const atmoRefService = DataServiceFactory.getService(
+            "atmoRef",
+          ) as AtmoRefService;
+          variables = await atmoRefService.fetchStationVariables(device.id);
+        } else if (device.source === "atmoMicro") {
+          const atmoMicroService = DataServiceFactory.getService(
+            "atmoMicro",
+          ) as AtmoMicroLikeService;
+          const siteInfo = await atmoMicroService.fetchSiteVariables(device.id);
+          variables = siteInfo.variables;
+          sensorModel = siteInfo.sensorModel;
+        } else if (device.source === "nebuleair") {
+          const nebuleAirService = new NebuleAirService();
+          const siteInfo = await nebuleAirService.fetchSiteInfo(device.id);
+          variables = siteInfo.variables;
+          lastSeenSec = siteInfo.lastSeenSec;
+        }
+
+        const stationInfo: StationInfo = {
+          id: device.id,
+          name: device.name,
+          address: device.address || "",
+          departmentId: device.departmentId || "",
+          source: device.source,
+          variables,
+          sensorModel,
+          ...(lastSeenSec !== undefined && { lastSeenSec }),
+        };
+
+        sidePanels.setComparisonState((prev) => ({
+          ...prev,
+          comparedStations: [...prev.comparedStations, stationInfo],
+        }));
+        trackEvent("comparison", "add_station", device.source);
+        trackFeatureUsage("comparison_station_added", {
+          source: device.source,
+          stationCount: sidePanels.comparisonState.comparedStations.length + 1,
+        });
+      } catch (error) {
+        console.error(
+          "Erreur lors de l'ajout de la station à la comparaison:",
+          error,
+        );
+      }
+    },
+    [sidePanels, handleRemoveStationFromComparison],
+  );
 
   // Wrapper pour createCustomIcon avec les états du composant
   // Wrappers pour les fonctions utilitaires avec les états du composant
@@ -652,7 +703,7 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
     return createWildfireIcon(
       report,
       wildfire.wildfireLoading,
-      wildfire.wildfireReports.length
+      wildfire.wildfireReports.length,
     );
   };
 
@@ -660,7 +711,7 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
     return getMarkerKey(
       device,
       sidePanels.comparisonState,
-      sidePanels.selectedStation
+      sidePanels.selectedStation,
     );
   };
 
@@ -686,6 +737,10 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
 
   const handleMarkerClick = useCallback(
     async (device: MeasurementDevice) => {
+      if (isValidLatLng(device.latitude, device.longitude)) {
+        focusedDeviceLatLngRef.current = [device.latitude, device.longitude];
+      }
+
       // Empêcher uniquement les clics multiples rapides sur le même device
       // Permettre les clics sur d'autres devices même si un traitement est en cours
       if (
@@ -716,6 +771,11 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
       if (device.source === "signalair") {
         return;
       }
+
+      // Un seul panneau à la fois : fermer bateau / avion / zone
+      boats.handleCloseBoatPanel();
+      planes.handleClosePlanePanel();
+      zones.closePanel();
 
       // Marquer comme en cours de traitement
       isProcessingClickRef.current = true;
@@ -819,17 +879,23 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
         try {
           // Récupérer les informations détaillées selon la source
           if (device.source === "atmoRef") {
-            const atmoRefService = DataServiceFactory.getService('atmoRef') as AtmoRefService;
+            const atmoRefService = DataServiceFactory.getService(
+              "atmoRef",
+            ) as AtmoRefService;
             variables = await atmoRefService.fetchStationVariables(device.id);
           } else if (device.source === "atmoMicro") {
-            const atmoMicroService = DataServiceFactory.getService('atmoMicro') as AtmoMicroLikeService;
+            const atmoMicroService = DataServiceFactory.getService(
+              "atmoMicro",
+            ) as AtmoMicroLikeService;
             const siteInfo = await atmoMicroService.fetchSiteVariables(
-              device.id
+              device.id,
             );
             variables = siteInfo.variables;
             sensorModel = siteInfo.sensorModel;
           } else if (device.source === "nebuleair") {
-            const nebuleAirService = DataServiceFactory.getService('nebuleair') as NebuleAirService;
+            const nebuleAirService = DataServiceFactory.getService(
+              "nebuleair",
+            ) as NebuleAirService;
             const siteInfo = await nebuleAirService.fetchSiteInfo(device.id);
             variables = siteInfo.variables;
             lastSeenSec = siteInfo.lastSeenSec;
@@ -837,7 +903,7 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
         } catch (error) {
           console.error(
             `❌ [Map] Erreur lors de la récupération des informations de la station ${device.id}:`,
-            error
+            error,
           );
           // Continuer avec des variables vides - le sidepanel s'ouvrira quand même
         }
@@ -864,7 +930,7 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
       } catch (error) {
         console.error(
           `❌ [Map] Erreur lors du traitement du clic pour ${device.id}:`,
-          error
+          error,
         );
         // Même en cas d'erreur, réinitialiser le flag pour permettre de nouveaux clics
       } finally {
@@ -885,8 +951,93 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
         }, 300); // Délai réduit à 300ms pour une meilleure réactivité
       }
     },
-    [sidePanels, handleAddStationToComparison]
+    [sidePanels, handleAddStationToComparison, boats, planes, zones],
   );
+
+  // Sélection d'un bateau : traîne complète + side panel (pas en mode historique)
+  const handleBoatSelect = useCallback(
+    (track: BoatTrack) => {
+      if (isHistoricalModeActive) return;
+      sidePanels.handleCloseSidePanel();
+      planes.handleClosePlanePanel();
+      zones.closePanel();
+      boats.handleSelectBoat(track);
+      trackFeatureUsage("boat_selected", {
+        shipType: track.shipType ?? "unknown",
+      });
+    },
+    [isHistoricalModeActive, boats, planes, zones, sidePanels]
+  );
+
+  const handlePlaneSelect = useCallback(
+    (track: PlaneTrack) => {
+      if (isHistoricalModeActive) return;
+      sidePanels.handleCloseSidePanel();
+      boats.handleCloseBoatPanel();
+      zones.closePanel();
+      planes.handleSelectPlane(track);
+      trackFeatureUsage("plane_selected", { type: track.type ?? "unknown" });
+    },
+    [isHistoricalModeActive, planes, boats, zones, sidePanels]
+  );
+
+  const handleZoneSelect = useCallback(
+    (selection: { props: unknown; lat: number; lon: number }) => {
+      if (isHistoricalModeActive) return;
+      sidePanels.handleCloseSidePanel();
+      boats.handleCloseBoatPanel();
+      planes.handleClosePlanePanel();
+      zones.selectZone(selection as never);
+    },
+    [isHistoricalModeActive, zones, boats, planes, sidePanels]
+  );
+
+  const centerMapOn = useCallback(
+    (lat: number, lon: number, minZoom: number) => {
+      const mapInstance = mapView.mapRef.current;
+      if (!mapInstance) return;
+      mapInstance.setView([lat, lon], Math.max(mapInstance.getZoom(), minZoom), {
+        animate: true,
+        duration: 1,
+      });
+    },
+    [mapView.mapRef]
+  );
+
+  // Repère temporaire d'un ancien site AtmoMicro (« Voir sur la carte »).
+  const [pastLocation, setPastLocation] = useState<DeviceLocationStay | null>(
+    null,
+  );
+
+  const handleCenterLocation = useCallback(
+    ({ latitude, longitude, stay }: CenterLocationRequest) => {
+      const map = mapView.mapRef.current;
+      if (map) {
+        map.panTo([latitude, longitude], { animate: true, duration: 0.5 });
+        if (map.getZoom() < 14) {
+          map.setZoom(14);
+        }
+      }
+      // Le site actuel a déjà son vrai marqueur : pas de repère.
+      setPastLocation(stay && !stay.isCurrent ? stay : null);
+    },
+    [mapView.mapRef],
+  );
+
+  // Le repère ne survit pas à un changement de contexte du panneau.
+  const selectedStationId = sidePanels.selectedStation?.id;
+  const isComparisonMode = sidePanels.comparisonState.isComparisonMode;
+  const comparedStationIds = sidePanels.comparisonState.comparedStations
+    .map((station) => station.id)
+    .join("|");
+  useEffect(() => {
+    setPastLocation(null);
+  }, [
+    selectedStationId,
+    sidePanels.isSidePanelOpen,
+    isComparisonMode,
+    comparedStationIds,
+  ]);
 
   // Callback pour la sélection d'un capteur depuis la recherche
   const handleSensorSelected = useCallback(
@@ -899,7 +1050,7 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
           {
             animate: true,
             duration: 1.5,
-          }
+          },
         );
       }
 
@@ -907,7 +1058,7 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
       handleMarkerClick(device);
     },
     // mapView.mapRef est utilisé dans le callback: on le déclare explicitement.
-    [handleMarkerClick, mapView.mapRef]
+    [handleMarkerClick, mapView.mapRef],
   );
 
   // Les handlers SignalAir et MobileAir sont maintenant dans leurs hooks respectifs
@@ -919,14 +1070,19 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
         sidePanels={sidePanels}
         signalAir={signalAir}
         mobileAir={mobileAir}
+        boats={boats}
+        planes={planes}
+        zones={zones}
+        onCenterOnBoat={(track: BoatTrack) =>
+          centerMapOn(track.lastPoint.lat, track.lastPoint.lon, 13)
+        }
+        onCenterOnPlane={(track: PlaneTrack) =>
+          centerMapOn(track.lastPoint.lat, track.lastPoint.lon, 11)
+        }
+        onCenterOnZone={(selection: { lat: number; lon: number }) =>
+          centerMapOn(selection.lat, selection.lon, 12)
+        }
         selectedPollutant={selectedPollutant}
-        signalAirSelectedTypes={signalAirSelectedTypes}
-        signalAirPeriod={signalAirPeriod}
-        onSignalAirTypesChange={onSignalAirTypesChange}
-        onSignalAirPeriodChange={onSignalAirPeriodChange}
-        isSignalAirLoading={isSignalAirLoading}
-        signalAirHasLoaded={signalAirHasLoaded}
-        signalAirReportsCount={signalAirReportsCount}
         isComparisonPanelVisible={isComparisonPanelVisible}
         handleRemoveStationFromComparison={handleRemoveStationFromComparison}
         handleLoadComparisonData={handleLoadComparisonData}
@@ -936,14 +1092,84 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
         historicalEndDate={historicalEndDate}
         historicalTimeStep={historicalTimeStep}
         historicalPlaybackDate={historicalPlaybackDate}
+        selectedMobileAirSensors={selectedMobileAirSensors}
+        mobileAirSensorVisibility={mobileAirSensorVisibility}
+        mobileAirSensorStatus={mobileAirSensorStatus}
+        mobileAirSensorPeriods={mobileAirSensorPeriods}
+        mobileAirDefaultPeriod={
+          mobileAirDefaultPeriod ?? { startDate: "", endDate: "" }
+        }
+        onMobileAirSensorRemove={onMobileAirSensorRemove}
+        onMobileAirSensorPeriodChange={onMobileAirSensorPeriodChange}
+        onMobileAirSensorVisibilityChange={onMobileAirSensorVisibilityChange}
+        onCenterLocation={handleCenterLocation}
       />
 
       {/* Conteneur de la carte */}
+      {/* Cible du lien d'évitement : la carte elle-même, et non <main> qui
+          englobe le rail. `tabIndex={-1}` rend l'ancre focalisable par script
+          sans l'ajouter à l'ordre de tabulation. */}
       <div
-        className="flex-1 relative"
+        ref={mapColumnRef}
+        id="main-content"
+        tabIndex={-1}
+        className="flex-1 relative focus:outline-none"
         role="region"
         aria-label={t("app.mapAriaLabel")}
       >
+        {/* Rail de contrôles : absolute dans cette colonne, donc il glisse
+            quand un panneau latéral la pousse. */}
+        {/* Bande instrument : la rose des vents n'est plus un contrôle Leaflet,
+            elle s'adosse à --rail-inset comme l'échelle. */}
+        <NorthArrow
+          isSidePanelOpen={sidePanels.isSidePanelOpen}
+          panelSize={sidePanels.panelSize}
+        />
+
+        {/* Rail masqué en plein écran : le panneau le recouvre (fixed), et les
+            contrôles carte ne sont plus pertinents tant que le panneau occupe
+            tout le viewport. */}
+        {sidePanels.panelSize !== "fullscreen" &&
+          signalAir.signalAirDetailPanelSize !== "fullscreen" &&
+          mobileAir.mobileAirDetailPanelSize !== "fullscreen" && (
+        <MapControlRail
+          compact={isMapColumnSqueezed}
+          baseLayer={{
+            currentBaseLayer: currentBaseLayer as BaseLayerKey,
+            onBaseLayerChange: setCurrentBaseLayer,
+            isCommunalLayerEnabled,
+            onCommunalLayerToggle: setIsCommunalLayerEnabled,
+            isEffisHotspotsEnabled,
+            onEffisHotspotsToggle: setIsEffisHotspotsEnabled,
+            effisHotspotsPeriod,
+            onEffisHotspotsPeriodChange: setEffisHotspotsPeriod,
+            isEffisBurnedAreasEnabled,
+            onEffisBurnedAreasToggle: setIsEffisBurnedAreasEnabled,
+            effisBurnedAreasPeriod,
+            onEffisBurnedAreasPeriodChange: setEffisBurnedAreasPeriod,
+            isWildfireLayerEnabled: isWildfireVisible,
+            onWildfireLayerToggle: setIsWildfireLayerEnabledByControl,
+            isBoatLayerAvailable: boats.isBoatLayerEnabled && isScanMode,
+            isBoatLayerVisible: boats.isBoatLayerVisible,
+            onBoatLayerToggle: boats.setIsBoatLayerVisible,
+            isPlaneLayerAvailable: planes.isPlaneLayerEnabled && isScanMode,
+            isPlaneLayerVisible: planes.isPlaneLayerVisible,
+            onPlaneLayerToggle: planes.setIsPlaneLayerVisible,
+            zonesVisible: zones.enabled ? zones.visible : undefined,
+            zonesLoading: zones.loading,
+            onZoneToggle: zones.toggle,
+          }}
+          shortcuts={{
+            sidePanels,
+            signalAir,
+            mobileAir,
+            isComparisonPanelVisible,
+          }}
+          communitySources={{
+            onMobileAirLoadRoute: mobileAir.handleMobileAirSensorsSelected,
+          }}
+        />
+        )}
         {/* Contrôle de recherche personnalisé */}
         <CustomSearchControl
           devices={devices}
@@ -953,13 +1179,6 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
             setSearchPinPosition([lat, lng])
           }
         />
-
-        {featureFlags.useAdvertising && advertisingConfig.sensorShopUrl && (
-          <SensorPromoCard
-            shopUrl={advertisingConfig.sensorShopUrl}
-            hidden={isHistoricalDatePanelVisible}
-          />
-        )}
 
         <MapContainer
           center={center}
@@ -979,13 +1198,11 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
           minZoom={1}
           maxZoom={18}
         >
-          {/* Attribution sans le préfixe "Leaflet" pour laisser plus de place sur mobile */}
+          {/* Attribution sous la TimeBar, coin bas-droit — voir index.css. */}
           <AttributionControl position="bottomright" prefix={false} />
 
           {/* Gestionnaire d'événements pour les clics sur la carte */}
-          <MapClickHandler
-            onMapClick={() => setSearchPinPosition(null)}
-          />
+          <MapClickHandler onMapClick={() => setSearchPinPosition(null)} />
           <MapReadyNotifier onReady={handleMapReady} />
           {onMapViewChange && (
             <MapViewSyncHandler onViewChange={onMapViewChange} />
@@ -993,12 +1210,6 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
 
           {/* Contrôle d'échelle */}
           <ScaleControl
-            isSidePanelOpen={sidePanels.isSidePanelOpen}
-            panelSize={sidePanels.panelSize}
-          />
-
-          {/* Flèche du nord */}
-          <NorthArrow
             isSidePanelOpen={sidePanels.isSidePanelOpen}
             panelSize={sidePanels.panelSize}
           />
@@ -1011,6 +1222,15 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
               eventHandlers={{
                 click: () => setSearchPinPosition(null),
               }}
+            />
+          )}
+
+          {pastLocation && (
+            <PastLocationMarker
+              // Nouvelle clé par site : nouveau marqueur, animation rejouée.
+              key={pastLocation.locationId}
+              stay={pastLocation}
+              onDismiss={() => setPastLocation(null)}
             />
           )}
 
@@ -1027,10 +1247,13 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
             selectedPollutant={selectedPollutant}
             handleMobileAirPointClickWrapper={handleMobileAirPointClickWrapper}
             handleMobileAirRouteClickWrapper={handleMobileAirRouteClickWrapper}
+            onMobileAirLiveClick={onMobileAirLiveClick}
             isSignalAirVisible={isSignalAirVisible}
             reports={reports}
             createSignalIconWrapper={createSignalIconWrapper}
-            handleSignalAirMarkerClickWrapper={handleSignalAirMarkerClickWrapper}
+            handleSignalAirMarkerClickWrapper={
+              handleSignalAirMarkerClickWrapper
+            }
           />
 
           {/* Marqueurs pour les incendies en cours */}
@@ -1081,33 +1304,65 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
                 </Popup>
               </Marker>
             ))}
+          <React.Suspense fallback={null}>
+            {zones.enabled && (
+              <ZoneOverlays
+                visible={zones.visible}
+                data={zones.data}
+                onSelect={handleZoneSelect}
+              />
+            )}
 
+            {boats.isBoatLayerEnabled && boats.isBoatLayerVisible && isScanMode && (
+              <BoatTracks
+                tracks={boats.boatTracks}
+                selectedBoatId={boats.selectedBoatId}
+                onBoatSelect={handleBoatSelect}
+                previewMaxAgeMs={boats.previewMaxAgeMs}
+              />
+            )}
+
+            {planes.isPlaneLayerEnabled && planes.isPlaneLayerVisible && isScanMode && (
+              <>
+                <PlaneTracks
+                  tracks={planes.planeTracks}
+                  selectedPlaneId={planes.selectedPlaneId}
+                  onPlaneSelect={handlePlaneSelect}
+                  previewMaxAgeMs={planes.previewMaxAgeMs}
+                />
+                <PlaneRouteLine plane={planes.selectedPlane} />
+              </>
+            )}
+          </React.Suspense>
         </MapContainer>
+
+        <MapTimeBar {...mapControls.timeBar} />
 
         <MapOverlays
           signalAir={signalAir}
+          promo={
+            featureFlags.useAdvertising && advertisingConfig.sensorShopUrl
+              ? {
+                  shopUrl: advertisingConfig.sensorShopUrl,
+                  hidden: Boolean(isHistoricalDatePanelVisible),
+                }
+              : null
+          }
+          appNotices={mapControls.ui.notices}
           t={t}
           sidePanels={sidePanels}
-          currentBaseLayer={currentBaseLayer}
-          setCurrentBaseLayer={setCurrentBaseLayer}
-          isCommunalLayerEnabled={isCommunalLayerEnabled}
-          setIsCommunalLayerEnabled={setIsCommunalLayerEnabled}
           isEffisHotspotsEnabled={isEffisHotspotsEnabled}
-          setIsEffisHotspotsEnabled={setIsEffisHotspotsEnabled}
           effisHotspotsPeriod={effisHotspotsPeriod}
-          setEffisHotspotsPeriod={setEffisHotspotsPeriod}
           isEffisBurnedAreasEnabled={isEffisBurnedAreasEnabled}
-          setIsEffisBurnedAreasEnabled={setIsEffisBurnedAreasEnabled}
           effisBurnedAreasPeriod={effisBurnedAreasPeriod}
-          setEffisBurnedAreasPeriod={setEffisBurnedAreasPeriod}
           isHotspotsBeyondRetention={isHotspotsBeyondRetention}
           isWildfireVisible={isWildfireVisible}
-          setIsWildfireLayerEnabledByControl={setIsWildfireLayerEnabledByControl}
           shouldShowStandardLegend={shouldShowStandardLegend}
           selectedPollutant={selectedPollutant}
           isComparisonPanelVisible={isComparisonPanelVisible}
           mapLayers={mapLayers}
           wildfire={wildfire}
+          boats={boats}
           visibleDevices={visibleDevices}
           visibleReports={visibleReports}
           totalDevices={devices.length}
@@ -1115,19 +1370,12 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
           selectedSources={selectedSources}
           selectedTimeStep={selectedTimeStep}
           historicalCurrentDate={historicalCurrentDate}
+          observedDailyPeriodStart={observedDailyPeriodStart}
+          mobilityPeriodRange={mobilityPeriodRange}
           statistics={statistics}
           sourceStatistics={sourceStatistics}
         />
       </div>
-
-      <MapFloatingActions
-        sidePanels={sidePanels}
-        signalAir={signalAir}
-        mobileAir={mobileAir}
-        isComparisonPanelVisible={isComparisonPanelVisible}
-        selectedSources={selectedSources}
-        t={t}
-      />
     </div>
   );
 };

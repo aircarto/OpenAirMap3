@@ -6,7 +6,7 @@
 
 ## 1. Contexte & objectifs
 
-OpenAirMap est une application React (Vite + TypeScript) qui agrège et visualise en temps réel des données de qualité de l’air, des signalements citoyens (SignalAir), des parcours MobileAir et des couches de modélisation (ICAiR'H, modélisation par polluant et vent). L’interface repose sur Leaflet et de multiples panneaux latéraux interactifs.
+OpenAirMap est une application React/TypeScript (Next.js 15 App Router) qui agrège et visualise en temps réel des données de qualité de l’air, des signalements citoyens (SignalAir), des parcours MobileAir et des couches de modélisation (ICAiR'H, modélisation par polluant et vent). L’interface repose sur Leaflet et de multiples panneaux latéraux interactifs.
 
 Objectifs de la stratégie :
 - Sécuriser les flux de données multi-sources et leur affichage cartographique.
@@ -62,7 +62,7 @@ CI (GitHub Actions/GitLab CI) : jobs parallèles `lint`, `unit`, `e2e`. Utilise
 - Utiliser **msw** pour simuler les sources (Atmo, SensorCommunity, SignalAir, MobileAir, Feux de Forêt).
 - Générer des fixtures réalistes (réponses valides, erreurs HTTP, payloads incomplets).
 - Pour Playwright :
-- Démarrer app avec `vite preview`.
+- Démarrer l’app avec `npm run build` puis `npm run start` (serveur Next standalone).
 - Intercepter requêtes externes via `page.route` et rejouer fixtures.
 - Prévoir datasets selon scénarios (ex. `signalAir_reports.json`, `mobileAir_routes.json`).
 - Tests historiques : mocker horloge (`vi.setSystemTime`) pour contrôler périodes.
@@ -96,16 +96,17 @@ CI (GitHub Actions/GitLab CI) : jobs parallèles `lint`, `unit`, `e2e`. Utilise
 - ouverture/fermeture panels selon source.
 - activation couche icaireh/pollutant/vent (mock WMTS/wind JSON).
 - comparaison stations (ajout max 10, suppression -> sortie mode).
-- interactions MobileAir (auto ouverture panel, route active, highlight point).
+- interactions MobileAir (route active, highlight point).
+- Dépliants du menu Sources
+- `SignalAirSourceDisclosure` : replier, masquer, désactiver — trois actions distinctes.
+- `MobileAirSourceDisclosure` : sélection capteur -> chargement du parcours.
 - Panneaux
-- `SignalAirSelectionPanel` : validation boutons, chargements, communications parent.
-- `MobileAirSelectionPanel` : sélection capteur -> callback.
 - `MicroSidePanel` & `StationSidePanel` : chargement historique via services, affichage graphiques (mock data).
 
 ### 6.3 E2E Playwright
 - **Flux principal** : Chargement page -> sélection polluant -> activation auto-refresh -> affichage loader -> marqueurs visibles.
-- **SignalAir** : sélectionner source + type + période -> cliquer charger -> marqueurs `signalair` -> popup -> lien SignalAir.
-- **MobileAir** : activer source -> ouverture panel -> choisir capteur -> routes rendues -> ouvrir détails -> survol point -> centrage carte.
+- **SignalAir** : déplier SignalAir dans le menu Sources -> types + période -> cliquer charger -> marqueurs `signalair` -> popup -> lien SignalAir.
+- **MobileAir** : déplier MobileAir dans le menu Sources -> choisir capteur -> routes rendues -> ouvrir détails -> survol point -> centrage carte.
 - **Mode Historique** : activer bouton -> définir daterange -> `load data` -> vérifier slider/graph (selon UI) -> auto-refresh off.
 - **Modélisation** : activer couche vent -> icône vent visible, message d’erreur si fetch 404.
 - **Comparaison** : sélectionner deux stations -> activer mode comparaison -> vérifier panneau comparatif.
@@ -117,9 +118,9 @@ CI (GitHub Actions/GitLab CI) : jobs parallèles `lint`, `unit`, `e2e`. Utilise
 - `e2e/smoke.spec.ts` – smoke et navigation (chargement, lien d’évitement, menu burger, barre desktop, modale).
 - `e2e/controls.spec.ts` – contrôles header (dropdowns polluant/sources/pas de temps, mode historique, modélisation).
 - `e2e/map-and-panels.spec.ts` – carte et side panels (marqueurs, ouverture/fermeture panel station) ; `test.skip()` si aucun marqueur (API vide/lente).
-- `e2e/signalair-mobileair.spec.ts` – flux SignalAir et MobileAir (ouverture panels, bouton Charger) ; timeouts longs, assertions souples.
+- `e2e/signalair-mobileair.spec.ts` – dépliants SignalAir et MobileAir du menu Sources (dépliage, sélection par défaut, bouton Charger) ; timeouts longs, assertions souples.
 - `e2e/search.spec.ts` – recherche (ouverture, saisie, champ restant utilisable).
-- `e2e/errors.spec.ts` – (optionnel) simulation 500 sur une API, vérification bannière erreur.
+- *(À écrire)* gestion des erreurs : simulation 500 sur une API, vérification d'un message d'erreur. L'ancien `e2e/errors.spec.ts`, toujours sauté, a été supprimé.
 
 **Scripts** : `npm run test:e2e` (tout) ; `npm run test:e2e:smoke` (phase smoke uniquement, exécution rapide en CI) ; `npm run test:e2e:a11y` (a11y uniquement).
 

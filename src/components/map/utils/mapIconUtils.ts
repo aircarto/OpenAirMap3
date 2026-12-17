@@ -10,6 +10,41 @@ import { getMarkerPath } from "../../../utils";
 import { QUALITY_COLORS } from "../../../constants/qualityColors";
 
 /**
+ * Coordonnées affichables sur Leaflet (évite `latlng is null` au seek TimeBar).
+ */
+export const isValidLatLng = (
+  lat: unknown,
+  lng: unknown
+): lat is number =>
+  typeof lat === "number" &&
+  typeof lng === "number" &&
+  Number.isFinite(lat) &&
+  Number.isFinite(lng) &&
+  Math.abs(lat) <= 90 &&
+  Math.abs(lng) <= 180;
+
+export const isValidLatLngPosition = (
+  position: L.LatLngExpression | null | undefined
+): boolean => {
+  if (position == null) return false;
+  if (Array.isArray(position)) {
+    return isValidLatLng(position[0], position[1]);
+  }
+  if (typeof position === "object") {
+    const lat =
+      "lat" in position
+        ? (position as L.LatLngLiteral).lat
+        : (position as L.LatLng).lat;
+    const lng =
+      "lng" in position
+        ? (position as L.LatLngLiteral).lng
+        : (position as L.LatLng).lng;
+    return isValidLatLng(lat, lng);
+  }
+  return false;
+};
+
+/**
  * Priorité des sources de données (plus le nombre est élevé, plus la priorité est haute)
  * Station de ref atmosud > Microcapteurs qualifiés atmosud > Nebuleair > le reste
  */
@@ -396,20 +431,26 @@ export const createWildfireIcon = (
   });
 };
 
+/** Diamètre (px) du repère d'ancien emplacement. */
+export const PAST_LOCATION_ICON_SIZE = 28;
+
 /**
- * Formate la date d'un signalement d'incendie
+ * Repère temporaire d'un ancien emplacement de capteur : cible creuse en
+ * pointillés, sans couleur de qualité ni valeur, pour ne pas passer pour une
+ * mesure. Ancrée au centre, le point central est la position exacte.
  */
-export const formatWildfireDate = (report: WildfireReport): string => {
-  if (report.date) {
-    return new Date(report.date).toLocaleString("fr-FR", {
-      day: "2-digit",
-      month: "2-digit",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-  }
-
-  return report.dateText;
-};
-
+export const createPastLocationIcon = (): L.DivIcon =>
+  L.divIcon({
+    html: `
+      <span class="past-location-marker" aria-hidden="true">
+        <span class="past-location-marker__wave"></span>
+        <span class="past-location-marker__wave past-location-marker__wave--delayed"></span>
+        <span class="past-location-marker__ring"></span>
+        <span class="past-location-marker__dot"></span>
+      </span>
+    `,
+    className: "past-location-marker-div",
+    iconSize: [PAST_LOCATION_ICON_SIZE, PAST_LOCATION_ICON_SIZE],
+    iconAnchor: [PAST_LOCATION_ICON_SIZE / 2, PAST_LOCATION_ICON_SIZE / 2],
+    tooltipAnchor: [PAST_LOCATION_ICON_SIZE / 2, 0],
+  });

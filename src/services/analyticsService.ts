@@ -15,37 +15,18 @@ interface AnalyticsConfig {
   siteId: string;
 }
 
-const parseBooleanFlag = (value: string | undefined, defaultValue = false): boolean => {
-  if (value === undefined || value === null) {
-    return defaultValue;
-  }
-
-  const normalized = value.trim().toLowerCase();
-  if (["false", "0", "off", "no", "disabled"].includes(normalized)) {
-    return false;
-  }
-  if (["true", "1", "on", "yes", "enabled"].includes(normalized)) {
-    return true;
-  }
-  return defaultValue;
-};
+import { env, parseBooleanEnv } from '../lib/env';
 
 const getAnalyticsConfig = (): AnalyticsConfig => {
-  const rawBaseUrl = (import.meta.env.VITE_MATOMO_URL as string | undefined)?.trim() ?? "";
+  const rawBaseUrl = env.matomoUrl?.trim() ?? '';
 
   return {
-    enabled: parseBooleanFlag(import.meta.env.VITE_MATOMO_ENABLED as string | undefined, false),
-    debug: parseBooleanFlag(import.meta.env.VITE_MATOMO_DEBUG as string | undefined, false),
-    sendToMatomo: parseBooleanFlag(
-      import.meta.env.VITE_MATOMO_SEND as string | undefined,
-      false
-    ),
-    stripQueryParams: parseBooleanFlag(
-      import.meta.env.VITE_MATOMO_STRIP_QUERY_PARAMS as string | undefined,
-      true
-    ),
-    baseUrl: rawBaseUrl.endsWith("/") ? rawBaseUrl : `${rawBaseUrl}/`,
-    siteId: (import.meta.env.VITE_MATOMO_SITE_ID as string | undefined)?.trim() ?? "",
+    enabled: parseBooleanEnv(env.matomoEnabled, false),
+    debug: parseBooleanEnv(env.matomoDebug, false),
+    sendToMatomo: parseBooleanEnv(env.matomoSend, false),
+    stripQueryParams: parseBooleanEnv(env.matomoStripQueryParams, true),
+    baseUrl: rawBaseUrl.endsWith('/') ? rawBaseUrl : `${rawBaseUrl}/`,
+    siteId: env.matomoSiteId?.trim() ?? '',
   };
 };
 

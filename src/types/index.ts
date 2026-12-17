@@ -36,6 +36,8 @@ export interface Seuils {
 }
 
 // Types pour les polluants
+export type PollutantCategory = "polluant" | "bruit" | "chaleur";
+
 export interface Pollutant {
   name: string;
   code: string;
@@ -44,13 +46,8 @@ export interface Pollutant {
   supportedTimeSteps?: string[];
   /** Si false, le polluant n'apparaît pas dans le sélecteur global (défaut: true) */
   activated?: boolean;
-}
-
-// Types pour les pas de temps
-export interface TimeStep {
-  name: string;
-  code: string;
-  value: number; // en minutes
+  /** Groupe d'affichage dans le menu (polluant / bruit / chaleur) */
+  category: PollutantCategory;
 }
 
 // Types pour les appareils de mesure
@@ -73,32 +70,6 @@ export interface MeasurementDevice {
   corrected_value?: number; // Valeur corrigée si disponible
   raw_value?: number; // Valeur brute originale
   has_correction?: boolean; // Indique si une correction a été appliquée
-}
-
-// Types spécifiques pour SignalAir
-export interface SignalAirProperties {
-  signalType: string;
-  signalCreatedAt: string;
-  signalDate?: string;
-  signalDuration: string;
-  signalHasSymptoms: string;
-  signalSymptoms: string;
-  signalDescription: string;
-  symptomsDetails?: string;
-  nuisanceOrigin?: string;
-  nuisanceOriginDescription?: string;
-  nuisanceLevel?: string;
-  industrialSource?: string;
-  city?: string;
-  cityCode?: string;
-  postalCode?: string;
-  countryCode?: string;
-  locationHint?: string;
-  groupName?: string;
-  groupId?: string;
-  declarationId?: string;
-  photoUrl?: string;
-  remarks?: string;
 }
 
 // Nouveau type pour les signalements SignalAir
@@ -156,6 +127,98 @@ export interface WildfireReport {
   postModified: string;
 }
 
+// Types pour le suivi des avions (ADS-B)
+export interface PlaneTrackPoint {
+  time: number;
+  lat: number;
+  lon: number;
+}
+
+export interface PlaneTrack {
+  /** Adresse ICAO 24 bits (hex) */
+  id: string;
+  /** Indicatif de vol (callsign), ex: "DAH1155" */
+  callsign: string | null;
+  /** Immatriculation, ex: "7T-VKA" */
+  registration: string | null;
+  /** Code type aéronef, ex: "B738" */
+  type: string | null;
+  /** Description du type, ex: "BOEING 737-800" */
+  typeDesc: string | null;
+  /** Catégorie d'émetteur ADS-B (A1..A7, B*) */
+  category: string | null;
+  points: PlaneTrackPoint[];
+  lastPoint: PlaneTrackPoint;
+  /** Cap/route en degrés (0 = nord) */
+  trackDeg: number | null;
+  /** Vitesse sol en nœuds */
+  speedKnots: number | null;
+  /** Altitude barométrique en pieds */
+  altitudeFt: number | null;
+  /** Taux de montée/descente (pieds/min) */
+  verticalRate: number | null;
+  /** Au sol ? */
+  onGround: boolean;
+  squawk: string | null;
+}
+
+// Types pour le suivi des bateaux (AIS)
+// Une position horodatée d'un navire (timestamp en millisecondes epoch)
+export interface BoatTrackPoint {
+  time: number;
+  lat: number;
+  lon: number;
+}
+
+// Trajectoire d'un navire sur la fenêtre de temps demandée à l'API.
+// Les points sont triés par temps croissant ; le dernier est la position courante.
+export interface BoatTrack {
+  /** MMSI du navire (identifiant AIS, 9 chiffres) */
+  id: string;
+  /** Nom du navire si connu (diffusé par les messages AIS statiques) */
+  name: string | null;
+  /** Code AIS du type de navire (ITU-R M.1371), ex: 70-79 = cargo */
+  shipType: number | null;
+  points: BoatTrackPoint[];
+  lastPoint: BoatTrackPoint;
+  /** Cap sur le fond (COG) en degrés (0 = nord) : direction du déplacement */
+  courseDeg: number | null;
+  /**
+   * Heading AIS (HDG) en degrés (0 = nord) : orientation réelle de la coque,
+   * diffusée par le transpondeur. Sert à orienter le marqueur quand le navire
+   * est à l'arrêt (à quai / au mouillage), où le COG n'a aucun sens.
+   */
+  headingDeg: number | null;
+  /** Vitesse en nœuds, calculée sur les deux dernières positions */
+  speedKnots: number | null;
+  /** Classe AIS : "A" (gros navires) ou "B" (petites embarcations) */
+  aisClass: string | null;
+  /** Statut de navigation AIS (0 = en route, 1 = au mouillage, 5 = amarré...) */
+  navStatus: number | null;
+  /** Indicatif radio */
+  callsign: string | null;
+  /** Port de destination déclaré */
+  destination: string | null;
+  /** Numéro IMO */
+  imo: number | null;
+  /** Tirant d'eau maximal (mètres) */
+  draughtM: number | null;
+  /** Longueur hors tout (mètres) */
+  lengthM: number | null;
+  /** Largeur (mètres) */
+  widthM: number | null;
+  /**
+   * Dimensions AIS mesurées depuis l'antenne GPS (mètres) : distance vers la
+   * proue (A), la poupe (B), bâbord (C), tribord (D). L'antenne n'étant pas
+   * au centre, elles servent à dessiner la coque à la vraie échelle et bien
+   * ancrée sur la position. `null` si le navire ne les diffuse pas.
+   */
+  dimA: number | null;
+  dimB: number | null;
+  dimC: number | null;
+  dimD: number | null;
+}
+
 // Types pour les services de données
 export interface DataService {
   fetchData(params: DataFetchParams): Promise<MeasurementDevice[] | SignalAirReport[]>;
@@ -172,6 +235,13 @@ export interface DataFetchParams {
   sources: string[];
   signalAirPeriod?: DateRange;
   mobileAirPeriod?: DateRange;
+  /** Périodes par capteur (prioritaires sur mobileAirPeriod). */
+  mobileAirPeriods?: Record<string, DateRange>;
+  /**
+   * Si true, ne vide que les routes des selectedSensors avant merge
+   * (refetch partiel). Sinon clearRoutes() global avant chargement.
+   */
+  mobileAirPartialReplace?: boolean;
   selectedSensors?: string[];
   signalAirSelectedTypes?: string[];
 }
@@ -195,6 +265,11 @@ export interface AtmoRefStation {
   en_service: boolean;
   date_debut_mesure: string;
   date_fin_mesure: string | null;
+  /**
+   * Identifiant site microspot (`location_id`) quand la station héberge
+   * des microcapteurs en co-location QAQC. Absent / null si non renseigné.
+   */
+  id_site?: string | number | null;
   variables: Record<
     string,
     {
@@ -260,6 +335,10 @@ export interface HistoricalDataPoint {
   corrected_value?: number; // Valeur corrigée si disponible
   raw_value?: number; // Valeur brute originale
   has_correction?: boolean; // Indique si une correction a été appliquée
+  /** Valeur après correction N1 — include=corrections_detail (microspot, auth). */
+  n1_value?: number;
+  is_n1_applied?: boolean;
+  is_n2_applied?: boolean;
 }
 
 /** Intervalle de présence d'un capteur AtmoMicro sur un site. */
@@ -286,6 +365,20 @@ export interface DeviceLocationStay {
   fromCatalog?: boolean;
   /** Nom brut API (ex. auto created for device …) */
   rawName?: string | null;
+  /** true si `label` est un repli généré (Site A, Site B…), à remplacer par une adresse. */
+  labelIsFallback?: boolean;
+  /** true si `label` est une adresse BAN (géocodage inverse). */
+  labelIsAddress?: boolean;
+}
+
+/**
+ * Demande de recentrage de la carte depuis l'historique des sites d'un capteur.
+ * `stay` permet à la carte de poser un repère sur un ancien emplacement.
+ */
+export interface CenterLocationRequest {
+  latitude: number;
+  longitude: number;
+  stay?: DeviceLocationStay;
 }
 
 export interface StationVariable {
@@ -348,7 +441,10 @@ export interface ComparisonState {
   };
   timeStep: string;
   loading: boolean;
+  /** Échec du chargement de toutes les stations (le message est traduit par le panneau). */
   error: string | null;
+  /** Stations dont le dernier chargement a échoué alors que d'autres ont réussi. */
+  failedStationIds?: string[];
 }
 
 // Types spécifiques pour AtmoMicro
@@ -381,9 +477,9 @@ export interface AtmoMicroMeasure {
   lon: number;
   id_pas_de_temps: number;
   pas_de_temps: number;
-  valeur: number | null; // Valeur corrigée (peut être null)
-  valeur_ref: number | null; // Valeur de référence corrigée
-  valeur_brute: number; // Valeur brute
+  valeur: number | null; // Valeur corrigée (null hors agrégation horaire)
+  valeur_ref: number | null; // Meilleure valeur : corrigée si disponible, sinon brute
+  valeur_brute?: number; // Valeur brute (absente si valeur_brute=false dans la requête)
   marque_capteur: string;
   modele_capteur: string;
   coef_corr: number | null; // Coefficient de correction
@@ -392,42 +488,50 @@ export interface AtmoMicroMeasure {
   code_etat: string;
 }
 
-export interface AtmoMicroSitesResponse {
-  sites: AtmoMicroSite[];
-}
-
-export interface AtmoMicroMeasuresResponse {
-  mesures: AtmoMicroMeasure[];
-}
-
 // =====================================================
 // Types spécifiques pour l'API microspot (nouvelle API microcapteurs)
 //
-// Remplace https://api.atmosud.org/observations/capteurs. Identifiants sans
-// correspondance avec les anciens `id_site`. Modèle = CAPTEUR (`id`), pas site.
+// Cette API remplace https://api.atmosud.org/observations/capteurs. Elle lit
+// directement la base du prestataire, là où l'ancienne passait par une base
+// intermédiaire — d'où des identifiants sans correspondance avec `id_site`,
+// qui n'était qu'un auto-incrément de cette base intermédiaire.
+//
+// Le modèle est le CAPTEUR (`id`), pas le site : un capteur déménage, un site
+// non. Le site est en colonne (`location_id`), et peut être absent.
 // =====================================================
 
 /** Une variable mesurée par un capteur, telle que listée par /lists/devices. */
 export interface MicrospotDeviceVariable {
-  variable_iso_code: string;
+  variable_iso_code: string; // "24" = PM10, "39" = PM2.5, "68" = PM1, "03" = NO2, "08" = O3, "01" = SO2
   variable_name: string;
+  /**
+   * Cadence de CETTE variable, en secondes. Renseignée sur une minorité de
+   * couples (capteur, variable) — préférer le `scan_interval` des observations
+   * (include=metadata), qui est la cadence du capteur et toujours renseignée.
+   */
   scan_interval: number | null;
 }
 
 /** Un capteur diffusé, tel que renvoyé par /lists/devices. */
 export interface MicrospotDevice {
-  id: string;
-  internal_id: number;
-  name: string | null;
+  id: string; // uid public du capteur — l'identifiant à utiliser
+  internal_id: number; // clé primaire interne, non exposée à l'UI
+  name: string | null; // null sur les capteurs installés sur un site nommé
   brand: string | null;
   model: string | null;
   variables: MicrospotDeviceVariable[];
   actual_location: string | null;
+  /**
+   * null quand la position courante du capteur relève d'une campagne non
+   * diffusable : le capteur reste listé, sans localisation. Sa donnée demeure
+   * interrogeable sur /observations pour les périodes où il était sur une
+   * campagne diffusable.
+   */
   location_id: string | null;
   lat: number | null;
   lon: number | null;
   alt: number | null;
-  last_measure?: string;
+  last_measure?: string; // uniquement avec last_measure=true
 }
 
 export interface MicrospotCampaign {
@@ -453,27 +557,103 @@ export interface MicrospotLocation {
 
 /** Une mesure, telle que renvoyée par /observations et /observations/latest. */
 export interface MicrospotObservation {
-  id: string;
+  id: string; // le capteur
   name: string | null;
   location_id: string | null;
   location_name: string | null;
   variable_iso_code: string;
   variable_name: string;
-  time: string;
+  time: string; // ISO 8601 UTC, avec décalage explicite (+00:00)
   lat: number;
   lon: number;
+  /** Valeur corrigée (N2), null quand aucune correction N2 ne s'applique. */
   value: number | null;
+  /** Meilleure valeur disponible : corrigée sinon brute. Jamais nulle quand une mesure existe. */
   value_ref: number | null;
+  /** Valeur brute — uniquement avec include=raw_value. */
   value_raw?: number | null;
+  /** Valeur après correction N1 — uniquement avec include=corrections_detail. */
+  value_n1?: number | null;
+  /** True si la correction N1 a été appliquée — include=corrections_detail. */
+  is_n1_applied?: boolean;
+  /** True si la correction N2 a été appliquée — include=corrections_detail. */
+  is_n2_applied?: boolean;
   unit: string;
+  /** Cadence du capteur en secondes — uniquement avec include=metadata. */
   scan_interval?: number | null;
-  brand?: string;
-  model?: string;
-  manually_validated?: boolean;
+  brand?: string; // include=device_model
+  model?: string; // include=device_model
+  manually_validated?: boolean; // include=manually_validated
+  /** Code d'état — uniquement avec invalid=true + Bearer Keycloak. */
+  status_code?: string | null;
+}
+
+/** Une étude, telle que renvoyée par /lists/studies (Bearer requis). */
+export interface MicrospotStudy {
+  id: number;
+  name: string;
+  campaign?: number | string | null;
+  start_date: string | null;
+  end_date: string | null;
+}
+
+/** Période d'un capteur sur une campagne (/lists/campaigns?list_devices=true). */
+export interface MicrospotCampaignDevice {
+  id: string;
+  start_date: string | null;
+  /** null tant qu'au moins un datastream du couple capteur × campagne est ouvert. */
+  end_date: string | null;
+}
+
+/** Une campagne, telle que renvoyée par /lists/campaigns?list_devices=true. */
+export interface MicrospotCampaignListItem {
+  id: number;
+  name: string;
+  start_date: string | null;
+  end_date: string | null;
+  /** Présent seulement avec un Bearer Keycloak valide. */
+  study_id?: number | null;
+  devices?: MicrospotCampaignDevice[];
+}
+
+/**
+ * Entrée de /lists/devices?locations_history=true → locations_history[].
+ * Contrairement à /lists/locations, couvre aussi les sites « auto created for
+ * device … » des capteurs citoyens. Pas de location_id ; lat/lon en chaînes ;
+ * `campaign` est un nom ; `location` null = période sans site déclaré.
+ */
+export interface MicrospotDeviceLocationHistoryEntry {
+  study: string | null;
+  campaign: string | null;
+  location: string | null;
+  lat: string | number | null;
+  lon: string | number | null;
+  start_date: string | null;
+  end_date: string | null;
+}
+
+export interface MicrospotDeviceWithLocationHistory {
+  id: string;
+  internal_id?: number | null;
+  name: string | null;
+  brand?: string | null;
+  model?: string | null;
+  locations_history?: MicrospotDeviceLocationHistoryEntry[] | null;
+}
+
+/** Référentiel des codes d'état (/lists/observations/status_code, Bearer requis). */
+export interface MicrospotStatusCode {
+  id: string;
+  label: string | null;
+  description: string | null;
 }
 
 /**
  * Contrat commun aux deux implémentations AtmoMicro (ancienne API et microspot).
+ *
+ * Permet aux appelants de transtyper vers une interface plutôt que vers une
+ * classe concrète, et rend visible au compilateur `isMeasuresUnavailableIncident`,
+ * aujourd'hui appelée par duck-typing dans useAirQualityData.
  */
 export interface AtmoMicroLikeService {
   fetchData(params: DataFetchParams): Promise<MeasurementDevice[]>;
@@ -498,8 +678,12 @@ export interface AtmoMicroLikeService {
     timeStep: string;
     startDate: string;
     endDate: string;
-  }): Promise<Array<{ timestamp: string; value: number; unit: string }>>;
+  }): Promise<HistoricalDataPoint[]>;
 
+  /**
+   * Sites successifs d'un capteur (multi location_id). Optionnel : l'ancienne
+   * API AtmoMicro n'a pas d'équivalent et peut renvoyer [].
+   */
   fetchDeviceLocationHistory?(params: {
     deviceId: string;
     startDate?: string;
@@ -517,67 +701,6 @@ export interface AtmoMicroLikeService {
   isMeasuresUnavailableIncident(): boolean;
 }
 
-// Types pour le clustering
-export interface ClusterConfig {
-  enabled: boolean;
-  maxClusterRadius: number;
-  spiderfyOnMaxZoom: boolean;
-  showCoverageOnHover: boolean;
-  zoomToBoundsOnClick: boolean;
-  animate: boolean;
-  animateAddingMarkers: boolean;
-}
-
-// Types pour le spiderfier indépendant
-export interface SpiderfyConfig {
-  enabled: boolean;
-  autoSpiderfy: boolean;
-  autoSpiderfyZoomThreshold: number;
-}
-
-// Types pour les statistiques
-export interface MapStatistics {
-  totalDevices: number;
-  totalReports: number;
-  devicesBySource: Record<string, number>;
-  reportsByType: Record<string, number>;
-  qualityLevels: Record<string, number>;
-  averageValue: number;
-  minValue: number;
-  maxValue: number;
-  activeDevices: number;
-  inactiveDevices: number;
-}
-
-// Types pour les contrôles de clustering
-export interface ClusterControlProps {
-  config: ClusterConfig;
-  onConfigChange: (config: ClusterConfig) => void;
-}
-
-// Types pour les contrôles de statistiques
-export interface StatisticsControlProps {
-  statistics: MapStatistics;
-  isVisible: boolean;
-  onToggleVisibility: () => void;
-}
-
-// Types pour la visualisation temporelle
-export interface TemporalVisualizationState {
-  isActive: boolean;
-  startDate: string;
-  endDate: string;
-  currentDate: string;
-  isPlaying: boolean;
-  playbackSpeed: number; // 1x, 2x, 4x, 8x
-  timeStep: string; // Pas de temps pour la navigation
-  data: TemporalDataPoint[];
-  loading: boolean;
-  error: string | null;
-  /** Signalements SignalAir chargés pour la période historique (traitement à part) */
-  historicalSignalAirReports: SignalAirReport[];
-}
-
 export interface TemporalDataPoint {
   timestamp: string;
   devices: MeasurementDevice[];
@@ -585,46 +708,6 @@ export interface TemporalDataPoint {
   deviceCount: number;
   averageValue: number;
   qualityLevels: Record<string, number>;
-}
-
-export interface TemporalControls {
-  startDate: string;
-  endDate: string;
-  currentDate: string;
-  isPlaying: boolean;
-  playbackSpeed: number;
-  timeStep: string;
-  onStartDateChange: (date: string) => void;
-  onEndDateChange: (date: string) => void;
-  onCurrentDateChange: (date: string) => void;
-  onPlayPause: () => void;
-  onSpeedChange: (speed: number) => void;
-  onTimeStepChange: (timeStep: string) => void;
-  onReset: () => void;
-}
-
-// Types pour les contrôles de mode historique
-export interface HistoricalModeButtonProps {
-  isActive: boolean;
-  onToggle: () => void;
-  /** Désactive le bouton (ex. pas de temps Scan ou ≤2 min) */
-  disabled?: boolean;
-}
-
-export interface HistoricalControlPanelProps {
-  isVisible: boolean;
-  onToggleHistoricalMode?: () => void;
-  state: TemporalVisualizationState;
-  controls: TemporalControls;
-}
-
-export interface DateRangeSelectorProps {
-  startDate: string;
-  endDate: string;
-  onStartDateChange: (date: string) => void;
-  onEndDateChange: (date: string) => void;
-  maxDateRange: number; // Limite en jours (ex: 365)
-  disabled?: boolean;
 }
 
 // Types spécifiques pour NebuleAir
@@ -667,14 +750,6 @@ export interface NebuleAirSensor {
   etage: string | null;
 }
 
-export interface NebuleAirMetadataResponse {
-  sensors: NebuleAirSensor[];
-}
-
-export interface NebuleAirDataResponse {
-  data: NebuleAirSensor[];
-}
-
 // Mapping des polluants NebuleAir vers nos codes
 export const NEBULEAIR_POLLUTANT_MAPPING: Record<string, string> = {
   PM1: "pm1",
@@ -715,24 +790,23 @@ export interface MobileAirSensor {
   displayMap: boolean;
 }
 
-export interface MobileAirMetadataResponse {
-  sensors: MobileAirSensor[];
-}
+/** Mode de mobilité MobileAir (app Cyan Sensor). 4 = mesure fixe. */
+export type MobileAirMovingMode = 0 | 1 | 2 | 3 | 4;
 
 export interface MobileAirDataPoint {
   time: string;
   sensorId: string;
   sessionId: number;
-  sat: number;
+  sat: number | null;
   PM1: number;
   PM25: number;
   PM10: number;
+  TEMP?: number | null;
+  HUM?: number | null;
   lat: number;
   lon: number;
-}
-
-export interface MobileAirDataResponse {
-  data: MobileAirDataPoint[];
+  acc?: number | null;
+  moving?: MobileAirMovingMode | null;
 }
 
 // Type pour représenter un parcours MobileAir (session)
@@ -747,6 +821,71 @@ export interface MobileAirRoute {
   startTime: string;
   endTime: string;
   duration: number; // en minutes
+  /** Mode du relevé (consensus / 1er point). 4 = mesure fixe. */
+  moving?: MobileAirMovingMode | null;
+}
+
+/** Types de signalement get_context */
+export type MobileAirContextType =
+  | 'fire'
+  | 'industrial'
+  | 'traffic'
+  | 'neighbourhood'
+  | 'works'
+  | 'cleaning'
+  | 'cooking'
+  | 'meeting'
+  | 'fault'
+  | 'other';
+
+export interface MobileAirContextPhoto {
+  url: string;
+  width?: number;
+  height?: number;
+  bytes?: number;
+}
+
+export interface MobileAirContextRaw {
+  id: number | string;
+  datetime_start: string;
+  datetime_stop: string;
+  context_type: MobileAirContextType | string;
+  user?: string;
+  comments?: string;
+  resolved?: boolean;
+  photos?: MobileAirContextPhoto[];
+  /**
+   * Capteur qui a émis le signalement. Absent de la réponse get_context
+   * (interrogée capteur par capteur) : renseigné par le client.
+   */
+  sensorId?: string;
+}
+
+/** Signalement apparié à un point dataMobileAir (écart ≤ 2 min). */
+export interface MobileAirMatchedReport {
+  id: string;
+  sensorId: string;
+  sessionId: number;
+  contextType: MobileAirContextType | string;
+  comments: string;
+  datetimeStart: string;
+  datetimeStop: string;
+  photos: MobileAirContextPhoto[];
+  matchedPoint: MobileAirDataPoint;
+  timeDeltaMs: number;
+}
+
+/** Capteur live (liveMobileAir) — dernière mesure sans trajet complet. */
+export interface MobileAirLiveSensor {
+  id: number;
+  sensorId: string;
+  sensorToken: string;
+  lastSeen: string;
+  lastSeenSec: number;
+  fixed: boolean | null;
+  sessionId: number;
+  moving?: MobileAirMovingMode | null;
+  points: MobileAirDataPoint[];
 }
 
 // Mapping des polluants MobileAir vers nos codes
@@ -797,10 +936,6 @@ export interface SensorCommunityDataPoint {
   };
 }
 
-export interface SensorCommunityResponse {
-  data: SensorCommunityDataPoint[];
-}
-
 // Mapping des polluants Sensor Community vers nos codes
 export const SENSORCOMMUNITY_POLLUTANT_MAPPING: Record<string, string> = {
   P0: "pm1", // PM1 (particules fines < 1µm)
@@ -816,11 +951,3 @@ export const SENSORCOMMUNITY_POLLUTANT_REVERSE_MAPPING: Record<string, string> =
     pm25: "P2",
   };
 
-// Mapping des pas de temps Sensor Community vers les paramètres d'API
-export const SENSORCOMMUNITY_TIMESTEP_MAPPING: Record<string, string> = {
-  instantane: "1min",
-  deuxMin: "2min",
-  quartHeure: "15min",
-  heure: "1h",
-  jour: "1d",
-};

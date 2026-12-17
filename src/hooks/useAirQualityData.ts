@@ -1,41 +1,52 @@
 import { useState, useEffect, useCallback, useRef } from "react";
-import { MeasurementDevice, SignalAirReport } from "../types";
+import {
+  AtmoMicroLikeService,
+  MeasurementDevice,
+  SignalAirReport,
+} from "../types";
 import { DataServiceFactory } from "../services/DataServiceFactory";
 import { AtmoMicroMeasuresUnavailableError } from "../services/AtmoMicroService";
-import { pasDeTemps } from "../constants/timeSteps";
+import {
+  LIVE_REFRESH_CHECK_MS,
+  nextLiveRefreshAt,
+} from "../utils/liveRefreshSchedule";
+import type {
+  MobileAirPeriod,
+  MobileAirSensorStatus,
+} from "../constants/mobileAir";
+import { MOBILEAIR_LIVE_SOURCE } from "../constants/mobileAir";
+import { MobileAirService } from "../services/MobileAirService";
+import { OAM_AUTH_CHANGED_EVENT } from "../auth/authEvents";
 
 interface UseAirQualityDataProps {
   selectedPollutant: string;
   selectedSources: string[];
   selectedTimeStep: string;
   signalAirPeriod?: { startDate: string; endDate: string };
-  mobileAirPeriod?: { startDate: string; endDate: string };
-  selectedMobileAirSensor?: string | null;
+  /** Période par défaut (chargement initial multi-capteurs). */
+  mobileAirPeriod?: MobileAirPeriod;
+  /** Périodes override par capteur (panneau de gestion). */
+  mobileAirSensorPeriods?: Record<string, MobileAirPeriod>;
+  selectedMobileAirSensors?: string[];
+  /**
+   * Capteurs à refetch de façon partielle (période ajustée dans le panneau).
+   * Consommé une fois le fetch lancé (via mobileAirPartialRefetchToken).
+   */
+  mobileAirPartialRefetchSensors?: string[];
+  mobileAirPartialRefetchToken?: number;
   signalAirOptions?: {
     selectedTypes: string[];
-    loadTrigger: number;
+    /** Incrémenté pour forcer un fetch (activation, période TimeBar, type ajouté). */
+    fetchToken: number;
     isSourceSelected?: boolean;
   };
   autoRefreshEnabled?: boolean;
+  /**
+   * Live MobileAir (Scan uniquement). Désactivé en mode mobilité.
+   * Défaut OFF — l’utilisateur active le toggle dans le disclosure.
+   */
+  mobileAirLiveEnabled?: boolean;
 }
-
-// Correction : utiliser le code réel du pas de temps
-const getRefreshInterval = (timeStep: string): number => {
-  const code = pasDeTemps[timeStep]?.code || timeStep;
-  switch (code) {
-    case "instantane": // Scan
-    case "2min": // ≤ 2 minutes
-      return 60 * 1000; // 60 secondes
-    case "qh": // 15 minutes
-      return 15 * 60 * 1000; // 15 minutes
-    case "h": // Heure
-      return 60 * 60 * 1000; // 60 minutes
-    case "d": // Jour
-      return 24 * 60 * 60 * 1000; // 24 heures
-    default:
-      return 60 * 1000; // Par défaut, 60 secondes
-  }
-};
 
 const isMeasurementDevice = (
   item: MeasurementDevice | SignalAirReport
@@ -55,9 +66,13 @@ export const useAirQualityData = ({
   selectedTimeStep,
   signalAirPeriod,
   mobileAirPeriod,
-  selectedMobileAirSensor,
+  mobileAirSensorPeriods = {},
+  selectedMobileAirSensors = [],
+  mobileAirPartialRefetchSensors = [],
+  mobileAirPartialRefetchToken = 0,
   signalAirOptions,
   autoRefreshEnabled = true,
+  mobileAirLiveEnabled = false,
 }: UseAirQualityDataProps) => {
   const [devices, setDevices] = useState<MeasurementDevice[]>([]);
   const [reports, setReports] = useState<SignalAirReport[]>([]);
@@ -66,17 +81,32 @@ export const useAirQualityData = ({
   const [atmoMicroOutage, setAtmoMicroOutage] = useState(false);
   const [loadingSources, setLoadingSources] = useState<string[]>([]);
   const [lastRefresh, setLastRefresh] = useState<Date | null>(null);
+  const [mobileAirSensorStatus, setMobileAirSensorStatus] = useState<
+    Record<string, MobileAirSensorStatus>
+  >({});
 
   // Référence pour stocker l'intervalle
   const intervalRef = useRef<number | null>(null);
   const signalAirLastTriggerRef = useRef(0);
+  const mobileAirPartialTokenRef = useRef(0);
   // Référence pour éviter les appels multiples au montage initial
   const hasMountedRef = useRef(false);
   const lastFetchParamsRef = useRef<string>("");
   // Référence pour stocker fetchData et éviter les dépendances circulaires
   const fetchDataRef = useRef<(() => Promise<void>) | undefined>(undefined);
+  // Numéro du dernier chargement : les mesures d'un chargement dépassé (autre
+  // polluant, autre pas de temps) arrivées en retard sont ignorées.
+  const fetchRequestIdRef = useRef(0);
+
+  const hasMobileAirSensors = selectedMobileAirSensors.length > 0;
+  const shouldFetchLive =
+    mobileAirLiveEnabled &&
+    selectedTimeStep === "instantane" &&
+    !hasMobileAirSensors;
 
   const fetchData = useCallback(async () => {
+    const requestId = ++fetchRequestIdRef.current;
+    const isStale = () => requestId !== fetchRequestIdRef.current;
     const now = new Date();
     setLastRefresh(now);
 
@@ -101,19 +131,22 @@ export const useAirQualityData = ({
       const shouldFetchSignalAir =
         isSignalAirSourceSelected &&
         !!signalAirOptions &&
-        signalAirOptions.loadTrigger > signalAirLastTriggerRef.current;
+        signalAirOptions.fetchToken > signalAirLastTriggerRef.current;
 
-      if (filteredSources.length === 0 && !shouldFetchSignalAir && !selectedMobileAirSensor) {
-        // Ne pas réinitialiser si on charge SignalAir ou MobileAir séparément
-        if (!isSignalAirSourceSelected && !selectedMobileAirSensor) {
+      // Live-only (ou aucune source classique) : ne pas sortir avant le fetch live
+      if (
+        filteredSources.length === 0 &&
+        !shouldFetchSignalAir &&
+        !hasMobileAirSensors &&
+        !shouldFetchLive
+      ) {
+        if (!isSignalAirSourceSelected && !hasMobileAirSensors) {
           setDevices([]);
           setReports([]);
         }
         setLoading(false);
         setLoadingSources([]);
-        if (filteredSources.length === 0 && !isSignalAirSourceSelected && !selectedMobileAirSensor) {
-          return;
-        }
+        return;
       }
 
       if (!isSignalAirSourceSelected) {
@@ -150,11 +183,14 @@ export const useAirQualityData = ({
         (index) => filteredSources[index]
       );
 
-      // NETTOYER LES ROUTES ET DEVICES MOBILEAIR EN PREMIER, AVANT TOUTE AUTRE OPÉRATION
-      // Cela garantit que le nettoyage se fait au bon moment, même lors d'un rechargement
-      // MobileAir est maintenant géré séparément, donc on vérifie directement selectedMobileAirSensor
-      if (selectedMobileAirSensor) {
-        // Nettoyer les routes dans le service MobileAir en PREMIER
+      // Détecter un refetch partiel MobileAir avant le nettoyage global
+      const pendingPartialToken = mobileAirPartialRefetchToken;
+      const isPartialMobileAirRefetch =
+        pendingPartialToken > mobileAirPartialTokenRef.current &&
+        mobileAirPartialRefetchSensors.length > 0;
+
+      // NETTOYER LES ROUTES ET DEVICES MOBILEAIR EN PREMIER (plein remplacement uniquement)
+      if (hasMobileAirSensors && !isPartialMobileAirRefetch) {
         try {
           const mobileAirService = DataServiceFactory.getService("mobileair") as any;
           if (mobileAirService && typeof mobileAirService.clearRoutes === "function") {
@@ -164,16 +200,11 @@ export const useAirQualityData = ({
           console.error("Erreur lors du nettoyage des routes MobileAir:", error);
         }
         
-        // Nettoyer les devices MobileAir en PREMIER (utiliser callback pour garantir l'état actuel)
         setDevices((prevDevices) => {
           const hasMobileAirDevices = prevDevices.some((d) => d.source === "mobileair");
           
           if (hasMobileAirDevices) {
-            const filteredDevices = prevDevices.filter((device) => {
-              return device.source !== "mobileair";
-            });
-            
-            return filteredDevices;
+            return prevDevices.filter((device) => device.source !== "mobileair");
           }
           
           return prevDevices;
@@ -189,8 +220,11 @@ export const useAirQualityData = ({
       if (shouldFetchSignalAir) {
         allSourcesToLoad.push("signalair");
       }
-      if (selectedMobileAirSensor) {
+      if (hasMobileAirSensors) {
         allSourcesToLoad.push("mobileair");
+      }
+      if (shouldFetchLive) {
+        allSourcesToLoad.push(MOBILEAIR_LIVE_SOURCE);
       }
 
       if (allSourcesToLoad.length === 0) {
@@ -220,24 +254,29 @@ export const useAirQualityData = ({
       setDevices((prevDevices) => {
         const filteredDevices = prevDevices.filter((device) => {
           // Garder les devices des sources actuellement sélectionnées
-          return mappedSources.includes(device.source);
+          if (mappedSources.includes(device.source)) return true;
+          // MobileAir n’est pas dans selectedSources/mappedSources : le préserver
+          // tant que des capteurs sont chargés (le wipe full / merge partiel gèrent
+          // le remplacement plus bas). Sinon un refetch partiel d’un capteur
+          // efface les sessions des autres avant le merge.
+          if (hasMobileAirSensors && device.source === "mobileair") {
+            return true;
+          }
+          // Préserver les marqueurs live MobileAir pendant le refresh
+          if (
+            shouldFetchLive &&
+            device.source === MOBILEAIR_LIVE_SOURCE
+          ) {
+            return true;
+          }
+          return false;
         });
-
-        // console.log("🧹 [HOOK] Nettoyage des devices:", {
-        //   totalDevices: prevDevices.length,
-        //   filteredDevices: filteredDevices.length,
-        //   selectedSources: selectedSources,
-        //   mappedSources: mappedSources,
-        //   removedDevices: prevDevices
-        //     .filter((d) => !mappedSources.includes(d.source))
-        //     .map((d) => ({ id: d.id, source: d.source })),
-        // });
 
         return filteredDevices;
       });
 
       // Supprimer explicitement les devices MobileAir si MobileAir n'est pas activé
-      if (!selectedMobileAirSensor) {
+      if (!hasMobileAirSensors) {
         setDevices((prevDevices) => {
           const filteredDevices = prevDevices.filter((device) => {
             return device.source !== "mobileair";
@@ -245,6 +284,7 @@ export const useAirQualityData = ({
 
           return filteredDevices;
         });
+        setMobileAirSensorStatus({});
       }
 
 
@@ -262,10 +302,10 @@ export const useAirQualityData = ({
             signalAirPeriod,
             signalAirSelectedTypes: signalAirOptions?.selectedTypes,
             mobileAirPeriod,
-            selectedSensors: selectedMobileAirSensor
-              ? [selectedMobileAirSensor]
-              : [],
+            selectedSensors: selectedMobileAirSensors,
           });
+
+          if (isStale()) continue;
 
           // Séparer les appareils de mesure des signalements
           if (Array.isArray(data)) {
@@ -313,15 +353,17 @@ export const useAirQualityData = ({
             }
           }
 
-          if (
-            mappedSourceCode === "atmoMicro" &&
-            typeof (service as any).isMeasuresUnavailableIncident === "function"
-          ) {
+          if (mappedSourceCode === "atmoMicro") {
+            // Les deux implémentations AtmoMicro (ancienne API et microspot)
+            // exposent ce contrat, d'où le transtypage vers l'interface plutôt
+            // qu'un test d'existence de méthode.
+            const atmoMicroService = service as unknown as AtmoMicroLikeService;
             setAtmoMicroOutage(
-              (service as any).isMeasuresUnavailableIncident() === true
+              atmoMicroService.isMeasuresUnavailableIncident() === true
             );
           }
         } catch (err) {
+          if (isStale()) continue;
           console.error(
             `❌ Erreur lors de la récupération des données pour ${sourceCode}:`,
             err
@@ -336,16 +378,19 @@ export const useAirQualityData = ({
 
           // En cas d'erreur, on garde les données existantes mais on retire la source du loading
         } finally {
-          // Retirer cette source de la liste des sources en cours
-          setLoadingSources((prev) =>
-            prev.filter((source) => source !== sourceCode)
-          );
+          // Retirer cette source de la liste des sources en cours (celle d'un
+          // chargement dépassé appartient désormais au chargement suivant)
+          if (!isStale()) {
+            setLoadingSources((prev) =>
+              prev.filter((source) => source !== sourceCode)
+            );
+          }
         }
       }
 
       // Charger SignalAir si nécessaire
       if (shouldFetchSignalAir && signalAirOptions) {
-        signalAirLastTriggerRef.current = signalAirOptions.loadTrigger;
+        signalAirLastTriggerRef.current = signalAirOptions.fetchToken;
         try {
           const signalAirService = DataServiceFactory.getService("signalair");
           if (signalAirService) {
@@ -376,36 +421,134 @@ export const useAirQualityData = ({
         }
       }
 
-      // Charger MobileAir si nécessaire
-      if (selectedMobileAirSensor) {
+      // Charger MobileAir si nécessaire (plein remplacement ou refetch partiel)
+      const isPartialRefetch = isPartialMobileAirRefetch;
+      const sensorsToFetch = isPartialRefetch
+        ? mobileAirPartialRefetchSensors
+        : selectedMobileAirSensors;
+
+      if (sensorsToFetch.length > 0) {
+        if (isPartialRefetch) {
+          mobileAirPartialTokenRef.current = pendingPartialToken;
+        }
+
         try {
           const mobileAirService = DataServiceFactory.getService("mobileair");
           if (mobileAirService) {
-            setLoadingSources((prev) => [...prev, "mobileair"]);
+            setLoadingSources((prev) =>
+              prev.includes("mobileair") ? prev : [...prev, "mobileair"]
+            );
+            setMobileAirSensorStatus((prev) => {
+              const next = { ...prev };
+              for (const id of sensorsToFetch) {
+                next[id] = "loading";
+              }
+              return next;
+            });
+
             const data = await mobileAirService.fetchData({
               pollutant: selectedPollutant,
               timeStep: selectedTimeStep,
               sources: ["mobileair"],
               mobileAirPeriod,
-              selectedSensors: [selectedMobileAirSensor],
+              mobileAirPeriods: mobileAirSensorPeriods,
+              mobileAirPartialReplace: isPartialRefetch,
+              selectedSensors: sensorsToFetch,
             });
 
             if (Array.isArray(data)) {
-              const measurementDevices: MeasurementDevice[] = data.filter(isMeasurementDevice);
+              const measurementDevices: MeasurementDevice[] =
+                data.filter(isMeasurementDevice);
 
               setDevices((prevDevices) => {
+                if (isPartialRefetch) {
+                  const removeIds = new Set(sensorsToFetch);
+                  const kept = prevDevices.filter((device) => {
+                    if (device.source !== "mobileair") return true;
+                    const route = (device as MeasurementDevice & {
+                      mobileAirRoute?: { sensorId: string };
+                    }).mobileAirRoute;
+                    return !route || !removeIds.has(route.sensorId);
+                  });
+                  return [...kept, ...measurementDevices];
+                }
                 const filteredDevices = prevDevices.filter(
                   (device) => device.source !== "mobileair"
                 );
                 return [...filteredDevices, ...measurementDevices];
               });
+
+              setMobileAirSensorStatus((prev) => {
+                const next = { ...prev };
+                for (const id of sensorsToFetch) {
+                  const hasRoutes = measurementDevices.some((device) => {
+                    const route = (device as MeasurementDevice & {
+                      mobileAirRoute?: { sensorId: string };
+                    }).mobileAirRoute;
+                    return route?.sensorId === id;
+                  });
+                  next[id] = hasRoutes ? "ready" : "error";
+                }
+                // Capteurs hors du fetch partiel : conserver le statut
+                if (!isPartialRefetch) {
+                  for (const id of Object.keys(next)) {
+                    if (!sensorsToFetch.includes(id)) {
+                      delete next[id];
+                    }
+                  }
+                }
+                return next;
+              });
             }
           }
         } catch (err) {
-          console.error("❌ Erreur lors de la récupération des données MobileAir:", err);
+          console.error(
+            "❌ Erreur lors de la récupération des données MobileAir:",
+            err
+          );
+          setMobileAirSensorStatus((prev) => {
+            const next = { ...prev };
+            for (const id of sensorsToFetch) {
+              next[id] = "error";
+            }
+            return next;
+          });
         } finally {
-          setLoadingSources((prev) => prev.filter((source) => source !== "mobileair"));
+          setLoadingSources((prev) =>
+            prev.filter((source) => source !== "mobileair")
+          );
         }
+      }
+
+      // Live MobileAir (Scan) — indépendant du mode mobilité / capteurs chargés
+      if (shouldFetchLive) {
+        try {
+          const mobileAirService = DataServiceFactory.getService(
+            "mobileair"
+          ) as MobileAirService;
+          if (mobileAirService) {
+            const liveSensors = await mobileAirService.fetchLiveSensors("15m");
+            const liveDevices = mobileAirService.createLiveDevices(
+              liveSensors,
+              selectedPollutant
+            );
+            setDevices((prev) => {
+              const withoutLive = prev.filter(
+                (d) => d.source !== MOBILEAIR_LIVE_SOURCE
+              );
+              return [...withoutLive, ...liveDevices];
+            });
+          }
+        } catch (err) {
+          console.error(
+            "Erreur lors de la récupération du live MobileAir:",
+            err
+          );
+        }
+      } else {
+        setDevices((prev) =>
+          prev.filter((d) => d.source !== MOBILEAIR_LIVE_SOURCE)
+        );
       }
     } catch (err) {
       setError(
@@ -414,7 +557,12 @@ export const useAirQualityData = ({
           : "Erreur lors de la récupération des données"
       );
     } finally {
-      setLoading(false);
+      if (!isStale()) {
+        setLoading(false);
+        setLoadingSources((prev) =>
+          prev.filter((source) => source !== MOBILEAIR_LIVE_SOURCE)
+        );
+      }
     }
   }, [
     selectedPollutant,
@@ -422,14 +570,45 @@ export const useAirQualityData = ({
     selectedTimeStep,
     signalAirPeriod,
     mobileAirPeriod,
-    selectedMobileAirSensor,
+    mobileAirSensorPeriods,
+    selectedMobileAirSensors,
+    hasMobileAirSensors,
+    shouldFetchLive,
+    mobileAirPartialRefetchSensors,
+    mobileAirPartialRefetchToken,
     signalAirOptions,
+    mobileAirLiveEnabled,
   ]);
 
   // Mettre à jour la référence quand fetchData change
   useEffect(() => {
     fetchDataRef.current = fetchData;
   }, [fetchData]);
+
+  // Recharger après login / logout Keycloak (données publiques ≠ privilégiées)
+  useEffect(() => {
+    const onAuthChanged = () => {
+      fetchDataRef.current?.();
+    };
+    window.addEventListener(OAM_AUTH_CHANGED_EVENT, onAuthChanged);
+    return () => {
+      window.removeEventListener(OAM_AUTH_CHANGED_EVENT, onAuthChanged);
+    };
+  }, []);
+
+  // Signature des paramètres qui déclenchent vraiment un rechargement
+  const fetchParamsKey = JSON.stringify({
+    selectedPollutant,
+    selectedSources,
+    selectedTimeStep,
+    signalAirPeriod,
+    mobileAirPeriod,
+    selectedMobileAirSensors,
+    mobileAirPartialRefetchToken,
+    signalAirFetchToken: signalAirOptions?.fetchToken,
+    signalAirIsSelected: signalAirOptions?.isSourceSelected,
+    mobileAirLiveEnabled,
+  });
 
   // Effet pour gérer l'auto-refresh
   useEffect(() => {
@@ -439,45 +618,64 @@ export const useAirQualityData = ({
       intervalRef.current = null;
     }
 
-    // Ne pas démarrer l'auto-refresh si désactivé ou aucune source sélectionnée
-    if (!autoRefreshEnabled || selectedSources.length === 0) {
+    const liveOnlyRefresh =
+      mobileAirLiveEnabled &&
+      selectedTimeStep === "instantane" &&
+      !hasMobileAirSensors;
+
+    // Ne pas démarrer l'auto-refresh si désactivé et aucune source / live
+    if (
+      !autoRefreshEnabled ||
+      (selectedSources.length === 0 && !liveOnlyRefresh)
+    ) {
       return;
     }
 
-    // Récupérer l'intervalle de rafraîchissement selon le pas de temps
-    const refreshInterval = getRefreshInterval(selectedTimeStep);
-
-    // Mise à jour immédiate des sources au moment où l'utilisateur active l'auto-refresh
-    fetchData();
-
-    // Démarrer l'intervalle d'auto-refresh
-    intervalRef.current = setInterval(() => {
+    // Mise à jour immédiate (activation de l'auto-refresh, paramètre changé),
+    // sauf si l'effet de chargement ci-dessous va charger dans la foulée : les
+    // deux appels doublaient chaque requête.
+    if (lastFetchParamsRef.current === fetchParamsKey) {
       fetchData();
-    }, refreshInterval) as any;
+    }
 
-    // Nettoyer l'intervalle lors du démontage du composant
+    // Actualisations calées sur la fin des créneaux (voir liveRefreshSchedule).
+    // On compare l'horloge à l'échéance au lieu d'un setTimeout long : un
+    // onglet en arrière-plan ou un ordinateur en veille retarde les timers,
+    // et l'échéance manquée est rattrapée dès le retour.
+    let nextAt = nextLiveRefreshAt(selectedTimeStep, new Date());
+    const refreshIfDue = () => {
+      const now = new Date();
+      if (now.getTime() < nextAt.getTime()) return;
+      nextAt = nextLiveRefreshAt(selectedTimeStep, now);
+      fetchData();
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") refreshIfDue();
+    };
+    intervalRef.current = setInterval(refreshIfDue, LIVE_REFRESH_CHECK_MS) as any;
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
     return () => {
+      document.removeEventListener("visibilitychange", onVisibilityChange);
       if (intervalRef.current) {
         clearInterval(intervalRef.current);
         intervalRef.current = null;
       }
     };
-  }, [selectedTimeStep, selectedSources, autoRefreshEnabled, fetchData]);
+  }, [
+    selectedTimeStep,
+    selectedSources,
+    autoRefreshEnabled,
+    fetchData,
+    fetchParamsKey,
+    mobileAirLiveEnabled,
+    hasMobileAirSensors,
+  ]);
 
   // Effet pour le chargement initial
   // Utiliser un ref pour éviter les appels multiples causés par la recréation de fetchData
   useEffect(() => {
-    // Créer une signature des paramètres qui déclenchent vraiment un rechargement
-    const fetchParams = JSON.stringify({
-      selectedPollutant,
-      selectedSources,
-      selectedTimeStep,
-      signalAirPeriod,
-      mobileAirPeriod,
-      selectedMobileAirSensor,
-      signalAirLoadTrigger: signalAirOptions?.loadTrigger,
-      signalAirIsSelected: signalAirOptions?.isSourceSelected,
-    });
+    const fetchParams = fetchParamsKey;
 
     // Si c'est le premier montage ou si les paramètres ont vraiment changé
     if (!hasMountedRef.current || lastFetchParamsRef.current !== fetchParams) {
@@ -492,18 +690,17 @@ export const useAirQualityData = ({
       // Ne pas réinitialiser hasMountedRef ici car on veut éviter les appels multiples
       // même lors du remontage en StrictMode si les paramètres n'ont pas changé
     };
-  }, [
-    selectedPollutant,
-    selectedSources,
-    selectedTimeStep,
-    signalAirPeriod,
-    mobileAirPeriod,
-    selectedMobileAirSensor,
-    signalAirOptions?.loadTrigger,
-    signalAirOptions?.isSourceSelected,
-    // Note: on utilise les dépendances réelles au lieu de fetchData
-    // pour éviter les appels multiples quand fetchData est recréé avec les mêmes paramètres
-  ]);
+    // La signature regroupe les paramètres qui déclenchent vraiment un
+    // rechargement (pas fetchData, recréé plus souvent).
+  }, [fetchParamsKey]);
+
+  const isMobileAirLoading = selectedMobileAirSensors.some(
+    (id) => mobileAirSensorStatus[id] === "loading"
+  ) || loadingSources.includes("mobileair");
+
+  const mobileAirLiveCount = devices.filter(
+    (d) => d.source === MOBILEAIR_LIVE_SOURCE
+  ).length;
 
   return {
     devices,
@@ -513,5 +710,8 @@ export const useAirQualityData = ({
     atmoMicroOutage,
     loadingSources,
     lastRefresh,
+    mobileAirSensorStatus,
+    isMobileAirLoading,
+    mobileAirLiveCount,
   };
 };

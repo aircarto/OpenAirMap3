@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { AtmoRefService } from "../AtmoRefService";
 
 const baseParams = {
@@ -48,6 +48,14 @@ describe("AtmoRefService", () => {
     (AtmoRefService as any).lastStationsFetch = 0;
     (AtmoRefService as any).stationsFetchPromise = null;
     service = new AtmoRefService();
+    // Le live grise une mesure hors du créneau de la TimeBar : l'horloge est
+    // placée juste après celle de buildMeasure (10:00Z, horaire).
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2025-02-15T10:20:00Z"));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it("retourne un tableau vide pour un polluant non supporté", async () => {
@@ -133,3 +141,32 @@ describe("AtmoRefService", () => {
   });
 });
 
+
+describe("AtmoRefService.fetchTemporalData : découpage en tranches", () => {
+  it("enchaîne les tranches de 30 jours sans trou entre elles", async () => {
+    const service = new AtmoRefService();
+    vi.spyOn(service as any, "fetchStations").mockResolvedValue({
+      stations: [buildStation()],
+    } as any);
+    const chunkSpy = vi
+      .spyOn(service as any, "fetchTemporalDataChunk")
+      .mockResolvedValue([]);
+
+    await service.fetchTemporalData({
+      pollutant: "pm25",
+      timeStep: "heure",
+      sources: ["atmoRef"],
+      startDate: "2026-01-01",
+      endDate: "2026-03-15",
+    } as any);
+
+    const ranges = chunkSpy.mock.calls.map((call) => ({
+      start: new Date(call[2] as string).getTime(),
+      end: new Date(call[3] as string).getTime(),
+    }));
+    expect(ranges.length).toBeGreaterThan(2);
+    for (let i = 1; i < ranges.length; i++) {
+      expect(ranges[i].start).toBe(ranges[i - 1].end);
+    }
+  });
+});

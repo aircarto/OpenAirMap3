@@ -1,6 +1,8 @@
-import React from "react";
-import BaseLayerControl from "../controls/BaseLayerControl";
+import React, { useMemo, useSyncExternalStore } from "react";
 import Legend from "./Legend";
+import SensorPromoCard from "./SensorPromoCard";
+import NotificationStack from "./notifications/NotificationStack";
+import { compactNotices, type Notice } from "./notifications/notice";
 import DeviceStatistics from "./DeviceStatistics";
 import OverlayLegendsCard, {
   OverlayLegendItem,
@@ -15,31 +17,48 @@ import {
   HotspotPeriod,
 } from "../../services/EffisLayerService";
 
+const MD_QUERY = "(min-width: 768px)";
+
+const subscribeMd = (onStoreChange: () => void) => {
+  if (typeof window === "undefined" || !window.matchMedia) {
+    return () => {};
+  }
+  const media = window.matchMedia(MD_QUERY);
+  media.addEventListener("change", onStoreChange);
+  return () => media.removeEventListener("change", onStoreChange);
+};
+
+const useIsMdUp = () =>
+  useSyncExternalStore(
+    subscribeMd,
+    () =>
+      typeof window !== "undefined" && window.matchMedia
+        ? window.matchMedia(MD_QUERY).matches
+        : false,
+    () => false
+  );
+
 interface MapOverlaysProps {
   signalAir: any;
+  /** Notices de niveau application, à fusionner avec celles des couches */
+  appNotices: Notice[];
+  /** Encart promotionnel, ou null si la publicité est désactivée */
+  promo: { shopUrl: string; hidden: boolean } | null;
   t: (key: string, options?: Record<string, unknown>) => string;
   sidePanels: any;
-  currentBaseLayer: string;
-  setCurrentBaseLayer: (layer: any) => void;
-  isCommunalLayerEnabled: boolean;
-  setIsCommunalLayerEnabled: (enabled: boolean) => void;
   isEffisHotspotsEnabled: boolean;
-  setIsEffisHotspotsEnabled: (enabled: boolean) => void;
   effisHotspotsPeriod: HotspotPeriod;
-  setEffisHotspotsPeriod: (period: HotspotPeriod) => void;
   isEffisBurnedAreasEnabled: boolean;
-  setIsEffisBurnedAreasEnabled: (enabled: boolean) => void;
   effisBurnedAreasPeriod: BurnedAreaPeriod;
-  setEffisBurnedAreasPeriod: (period: BurnedAreaPeriod) => void;
   /** Date rejouée antérieure à la rétention EFFIS de 365 jours */
   isHotspotsBeyondRetention: boolean;
   isWildfireVisible: boolean;
-  setIsWildfireLayerEnabledByControl: (enabled: boolean) => void;
   shouldShowStandardLegend: boolean;
   selectedPollutant: string;
   isComparisonPanelVisible: boolean;
   mapLayers: any;
   wildfire: any;
+  boats?: any;
   visibleDevices: any[];
   visibleReports: any[];
   totalDevices: number;
@@ -47,34 +66,32 @@ interface MapOverlaysProps {
   selectedSources: string[];
   selectedTimeStep: string;
   historicalCurrentDate?: string;
+  /** Jour réellement affiché en pas `jour`, déduit des observations (ISO). */
+  observedDailyPeriodStart?: string;
+  /** Plage formatée du mode « mesure en mobilité » */
+  mobilityPeriodRange?: string;
   statistics: any;
   sourceStatistics: any;
 }
 
 const MapOverlays: React.FC<MapOverlaysProps> = ({
   signalAir,
+  appNotices,
+  promo,
   t,
   sidePanels,
-  currentBaseLayer,
-  setCurrentBaseLayer,
-  isCommunalLayerEnabled,
-  setIsCommunalLayerEnabled,
   isEffisHotspotsEnabled,
-  setIsEffisHotspotsEnabled,
   effisHotspotsPeriod,
-  setEffisHotspotsPeriod,
   isEffisBurnedAreasEnabled,
-  setIsEffisBurnedAreasEnabled,
   effisBurnedAreasPeriod,
-  setEffisBurnedAreasPeriod,
   isHotspotsBeyondRetention,
   isWildfireVisible,
-  setIsWildfireLayerEnabledByControl,
   shouldShowStandardLegend,
   selectedPollutant,
   isComparisonPanelVisible,
   mapLayers,
   wildfire,
+  boats,
   visibleDevices,
   visibleReports,
   totalDevices,
@@ -82,9 +99,12 @@ const MapOverlays: React.FC<MapOverlaysProps> = ({
   selectedSources,
   selectedTimeStep,
   historicalCurrentDate,
+  observedDailyPeriodStart,
+  mobilityPeriodRange,
   statistics,
   sourceStatistics,
 }) => {
+  const isMdUp = useIsMdUp();
   const sidePanelOffset =
     sidePanels.isSidePanelOpen && sidePanels.panelSize !== "hidden";
 
@@ -145,62 +165,133 @@ const MapOverlays: React.FC<MapOverlaysProps> = ({
     !mapLayers.effisBurnedAreasError &&
     burnedAreasStats?.displayed === 0;
 
+  // Notices de couches, concaténées à celles de niveau application. Auparavant
+  // dix blocs absolus posés à la main sur top-24/32/36/40, dont trois
+  // partageaient top-32 et trois top-40 : ils se recouvraient dès que deux
+  // couches feux chargeaient ensemble.
+  const notices = useMemo<Notice[]>(
+    () =>
+      compactNotices([
+        ...appNotices,
+        boats?.isBoatLayerEnabled &&
+          boats.isBoatLayerVisible &&
+          boats.boatLoading &&
+          boats.boatTracks.length === 0 && {
+            id: "boats-loading",
+            tone: "info" as const,
+            busy: true,
+            message: t("boats.loadingTracks"),
+          },
+        boats?.isBoatLayerEnabled &&
+          boats.isBoatLayerVisible &&
+          boats.boatError && {
+            id: "boats-error",
+            tone: "error" as const,
+            message: boats.boatError,
+          },
+        signalAir.signalAirFeedback && {
+          id: "signalair-feedback",
+          tone: "info" as const,
+          message: signalAir.signalAirFeedback,
+          onDismiss: signalAir.handleDismissSignalAirFeedback,
+          dismissLabel: t("panels.closeSignalAirMessage"),
+        },
+        isWildfireVisible &&
+          wildfire.wildfireLoading &&
+          wildfire.wildfireReports.length === 0 && {
+            id: "wildfire-loading",
+            tone: "warn" as const,
+            busy: true,
+            message: t("panels.loadingFireReports"),
+          },
+        isWildfireVisible &&
+          wildfire.wildfireError && {
+            id: "wildfire-error",
+            tone: "error" as const,
+            message: wildfire.wildfireError,
+          },
+        isEffisHotspotsEnabled &&
+          mapLayers.isEffisHotspotsLoading && {
+            id: "effis-hotspots-loading",
+            tone: "warn" as const,
+            busy: true,
+            message: t("panels.loadingEffisHotspots"),
+          },
+        isEffisHotspotsEnabled &&
+          isHotspotsBeyondRetention && {
+            id: "effis-hotspots-retention",
+            tone: "warn" as const,
+            message: t("panels.effisHotspotsBeyondRetention"),
+          },
+        isEffisHotspotsEnabled &&
+          mapLayers.effisHotspotsError && {
+            id: "effis-hotspots-error",
+            tone: "error" as const,
+            message: t("panels.effisHotspotsError"),
+          },
+        showHotspotsEmpty && {
+          id: "effis-hotspots-empty",
+          tone: "neutral" as const,
+          message: t("panels.effisHotspotsEmpty", {
+            period: t(
+              effisHotspotsPeriod === "24h"
+                ? "baseLayer.firePeriod24h"
+                : "baseLayer.firePeriod7d"
+            ),
+          }),
+        },
+        isEffisBurnedAreasEnabled &&
+          mapLayers.isEffisBurnedAreasLoading && {
+            id: "effis-burned-loading",
+            tone: "warn" as const,
+            busy: true,
+            message: t("panels.loadingEffisBurnedAreas"),
+          },
+        isEffisBurnedAreasEnabled &&
+          mapLayers.effisBurnedAreasError && {
+            id: "effis-burned-error",
+            tone: "error" as const,
+            message: t("panels.effisBurnedAreasError"),
+          },
+        showBurnedAreasEmpty && {
+          id: "effis-burned-empty",
+          tone: "neutral" as const,
+          message: t("panels.effisBurnedAreasEmpty"),
+        },
+      ]),
+    [
+      appNotices,
+      boats?.isBoatLayerEnabled,
+      boats?.isBoatLayerVisible,
+      boats?.boatLoading,
+      boats?.boatTracks?.length,
+      boats?.boatError,
+      signalAir.signalAirFeedback,
+      signalAir.handleDismissSignalAirFeedback,
+      isWildfireVisible,
+      wildfire.wildfireLoading,
+      wildfire.wildfireReports.length,
+      wildfire.wildfireError,
+      isEffisHotspotsEnabled,
+      mapLayers.isEffisHotspotsLoading,
+      mapLayers.effisHotspotsError,
+      isHotspotsBeyondRetention,
+      showHotspotsEmpty,
+      effisHotspotsPeriod,
+      isEffisBurnedAreasEnabled,
+      mapLayers.isEffisBurnedAreasLoading,
+      mapLayers.effisBurnedAreasError,
+      showBurnedAreasEmpty,
+      t,
+    ]
+  );
+
   return (
     <>
-      {signalAir.signalAirFeedback && (
-        <div className="absolute top-24 right-4 z-[1000] max-w-sm bg-white border border-blue-200 text-blue-800 text-sm px-3 py-2 rounded-lg shadow-lg">
-          <div className="flex items-start space-x-2">
-            <svg
-              className="w-5 h-5 flex-shrink-0 mt-0.5"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-              />
-            </svg>
-            <div className="flex-1">
-              <p>{signalAir.signalAirFeedback}</p>
-            </div>
-            <button
-              type="button"
-              onClick={signalAir.handleDismissSignalAirFeedback}
-              className="text-blue-600 hover:text-blue-800"
-              aria-label={t("panels.closeSignalAirMessage")}
-            >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-              </svg>
-            </button>
-          </div>
-        </div>
-      )}
-
-      <div
-        className={`absolute bottom-20 left-4 z-[1000] flex flex-col space-y-2 transition-all duration-300 ${
-          sidePanelOffset ? "hidden md:flex" : "flex"
-        }`}
-      >
-        <BaseLayerControl
-          currentBaseLayer={currentBaseLayer as any}
-          onBaseLayerChange={setCurrentBaseLayer}
-          isCommunalLayerEnabled={isCommunalLayerEnabled}
-          onCommunalLayerToggle={setIsCommunalLayerEnabled}
-          isEffisHotspotsEnabled={isEffisHotspotsEnabled}
-          onEffisHotspotsToggle={setIsEffisHotspotsEnabled}
-          effisHotspotsPeriod={effisHotspotsPeriod}
-          onEffisHotspotsPeriodChange={setEffisHotspotsPeriod}
-          isEffisBurnedAreasEnabled={isEffisBurnedAreasEnabled}
-          onEffisBurnedAreasToggle={setIsEffisBurnedAreasEnabled}
-          effisBurnedAreasPeriod={effisBurnedAreasPeriod}
-          onEffisBurnedAreasPeriodChange={setEffisBurnedAreasPeriod}
-          isWildfireLayerEnabled={isWildfireVisible}
-          onWildfireLayerToggle={setIsWildfireLayerEnabledByControl}
-        />
+      {/* Zone haut-droite : la pile de notices, sous le contrôle de recherche.
+          Le conteneur ne capte pas le pointeur, seules les notices le font. */}
+      <div className="pointer-events-none absolute right-3 top-[4.5rem] z-notify flex w-[min(22rem,calc(100%-6rem))] flex-col items-end gap-2">
+        <NotificationStack notices={notices} />
       </div>
 
       {shouldShowStandardLegend && (
@@ -219,80 +310,34 @@ const MapOverlays: React.FC<MapOverlaysProps> = ({
         sidePanelOffset={sidePanelOffset}
       />
 
-      {isWildfireVisible &&
-        wildfire.wildfireLoading &&
-        wildfire.wildfireReports.length === 0 && (
-          <div className="absolute top-24 right-4 z-[1000] max-w-xs bg-white border border-orange-200 text-orange-700 text-xs px-3 py-2 rounded-md shadow-lg">
-            {t("panels.loadingFireReports")}
-          </div>
-        )}
-
-      {isEffisHotspotsEnabled && mapLayers.isEffisHotspotsLoading && (
-        <div className="absolute top-32 right-4 z-[1000] max-w-xs bg-white border border-orange-200 text-orange-700 text-xs px-3 py-2 rounded-md shadow-lg">
-          {t("panels.loadingEffisHotspots")}
-        </div>
-      )}
-
-      {isEffisBurnedAreasEnabled && mapLayers.isEffisBurnedAreasLoading && (
-        <div className="absolute top-40 right-4 z-[1000] max-w-xs bg-white border border-orange-200 text-orange-700 text-xs px-3 py-2 rounded-md shadow-lg">
-          {t("panels.loadingEffisBurnedAreas")}
-        </div>
-      )}
-
-      {isWildfireVisible && wildfire.wildfireError && (
-        <div className="absolute top-36 right-4 z-[1000] max-w-xs bg-white border border-red-200 text-red-700 text-xs px-3 py-2 rounded-md shadow-lg">
-          {wildfire.wildfireError}
-        </div>
-      )}
-
-      {isEffisHotspotsEnabled && isHotspotsBeyondRetention && (
-        <div className="absolute top-32 right-4 z-[1000] max-w-xs bg-white border border-amber-200 text-amber-800 text-xs px-3 py-2 rounded-md shadow-lg">
-          {t("panels.effisHotspotsBeyondRetention")}
-        </div>
-      )}
-
-      {showHotspotsEmpty && (
-        <div className="absolute top-32 right-4 z-[1000] max-w-xs bg-white border border-gray-200 text-gray-600 text-xs px-3 py-2 rounded-md shadow-lg">
-          {t("panels.effisHotspotsEmpty", {
-            period: t(
-              effisHotspotsPeriod === "24h"
-                ? "baseLayer.firePeriod24h"
-                : "baseLayer.firePeriod7d"
-            ),
-          })}
-        </div>
-      )}
-
-      {showBurnedAreasEmpty && (
-        <div className="absolute top-40 right-4 z-[1000] max-w-xs bg-white border border-gray-200 text-gray-600 text-xs px-3 py-2 rounded-md shadow-lg">
-          {t("panels.effisBurnedAreasEmpty")}
-        </div>
-      )}
-
-      {isEffisHotspotsEnabled && mapLayers.effisHotspotsError && (
-        <div className="absolute top-32 right-4 z-[1000] max-w-xs bg-white border border-red-200 text-red-700 text-xs px-3 py-2 rounded-md shadow-lg">
-          {t("panels.effisHotspotsError")}
-        </div>
-      )}
-
-      {isEffisBurnedAreasEnabled && mapLayers.effisBurnedAreasError && (
-        <div className="absolute top-40 right-4 z-[1000] max-w-xs bg-white border border-red-200 text-red-700 text-xs px-3 py-2 rounded-md shadow-lg">
-          {t("panels.effisBurnedAreasError")}
-        </div>
-      )}
-
-      {/* Colonne droite desktop : légendes au-dessus des stats, sans chevauchement */}
+      {/* Période (+ compteurs dès md) en haut à gauche, en face de la recherche. */}
       <div
-        className={`absolute ${
-          sidePanelOffset ? "bottom-8 right-4" : "bottom-6 right-0"
-        } z-[1000] hidden lg:flex flex-col gap-2 items-end max-h-[min(70vh,calc(100%-6rem))]`}
+        className="pointer-events-auto absolute top-4 z-map-info max-w-[min(12rem,46vw)] md:max-w-[min(18rem,42vw)] lg:max-w-[min(22rem,36vw)] landscape:max-w-[min(9.5rem,40vw)] lg:landscape:max-w-[min(22rem,36vw)]"
+        style={{
+          left: "max(0.75rem, calc(var(--rail-inset, 0px) + 0.25rem))",
+        }}
+        data-tour="period-stats-chip"
       >
-        {overlayLegendItems.length > 0 && (
-          <div className="min-h-0 overflow-y-auto shrink">
-            <OverlayLegendsCard items={overlayLegendItems} />
+        {isMdUp ? (
+          <div className="glass-3 rounded-[var(--r-md)] px-3 py-2">
+            <DeviceStatistics
+              visibleDevices={visibleDevices}
+              visibleReports={visibleReports}
+              totalDevices={totalDevices}
+              totalReports={totalReports}
+              selectedPollutant={selectedPollutant}
+              selectedSources={selectedSources}
+              selectedTimeStep={selectedTimeStep}
+              historicalCurrentDate={historicalCurrentDate}
+              observedDailyPeriodStart={observedDailyPeriodStart}
+              mobilityPeriodRange={mobilityPeriodRange}
+              statistics={statistics}
+              sourceStatistics={sourceStatistics}
+              variant="full"
+              showDetails={false}
+            />
           </div>
-        )}
-        <div className="bg-white px-3 py-2 rounded-md shadow-lg shrink-0">
+        ) : (
           <DeviceStatistics
             visibleDevices={visibleDevices}
             visibleReports={visibleReports}
@@ -302,12 +347,43 @@ const MapOverlays: React.FC<MapOverlaysProps> = ({
             selectedSources={selectedSources}
             selectedTimeStep={selectedTimeStep}
             historicalCurrentDate={historicalCurrentDate}
+            observedDailyPeriodStart={observedDailyPeriodStart}
+            mobilityPeriodRange={mobilityPeriodRange}
             statistics={statistics}
             sourceStatistics={sourceStatistics}
+            variant="compact"
             showDetails={false}
           />
+        )}
+      </div>
+
+      {/* Colonne bas-droite : promo, légendes de couches, compteurs feux. */}
+      <div
+        className="pointer-events-none absolute bottom-[calc(var(--rail-bottom-inset,0px)+var(--timebar-inset,0px)+1.75rem)] right-3 z-map-info hidden max-h-[calc(100%-9rem)] flex-col items-end gap-2 overflow-y-auto lg:flex"
+      >
+        {promo && !promo.hidden && (
+          <SensorPromoCard shopUrl={promo.shopUrl} hidden={false} />
+        )}
+        {overlayLegendItems.length > 0 && (
+          <div className="pointer-events-auto min-h-0 shrink overflow-y-auto">
+            <OverlayLegendsCard items={overlayLegendItems} />
+          </div>
+        )}
+        {boats?.isBoatLayerEnabled &&
+          boats.isBoatLayerVisible &&
+          boats.boatTracks.length > 0 && (
+            <div className="glass-3 pointer-events-auto shrink-0 rounded-[var(--r-md)] px-3 py-2 text-xs text-gray-600">
+              • {t("boats.trackedCount", { count: boats.boatTracks.length })}
+            </div>
+          )}
+        {(isWildfireVisible && wildfire.wildfireReports.length > 0) ||
+        (isEffisHotspotsEnabled && hotspotsStats && hotspotsStats.displayed > 0) ||
+        (isEffisBurnedAreasEnabled &&
+          burnedAreasStats &&
+          burnedAreasStats.displayed > 0) ? (
+        <div className="glass-3 pointer-events-auto shrink-0 rounded-[var(--r-md)] px-3 py-2">
           {isWildfireVisible && wildfire.wildfireReports.length > 0 && (
-            <div className="mt-1 text-xs text-gray-600">
+            <div className="text-xs text-gray-600">
               • {wildfire.wildfireReports.length} incendie
               {wildfire.wildfireReports.length > 1 ? "s" : ""} en cours
               {" "}
@@ -355,6 +431,7 @@ const MapOverlays: React.FC<MapOverlaysProps> = ({
               </div>
             )}
         </div>
+        ) : null}
       </div>
     </>
   );

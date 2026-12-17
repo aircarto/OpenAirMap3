@@ -35,7 +35,12 @@
     "so2": "SO₂",
     "o3": "O₃",
     "bruit": "Rumore",
-    "noAvailable": "Nessun inquinante disponibile"
+    "noAvailable": "Nessun inquinante disponibile",
+    "categories": {
+      "polluant": "Inquinante",
+      "bruit": "Rumore",
+      "chaleur": "Calore"
+    }
   },
   "quality": {
     "noData": "Nessun dato",
@@ -52,7 +57,10 @@
     "concentrationLabel": "Conc. ({{unit}})",
     "modelingSuffix": "(modellizzazione)",
     "rawSuffix": "(grezzo)",
-    "correctedSuffix": "(corretto)"
+    "correctedSuffix": "(corretto)",
+    "n1Suffix": "(correzione livello 1)",
+    "n2Suffix": "(correzione livello 2)",
+    "thresholdLegendAria": "Soglie di qualità ({{unit}})"
   },
   "controls": {
     "pollutant": "Inquinante",
@@ -62,9 +70,6 @@
     "modelingUnavailable": "Modellizzazione (non disponibile)",
     "modelingVent": "Vento",
     "modelingPollutant": "Modellizzazione",
-    "specialSources": "Fonti speciali",
-    "specialSourcesAria": "Fonti speciali (SignalAir, MobileAir)",
-    "specialSourcesMenuLabel": "Segnalazioni e mobile",
     "openSignalAir": "Apri SignalAir",
     "openMobileAir": "Apri MobileAir",
     "mode": "Modalità",
@@ -79,6 +84,10 @@
     "sourceAtmoRef": "Stazioni di riferimento AtmoSud",
     "sourceAtmoMicro": "Microsensori qualificati AtmoSud",
     "sourceCommunautaire": "Altri sensori comunitari",
+    "sourceGroupCount": "{{selected}}/{{total}}",
+    "sourceSignalements": "Segnalazioni della comunità",
+    "disableSignalAir": "Disattiva SignalAir",
+    "disableMobileAir": "Disattiva MobileAir",
     "historicalMode": "Modalità storica",
     "historicalModeUnavailable": "Modalità storica (non disponibile)",
     "historicalModeActivate": "Attiva modalità storica",
@@ -86,14 +95,23 @@
     "historicalModeUnavailableTooltip": "Modalità storica disponibile solo per passi 15 min, ora e giorno",
     "autoRefresh": "Aggiornamento automatico",
     "period": "Periodo:",
+    "mobilityModePeriod": "Misura in mobilità",
+    "mobilityModeHint": "Modalità misura in mobilità: le altre misure sono nascoste per non mescolare le temporalità. Clicca una fonte per uscire.",
     "advancedOptions": "Opzioni avanzate",
     "advancedOptionsShort": "Opzioni",
     "modelingAzur": "Modellizzazione AZUR",
     "modelingAzurDescription": "Mostra le previsioni di modellizzazione sul grafico",
     "rawData": "Dati grezzi",
     "rawDataDescription": "Mostra i dati non corretti sul grafico",
+    "correctionLevels": "Dettaglio livelli di correzione",
+    "correctionLevelsDescription": "Sovrappone grezzo, correzione livello 1 e correzione livello 2 sul grafico",
     "thresholdBackgroundDisabled": "Soglie disattivate",
-    "thresholdBackgroundDisabledDescription": "Nasconde lo sfondo colorato per soglia (consigliato per daltonici)"
+    "thresholdBackgroundDisabledDescription": "Nasconde lo sfondo colorato per soglia (consigliato per daltonici)",
+    "specialSourcesActive": "Almeno una fonte attiva",
+    "visibleOnMap": "Visibile sulla mappa",
+    "hiddenOnMap": "Nascosto sulla mappa",
+    "active": "Attivo",
+    "inactive": "Inattivo"
   },
   "historical": {
     "periodLabel": "Storico",
@@ -198,15 +216,11 @@
     "showStats": "Mostra statistiche dettagliate",
     "closeSignalAirMessage": "Chiudi messaggio SignalAir",
     "openSignalAirPanel": "Riapri pannello SignalAir",
-    "openSignalAirSelection": "Riapri pannello selezione SignalAir",
     "openMobileAirPanel": "Riapri pannello MobileAir (dettaglio)",
-    "openMobileAirSelection": "Riapri pannello selezione MobileAir",
     "hideSignalAir": "Nascondi dati SignalAir",
     "showSignalAir": "Mostra dati SignalAir",
     "hideMobileAir": "Nascondi dati MobileAir",
     "showMobileAir": "Mostra dati MobileAir",
-    "hideSignalAirAria": "Nascondi SignalAir",
-    "showSignalAirAria": "Mostra SignalAir",
     "hideMobileAirAria": "Nascondi MobileAir",
     "showMobileAirAria": "Mostra MobileAir",
     "openComparisonPanel": "Riapri pannello confronto",
@@ -243,7 +257,26 @@
     "exporting": "Esportazione in corso...",
     "exportPNG": "Esporta in PNG",
     "exportCSV": "Esporta in CSV",
+    "deviceLocations": {
+      "title": "Posizioni del sensore",
+      "addressSource": "Indirizzi: Base Adresse Nationale (IGN)",
+      "count": "{{count}} siti",
+      "currentBadge": "attuale",
+      "influence": "Influenza: {{value}}",
+      "centerOnMap": "Vedi sulla mappa",
+      "loadPeriod": "Carica questo periodo",
+      "pastLocationMarker": "Posizione precedente · {{label}}"
+    },
     "microSidePanel": {
+      "correctionLevelsInfo": {
+        "label": "Come vengono fatte queste correzioni?",
+        "buttonAria": "Ulteriori informazioni sui livelli di correzione",
+        "title": "Livelli di correzione",
+        "level1Title": "Correzione livello 1",
+        "level1Body": "",
+        "level2Title": "Correzione livello 2",
+        "level2Body": ""
+      },
       "sourceLabel": "Microsensore qualificato AtmoSud",
       "temporalEvolutionAtmoMicro": "Evoluzione temporale",
       "pollutantsLabel": "Inquinanti visualizzati",
@@ -273,15 +306,8 @@
     "signalAirSelection": {
       "title": "Selezione SignalAir",
       "reopenButtonTooltip": "Pulsante SignalAir per riaprire il pannello",
-      "typesTitle": "Tipi di segnalazioni ({{selected}}/{{total}})",
-      "selectAll": "Seleziona tutto",
-      "deselectAll": "Deseleziona tutto",
-      "periodTitle": "Periodo di analisi",
       "loadReports": "Carica segnalazioni",
-      "selectAtLeastOne": "Seleziona almeno un tipo di segnalazione per caricare.",
-      "reportsOnMap_one": "{{count}} segnalazione visualizzata sulla mappa",
-      "reportsOnMap_other": "{{count}} segnalazioni visualizzate sulla mappa",
-      "markerAlt": "Marcatore {{type}}",
+      "selectAtLeastOne": "Selezionare almeno un tipo di segnalazione.",
       "types": {
         "odeur": {
           "label": "Odori",
@@ -310,7 +336,9 @@
         "quickRangeLast2Days": "Ultimi 2 giorni",
         "quickRangeLastWeek": "Ultima settimana",
         "quickRangeLastMonth": "Ultimo mese"
-      }
+      },
+      "incompatibleTimeStep": "Disponibile solo a 15 min, ora o giorno.",
+      "incompatibleTimeStepToast": "SignalAir disattivato: scegliere il passo 15 min, ora o giorno."
     },
     "signalAirDetail": {
       "defaultReportName": "Segnalazione SignalAir",
@@ -347,36 +375,66 @@
     "mobileAirSelection": {
       "title": "Selezione MobileAir",
       "reopenButtonTooltip": "Pulsante verde per riaprire il pannello",
-      "selectionLimitTitle": "Limite di selezione",
-      "selectionLimitDescription": "Per proteggere l'API Air Carto, è possibile selezionare un solo sensore MobileAir alla volta.",
-      "selectionLimitTip": "Suggerimento: Seleziona un sensore, analizza i suoi dati, poi cambia sensore se necessario.",
-      "pollutantNotSupportedTitle": "Inquinante non supportato da MobileAir",
-      "pollutantNotSupportedDescription": "L'inquinante {{pollutant}} non può essere analizzato con i sensori MobileAir.",
-      "supportedPollutantsLabel": "Inquinanti supportati da MobileAir:",
-      "periodTitle": "Periodo di analisi",
+      "selectionLimitDescription": "Per proteggere l'API Air Carto, è possibile selezionare fino a {{max}} sensori MobileAir alla volta.",
       "sensorsAvailable": "Sensori disponibili ({{count}})",
       "deselect": "Deseleziona",
       "loadError": "Errore durante il caricamento dei sensori",
-      "selectSensorRequired": "Seleziona un sensore",
-      "lastActivity": "Ultima attività: {{value}}",
-      "wifiSignal": "Segnale WiFi: {{value}} dBm",
-      "selectSensor": "Seleziona un sensore",
+      "selectSensor": "Seleziona almeno un sensore",
       "loadSensorRoute": "Carica il percorso del sensore {{sensorId}}",
-      "sensorSelected": "Sensore {{sensorId}} selezionato",
       "statusConnected": "Connesso",
-      "statusRecent": "Recente",
       "statusInactive": "Inattivo",
-      "lastSeenDays_one": "{{count}} giorno fa",
-      "lastSeenDays_other": "{{count}} giorni fa",
-      "lastSeenHours_one": "{{count}} ora fa",
-      "lastSeenHours_other": "{{count}} ore fa",
+      "lastActivity": "Ultima attività: {{value}}",
+      "statusRecent": "Recente",
+      "lastSeenNow": "Adesso",
       "lastSeenMinutes_one": "{{count}} minuto fa",
       "lastSeenMinutes_other": "{{count}} minuti fa",
-      "lastSeenNow": "Adesso"
+      "lastSeenHours_one": "{{count}} ora fa",
+      "lastSeenHours_other": "{{count}} ore fa",
+      "lastSeenDays_one": "{{count}} giorno fa",
+      "lastSeenDays_other": "{{count}} giorni fa",
+      "searchPlaceholder": "Cerca un sensore…",
+      "noSearchResults": "Nessun sensore corrisponde a « {{query}} »",
+      "selectionCounter": "{{count}} / {{max}} selezionati",
+      "loadedHint": "{{count}}/{{max}}",
+      "loadingSensors": "Caricamento percorsi…",
+      "loadSensorsRoutes": "Carica {{count}} percorsi",
+      "liveToggle": "Live (Scan)",
+      "liveScanOnlyHint": "MobileAir live is only available on the Scan time step.",
+      "liveMobilityHint": "Live is disabled in mobility measurement mode.",
+      "liveLoading": "Looking for live MobileAir sensors…",
+      "liveEmpty": "No geolocated live MobileAir right now (15 min window).",
+      "liveReady": "{{count}} live MobileAir on the map."
+    },
+    "mobileAirManage": {
+      "panelTitle": "Percorsi MobileAir",
+      "title": "Sensori caricati ({{count}})",
+      "expandSensor": "Espandi {{sensorId}}",
+      "hideSensor": "Nascondi {{sensorId}} sulla mappa",
+      "showSensor": "Mostra {{sensorId}} sulla mappa",
+      "removeSensor": "Rimuovi {{sensorId}}",
+      "periodLabel": "Periodo",
+      "applyPeriod": "Applica periodo",
+      "sessionsOnMap": "Sessioni ({{count}})",
+      "noSessions": "Nessuna sessione in questo periodo",
+      "sensorError": "Errore nel caricamento di questo sensore",
+      "selectSessionHint": "Seleziona una sessione per i dettagli",
+      "status": {
+        "idle": "In attesa",
+        "loading": "Caricamento",
+        "ready": "Pronto",
+        "error": "Errore"
+      },
+      "selectAllSessions": "Mostra tutte",
+      "selectNoSessions": "Nascondi tutte",
+      "onMapCount": "{{count}}/{{total}} sulla mappa",
+      "showSessionOnMap": "Mostra la sessione {{sessionId}} sulla mappa",
+      "hideSessionOnMap": "Nascondi la sessione {{sessionId}} sulla mappa",
+      "showSessionInChart": "Mostra la sessione {{sessionId}} nel grafico",
+      "sessionsHint": "Fai clic su una sessione per mostrarla nel grafico; l'occhio la mostra o la nasconde sulla mappa.",
+      "inChartBadge": "Nel grafico",
+      "chartFocusAnnouncement": "Grafico: sessione {{sessionId}}"
     },
     "mobileAirDetail": {
-      "sessionTitle": "Sessione {{sessionId}}",
-      "sensorLabel": "Sensore {{sensorId}}",
       "pollutantsDisplayed": "Inquinanti visualizzati ({{count}})",
       "sessionsAvailable": "Sessioni disponibili ({{count}})",
       "sessionLabel": "Sessione {{sessionId}}",
@@ -403,7 +461,12 @@
       "maximum": "Massimo",
       "minimum": "Minimo",
       "durationMin": "{{count}} min",
-      "durationHrMin": "{{hours}}h {{minutes}}min"
+      "durationHrMin": "{{hours}}h {{minutes}}min",
+      "reportsTitle": "Reports ({{count}})",
+      "showPhoto": "Show photo",
+      "hidePhoto": "Hide photo",
+      "photoAlt": "Report photo",
+      "modeLabel": "Mode:"
     },
     "purpleAirSidePanel": {
       "sensorLabel": "Sensore PurpleAir #{{id}}",
@@ -456,6 +519,9 @@
       "rawData": "Dati grezzi",
       "scanModeTitle": "Modalità Scan – Risoluzioni temporali variabili",
       "scanModeDescription": "Ogni fonte mostra la sua risoluzione reale: stazioni di riferimento ogni 15 min, microsensori tra 1 e 5 min a seconda del sensore. Le differenze di densità dei punti sono normali.",
+      "loadError": "Impossibile caricare i dati di confronto. Cambia periodo o inquinante per riprovare.",
+      "partialLoadWarning": "Dati non disponibili per: {{stations}}. Le altre stazioni sono visualizzate.",
+      "stationDataUnavailable": "Dati non disponibili",
       "timeStepScan": "Scan",
       "timeStep15min": "15min",
       "timeStep1h": "1h",
@@ -575,6 +641,7 @@
       "intro": "Informazioni legali relative all'applicazione {{app}}.",
       "editorTitle": "Editore",
       "editorText": "L'applicazione {{app}} è edita da {{organization}}, osservatorio regionale della qualità dell'aria della Regione Sud Provenza-Alpi-Costa Azzurra, accreditato dal Ministero francese della Transizione ecologica.",
+      "editorTextGeneric": "L'applicazione {{app}} è edita da {{organization}}.",
       "legalFormLabel": "Forma giuridica",
       "siretLabel": "SIRET",
       "vatLabel": "Partita IVA",
@@ -584,6 +651,7 @@
       "publicationTitle": "Direttore della pubblicazione",
       "hostingTitle": "Hosting",
       "hostingText": "Il sito è ospitato da {{organization}} su Cloud XPR di Free Pro.",
+      "hostingTextGeneric": "Il sito è ospitato da {{hosting}}.",
       "rcsLabel": "Iscrizione al RCS di",
       "shareCapitalLabel": "Capitale sociale",
       "phoneLabel": "Tel.",
@@ -595,8 +663,18 @@
       "openSourceText": "OpenAirMap è un progetto open source di AirCarto e AtmoSud. Il codice sorgente può essere consultato e riutilizzato secondo i termini della sua licenza. I dati visualizzati sulla mappa restano di proprietà dei rispettivi fornitori e sono soggetti alle loro condizioni d'uso.",
       "personalDataTitle": "Dati personali",
       "personalDataText": "OpenAirMap non prevede account utente. Cookie o tracker tecnici (in particolare per la misurazione dell'audience tramite Matomo) possono essere utilizzati per garantire il corretto funzionamento e il miglioramento del servizio.",
-      "privacyPolicyLink": "Informativa sulla privacy di AtmoSud"
-    }
+      "privacyPolicyLink": "Informativa sulla privacy di AtmoSud",
+      "roles": {
+        "president": "Presidente",
+        "generalDirector": "Direttore generale"
+      }
+    },
+    "tourTitle": "Per iniziare",
+    "tourText": "Rilancia il tutorial guidato per scoprire i controlli della mappa, le fonti di dati e la modalità storica.",
+    "newsTitle": "Novità",
+    "newsText": "Scopri gli ultimi aggiornamenti di OpenAirMap.",
+    "newsButton": "Vedi le novità",
+    "newsUnseen": "Novità non lette: {{count}}"
   },
   "tooltip": {
     "model": "Modello:",
@@ -663,7 +741,8 @@
     "effisMaxPower": "max {{frp}} MW",
     "effisBurnedAreas_one": "{{count}} area bruciata",
     "effisBurnedAreas_other": "{{count}} aree bruciate",
-    "effisBurnedTotal": "{{hectares}} ha"
+    "effisBurnedTotal": "{{hectares}} ha",
+    "periodAria": "Periodo: {{period}}"
   },
   "baseLayer": {
     "title": "Mappa di base",
@@ -698,7 +777,13 @@
     "fireLegendPowerUnit": "Megawatt (scala logaritmica)",
     "fireLegendMaskNote": "Le sorgenti di calore permanenti (torce industriali, siderurgia) sono escluse: {{count}} zone rilevate in almeno {{days}} giorni diversi su 12 mesi.",
     "fireLegendBurnedArea": "Perimetro bruciato",
-    "fireLegendBurnedNote": "Perimetri cartografati da MODIS. Un incendio recente può richiedere alcuni giorni per comparire."
+    "fireLegendBurnedNote": "Perimetri cartografati da MODIS. Un incendio recente può richiedere alcuni giorni per comparire.",
+    "groupModeling": "Modellazione",
+    "groupFire": "Incendio",
+    "groupBaseMap": "Sfondo mappa",
+    "boats": "Barche",
+    "planes": "Aerei",
+    "groupTraffic": "Traffico"
   },
   "toast": {
     "sourceUnavailable": "{{name}} non disponibile",
@@ -711,7 +796,9 @@
     "firstSourceAvailableOnlyIn": "{{name}} è disponibile solo in: {{steps}}.",
     "disableIncompatibleSources": "Disattiva fonti incompatibili",
     "sourceUnavailableShort": "Fonte non disponibile",
-    "changeTimeStep": "Cambia passo temporale"
+    "changeTimeStep": "Cambia passo temporale",
+    "mobilityModeTitle": "Modalità misura in mobilità",
+    "mobilityModeDescription": "Le altre misure sono nascoste per non mescolare le temporalità."
   },
   "tour": {
     "common": {
@@ -724,16 +811,16 @@
     },
     "historical": {
       "step1": {
-        "title": "Scopri la modalità storica",
-        "description": "Questa modalità consente di riprodurre la qualità dell'aria su un periodo passato. È disponibile solo per i passi 15 min, ora e giorno."
+        "title": "Time bar",
+        "description": "The bar at the bottom of the map lets you explore past measurements. It is available for 15-minute, hourly and daily time steps. “Now” returns to live data."
       },
       "step2": {
-        "title": "Attiva la modalità storica",
-        "description": "Fai clic su questo pulsante per attivare la modalità. I marcatori attuali saranno sostituiti dai dati del periodo selezionato."
+        "title": "Browse time",
+        "description": "Drag the slider, use play/pause and speed, or the arrows, to change slots. Each tick reloads measurements for that instant."
       },
       "step3": {
-        "title": "Scegli un periodo",
-        "description": "Seleziona una data di inizio e fine. Sono supportate le fonti AtmoRef, AtmoMicro e NebuleAir. La durata massima dipende dal passo temporale (7 giorni a 15 min, 30 giorni orari)."
+        "title": "Go to a date",
+        "description": "Pick a date in the calendar (including pollution episodes) to jump there. Station charts open on this window, with a cursor on the current instant."
       },
       "step4": {
         "title": "Carica i dati",
@@ -769,6 +856,354 @@
         "title": "Legenda",
         "description": "Passa il mouse sui diversi livelli di qualità per conoscere le concentrazioni associate"
       }
+    }
+  },
+  "auth": {
+    "login": "Accedi",
+    "loginCaption": "Auth",
+    "loginHint": "Accesso Keycloak AtmoSud — sblocca i dati microspot estesi",
+    "logout": "Esci",
+    "loading": "Verifica della sessione…",
+    "signedIn": "Connesso",
+    "signedInCaption": "OK",
+    "account": "Account {{name}}",
+    "privilegedHint": "Dati microspot estesi attivi (campagne non esposte, misure non valide)."
+  },
+  "rail": {
+    "regionLabel": "Controlli della mappa",
+    "toolbarLabel": "Barra degli strumenti della mappa",
+    "groupData": "Dati",
+    "groupLayers": "Livelli",
+    "groupTime": "Tempo",
+    "groupPanels": "Pannelli",
+    "frozenDuringPlayback": "Controlli non disponibili durante la riproduzione storica",
+    "caption": {
+      "sources_one": "{{count}} font",
+      "sources_other": "{{count}} font",
+      "modeling": "MODEL",
+      "modelingOff": "—",
+      "baseLayer": "BASE",
+      "historical": "STOR"
+    },
+    "groupUtilities": "Utilità",
+    "groupBaseLayer": "Mappa di base",
+    "groupModes": "Modalità",
+    "brandWebsite": "Sito di {{organization}}",
+    "campaigns": "Campaigns",
+    "campaignsCaption": "Camp."
+  },
+  "timeBar": {
+    "now": "Adesso",
+    "live": "Tempo reale",
+    "past": "Passato",
+    "forecast": "Previsione",
+    "goTo": "Vai a…",
+    "goToTitle": "Vai a una data",
+    "previous": "Intervallo precedente",
+    "next": "Intervallo successivo",
+    "slider": "Posizione temporale",
+    "azurUnavailable": "La modellizzazione Azur è disponibile solo per le ultime 24 ore, più 24 h di previsione.",
+    "regionLabel": "Navigazione temporale",
+    "date": "Data",
+    "play": "Riproduci",
+    "pause": "Pausa",
+    "speed": "{{value}}×",
+    "speedLabel": "Velocità di riproduzione",
+    "speedMenu": "Velocità di riproduzione: {{value}}×",
+    "reducedMotionPlay": "La riproduzione automatica è ridotta: questo pulsante avanza di un intervallo.",
+    "period": "Period",
+    "periodTitle": "Choose a period",
+    "periodStart": "From",
+    "periodEnd": "To",
+    "periodApply": "Apply",
+    "periodClear": "Clear",
+    "periodInvalidOrder": "Start date must be before end date.",
+    "periodLimitDays": "Maximum {{count}} days for this time step.",
+    "periodLimitMonths": "Maximum {{count}} months for this time step.",
+    "expandConfirm": "Extend the period until {{range}}?"
+  },
+  "pages": {
+    "about": {
+      "metaTitle": "Informazioni",
+      "metaDescription": "Scopri OpenAirMap, mappa open source della qualità dell'aria di AirCarto e AtmoSud.",
+      "backToMap": "Torna alla mappa",
+      "ctaMap": "Apri la mappa",
+      "ctaLegal": "Note legali"
+    },
+    "legal": {
+      "metaTitle": "Note legali",
+      "metaDescription": "Note legali di questa istanza OpenAirMap.",
+      "backToMap": "Torna alla mappa",
+      "ctaMap": "Apri la mappa",
+      "ctaAbout": "Informazioni"
+    },
+    "campaigns": {
+      "metaTitle": "Microsensor campaigns",
+      "metaDescription": "Hourly data extraction for microsensor campaigns (restricted access)."
+    }
+  },
+  "mobileAir": {
+    "moving": {
+      "walk": "Walking",
+      "bike": "Bike",
+      "car": "Car",
+      "transit": "Public transport",
+      "fixed": "Fixed measurement",
+      "unknown": "Unknown mode"
+    },
+    "contextType": {
+      "fire": "Fire",
+      "industrial": "Industrial",
+      "traffic": "Traffic",
+      "neighbourhood": "Neighbourhood",
+      "works": "Works",
+      "cleaning": "Cleaning",
+      "cooking": "Cooking",
+      "meeting": "Gathering",
+      "fault": "Fault",
+      "other": "Other"
+    }
+  },
+  "campaigns": {
+    "title": "Microsensor campaigns",
+    "backToMap": "Back to map",
+    "loginRequired": "This page is for signed-in users. It extracts the full hourly data of a microsensor campaign.",
+    "authDisabled": "Sign-in is not configured on this instance: the Campaigns page is unavailable.",
+    "listError": "Unable to load campaigns",
+    "study": "Study",
+    "allStudies": "All studies",
+    "campaign": "Campaign",
+    "searchPlaceholder": "Search a campaign…",
+    "loadingList": "Loading campaigns…",
+    "noCampaign": "No campaign",
+    "deviceCount_one": "{{count}} sensor",
+    "deviceCount_other": "{{count}} sensors",
+    "pollutants": "Pollutants",
+    "period": "Period",
+    "hourly": "hourly",
+    "from": "From",
+    "to": "To (inclusive)",
+    "periodSource": {
+      "campaign": "Campaign date",
+      "oldestDevice": "Oldest sensor",
+      "lastDevice": "Last sensor end",
+      "today": "Today",
+      "none": "Not set: enter a date"
+    },
+    "earlierDevices": "Some sensors of this campaign have been measuring since {{date}}.",
+    "extendPeriod": "Extend the period",
+    "load": "Load data",
+    "cancel": "Cancel",
+    "plannedRequests_one": "{{count}} request planned",
+    "plannedRequests_other": "{{count}} requests planned",
+    "progress": "{{done}} / {{total}} requests · {{rows}} rows",
+    "aborted": "Loading cancelled: data already received remains available.",
+    "error": "Error while loading",
+    "sessionExpired": "Session expired: sign in again, then reload.",
+    "failures_one": "{{count}} chunk could not be loaded:",
+    "failures_other": "{{count}} chunks could not be loaded:",
+    "retryFailures": "Retry failed chunks",
+    "exportCsv": "Export CSV ({{rows}} rows)",
+    "exporting": "Preparing CSV… {{pct}}%",
+    "selectAll": "All",
+    "selectNone": "None",
+    "ongoing": "ongoing",
+    "rows_one": "{{count}} row",
+    "rows_other": "{{count}} rows",
+    "noData": "no data",
+    "mapLabel": "Map of campaign sites",
+    "chartLabel": "Hourly measurements chart",
+    "chartTitle": "Hourly measurements",
+    "chartPollutant": "Chart pollutant",
+    "chartHint": "Click or tick a location; hovering shows its curves temporarily.",
+    "chartLoading": "Loading…",
+    "chartEmpty": "Choose a campaign and load its data.",
+    "chartEmptySelection": "Select locations on the map or in the list.",
+    "sites": {
+      "title_one": "{{count}} location",
+      "title_other": "{{count}} locations",
+      "toExtract_one": "{{count}} to extract",
+      "toExtract_other": "{{count}} to extract",
+      "hintExtract": "Tick the locations to extract (you can also click them on the map).",
+      "hintShow": "Tick the locations to display; expand them to hide a sensor.",
+      "extract": "Extract {{name}}",
+      "show": "Show {{name}}",
+      "showDevice": "Show sensor {{name}}",
+      "undeclared": "undeclared position",
+      "discovered": "seen in measurements",
+      "resolving": "looking up address…"
+    }
+  },
+  "whatsNew": {
+    "title": "Novità",
+    "intro": "Gli ultimi aggiornamenti di OpenAirMap.",
+    "version": "Versione {{version}}",
+    "upcoming": "Prossima versione",
+    "upcomingNote": "Visibile solo in preproduzione, prima della pubblicazione.",
+    "newBadge": "Nuovo",
+    "empty": "Nessuna novità per il momento.",
+    "close": "Chiudi le novità",
+    "gotIt": "Ho capito",
+    "categories": {
+      "feature": "Novità",
+      "improvement": "Miglioramento",
+      "fix": "Correzione"
+    },
+    "entries": {
+      "nouvelle-interface": {
+        "title": "Un'interfaccia completamente ridisegnata",
+        "body": "Le impostazioni sono ora nella barra laterale, e una linea temporale in fondo alla mappa permette di tornare indietro nel tempo o di scegliere un periodo. Il tutorial, che puoi rivedere da «Informazioni su OpenAirMap», te la presenta."
+      },
+      "mobileair-sessions": {
+        "title": "Sessioni MobileAir più facili da esplorare",
+        "body": "Per ogni sessione di un sensore mobile, l'icona a forma di occhio la mostra o la nasconde sulla mappa, e un clic sulla riga la visualizza nel grafico."
+      },
+      "adresses-emplacements": {
+        "title": "Posizioni dei sensori indicate con la via",
+        "body": "Le posizioni successive di un microsensore sono indicate con la via e il comune più vicini, invece di «Sito A», «Sito B»."
+      },
+      "graphique-periodes-sans-mesure": {
+        "title": "Periodi senza misure visibili nei grafici",
+        "body": "Quando un microsensore non ha misurato, la curva si interrompe invece di scendere a zero."
+      },
+      "atmomicro-moyenne-journaliere": {
+        "title": "Medie giornaliere dei microsensori AtmoSud",
+        "body": "Scegli il passo temporale «Giorno» per visualizzare la media del giorno precedente misurata dai microsensori AtmoSud."
+      },
+      "ancien-emplacement-capteur": {
+        "title": "Posizioni precedenti sulla mappa",
+        "body": "Nella cronologia di un microsensore spostato, «Vedi sulla mappa» ora posiziona un indicatore nel punto esatto del sito precedente, con nome e date."
+      },
+      "capteurs-deplaces": {
+        "title": "Storico dei sensori spostati",
+        "body": "Quando un microsensore ha cambiato posizione durante il periodo, i suoi diversi siti sono elencati nel pannello di dettaglio e segnati sul grafico."
+      },
+      "signalair-durees": {
+        "title": "Segnalazioni SignalAir collocate meglio nel tempo",
+        "body": "Un disturbo segnalato resta visualizzato per tutta la durata dichiarata (meno di un'ora, qualche ora, più giorni)."
+      }
+    }
+  },
+  "boats": {
+    "panel": {
+      "photoLoading": "Ricerca di una foto…",
+      "photoCredit": "Foto: Wikimedia Commons",
+      "navigationSection": "Navigazione",
+      "trailSection": "Tragitto osservato",
+      "identitySection": "Identità",
+      "characteristicsSection": "Caratteristiche",
+      "externalLinks": "Schede esterne",
+      "externalLinksHint": "Foto e storico completo della nave sui siti specializzati:",
+      "centerOnMap": "Centra mappa",
+      "navStatus": "Stato",
+      "destination": "Destinazione",
+      "position": "Posizione",
+      "trailDistance": "Distanza percorsa",
+      "trailDuration": "Durata del tragitto",
+      "trailPoints": "Punti registrati",
+      "imo": "Numero IMO",
+      "callsign": "Nominativo",
+      "flag": "Bandiera",
+      "aisClass": "Classe AIS",
+      "aisClassValue": "Classe",
+      "dimensions": "Dimensioni (L × L)",
+      "draught": "Pescaggio"
+    },
+    "navStatus": {
+      "0": "In rotta (motore)",
+      "1": "All'ancora",
+      "2": "Non governabile",
+      "3": "Manovrabilità limitata",
+      "4": "Vincolata dal pescaggio",
+      "5": "Ormeggiata",
+      "6": "Incagliata",
+      "7": "In pesca",
+      "8": "In rotta (vela)"
+    },
+    "loadingTracks": "Caricamento delle posizioni delle barche…",
+    "trackedCount_one": "{{count}} barca tracciata",
+    "trackedCount_other": "{{count}} barche tracciate",
+    "popup": {
+      "mmsi": "MMSI",
+      "type": "Tipo",
+      "speed": "Velocità",
+      "course": "Rotta",
+      "lastUpdate": "Ultima posizione",
+      "knots": "nodi"
+    },
+    "types": {
+      "fishing": "Pesca",
+      "special": "Nave di servizio",
+      "pleasure": "Diporto / vela",
+      "highspeed": "Mezzo ad alta velocità",
+      "passenger": "Passeggeri",
+      "cargo": "Cargo",
+      "tanker": "Petroliera",
+      "other": "Altro"
+    }
+  },
+  "zones": {
+    "panel": {
+      "activity": "Attività",
+      "companySection": "Azienda",
+      "sector": "Settore",
+      "since": "Dal",
+      "category": "Categoria",
+      "workforce": "Personale",
+      "activities": "Attività classificate",
+      "aerialCredit": "Vista aerea © IGN",
+      "photoLoading": "Ricerca di una foto…",
+      "photoCredit": "Foto: Wikipedia",
+      "type": "Tipo",
+      "codes": "Codici (IATA/ICAO)",
+      "seuil": "Classificazione",
+      "regime": "Regime",
+      "commune": "Comune",
+      "address": "Indirizzo",
+      "operator": "Gestore",
+      "website": "Sito web",
+      "centerOnMap": "Centra mappa"
+    },
+    "title": "Zone",
+    "types": {
+      "airport": "Aeroporti",
+      "port": "Porti",
+      "seveso": "Siti Seveso"
+    },
+    "kind": {
+      "airport": "Aeroporto",
+      "port": "Porto",
+      "seveso": "Sito Seveso"
+    }
+  },
+  "planes": {
+    "types": {
+      "airliner": "Linea",
+      "jet": "Jet privato",
+      "helicopter": "Elicottero",
+      "light": "Leggero / aliante",
+      "other": "Altro"
+    },
+    "panel": {
+      "photoCredit": "Foto: airport-data.com",
+      "routeSection": "Rotta",
+      "from": "Partenza",
+      "to": "Arrivo",
+      "owner": "Operatore",
+      "photoLoading": "Ricerca di una foto…",
+      "flightSection": "Volo in corso",
+      "altitude": "Altitudine",
+      "speed": "Velocità",
+      "heading": "Rotta",
+      "verticalRate": "Vario",
+      "squawk": "Squawk",
+      "onGround": "A terra",
+      "identitySection": "Velivolo",
+      "callsign": "Nominativo",
+      "registration": "Immatricolazione",
+      "aircraft": "Tipo",
+      "icao": "Indirizzo ICAO",
+      "centerOnMap": "Centra mappa"
     }
   }
 }

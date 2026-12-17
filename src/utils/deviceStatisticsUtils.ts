@@ -67,6 +67,17 @@ export function calculateMedian(values: number[]): number {
 }
 
 /**
+ * Capteur porteur d'une vraie mesure. Les capteurs sans mesure et le marqueur
+ * d'attente MobileAir portent un 0 de remplissage, au niveau « default » ; une
+ * vraie mesure à 0, elle, a été qualifiée et doit compter.
+ */
+const isMeasuredDevice = (device: MeasurementDevice): boolean =>
+  device.value > 0 ||
+  (device.value === 0 &&
+    device.qualityLevel !== undefined &&
+    device.qualityLevel !== "default");
+
+/**
  * Calcule toutes les statistiques pour une liste d'appareils
  * OPTIMISATION : Calcul centralisé pour éviter les recalculs dans plusieurs composants
  * 
@@ -82,10 +93,9 @@ export function calculateDeviceStatistics(
   const totalDevices = devices.length;
   const totalReports = reports.length;
 
-  // Filtrer les valeurs valides (supérieures à 0 et non NaN)
-  const validDevices = devices.filter(
-    (device) => device.value > 0 && !isNaN(device.value)
-  );
+  // Valeurs valides : capteurs actifs uniquement. Les inactifs portent un 0
+  // de remplissage ; une vraie mesure à 0 doit, elle, compter.
+  const validDevices = devices.filter(isMeasuredDevice);
   const validValues = validDevices.map((device) => device.value);
 
   // Distribution par source
@@ -168,8 +178,8 @@ export function calculateSourceStatistics(
   return Array.from(sourceMap.entries()).map(([source, sourceDevices]) => {
     // Filtrer les valeurs valides
     const values = sourceDevices
-      .map((d) => d.value)
-      .filter((v) => v > 0 && !isNaN(v));
+      .filter(isMeasuredDevice)
+      .map((d) => d.value);
 
     // Distribution par qualité pour cette source
     const qualityDist = sourceDevices.reduce((acc, device) => {

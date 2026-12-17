@@ -2,31 +2,45 @@ import { BaseDataService } from "./BaseDataService";
 import {
   MeasurementDevice,
   MobileAirSensor,
-  MobileAirMetadataResponse,
   MobileAirDataPoint,
-  MobileAirDataResponse,
   MobileAirRoute,
+  MobileAirLiveSensor,
+  MobileAirContextRaw,
+  MobileAirMovingMode,
   MOBILEAIR_POLLUTANT_MAPPING,
   MOBILEAIR_TIMESTEP_MAPPING,
 } from "../types";
 import { pollutants } from "../constants/pollutants";
+import { resolveSessionMoving } from "../constants/mobileAirMoving";
+import { MOBILEAIR_LIVE_SOURCE } from "../constants/mobileAir";
+import { isDevRuntime } from "../lib/env";
 
 export class MobileAirService extends BaseDataService {
   private readonly baseUrl = this.getApiBaseUrl();
+  private readonly contextBaseUrl = this.getContextBaseUrl();
   private sensors: MobileAirSensor[] = [];
   private routes: MobileAirRoute[] = [];
+  /** Requête de catalogue en vol, pour dédupliquer les appels concurrents */
+  private sensorsPromise: Promise<MobileAirSensor[]> | null = null;
 
   constructor() {
     super("mobileair");
   }
 
-  private getApiBaseUrl(): string {
-    // En développement, utiliser le proxy Vite
-    if (import.meta.env.DEV) {
-      return "/aircarto/capteurs";
+  private getRootUrl(): string {
+    // Dev : rewrite Next `/aircarto` → api.aircarto.fr (voir next.config.ts).
+    if (isDevRuntime()) {
+      return "/aircarto";
     }
-    // En production, utiliser l'URL complète de l'API
-    return "https://api.aircarto.fr/capteurs";
+    return "https://api.aircarto.fr";
+  }
+
+  private getApiBaseUrl(): string {
+    return `${this.getRootUrl()}/capteurs`;
+  }
+
+  private getContextBaseUrl(): string {
+    return `${this.getRootUrl()}/context`;
   }
 
   async fetchData(params: {
@@ -35,6 +49,8 @@ export class MobileAirService extends BaseDataService {
     sources: string[];
     signalAirPeriod?: { startDate: string; endDate: string };
     mobileAirPeriod?: { startDate: string; endDate: string };
+    mobileAirPeriods?: Record<string, { startDate: string; endDate: string }>;
+    mobileAirPartialReplace?: boolean;
     selectedSensors?: string[];
     signalAirSelectedTypes?: string[];
   }): Promise<MeasurementDevice[]> {
@@ -62,7 +78,14 @@ export class MobileAirService extends BaseDataService {
 
       // Si des capteurs spécifiques sont sélectionnés, récupérer leurs données
       if (params.selectedSensors && params.selectedSensors.length > 0) {
-        return await this.fetchSensorData(params);
+        return await this.fetchSensorData({
+          pollutant: params.pollutant,
+          timeStep: params.timeStep,
+          selectedSensors: params.selectedSensors,
+          mobileAirPeriod: params.mobileAirPeriod,
+          mobileAirPeriods: params.mobileAirPeriods,
+          mobileAirPartialReplace: params.mobileAirPartialReplace,
+        });
       }
 
       // Sinon, retourner un device factice pour indiquer que MobileAir est sélectionné
@@ -117,48 +140,83 @@ export class MobileAirService extends BaseDataService {
     timeStep: string;
     selectedSensors: string[];
     mobileAirPeriod?: { startDate: string; endDate: string };
+    mobileAirPeriods?: Record<string, { startDate: string; endDate: string }>;
+    mobileAirPartialReplace?: boolean;
   }): Promise<MeasurementDevice[]> {
-    const devices: MeasurementDevice[] = [];
-    // Nettoyer une seule fois avant de reconstruire les routes demandées.
-    // Evite de perdre les routes précédemment ajoutées lorsqu'il y a plusieurs capteurs.
-    this.clearRoutes();
+    // Refetch partiel : ne retirer que les capteurs demandés, pour ne pas
+    // effacer les parcours des autres capteurs déjà chargés.
+    if (params.mobileAirPartialReplace) {
+      this.removeRoutesForSensors(params.selectedSensors);
+    } else {
+      this.clearRoutes();
+    }
 
-    for (const sensorId of params.selectedSensors) {
-      try {
+    const results = await Promise.all(
+      params.selectedSensors.map(async (sensorId) => {
         const sensor = this.sensors.find((s) => s.sensorId === sensorId);
-        if (!sensor) continue;
-
-        // Construire l'URL avec les paramètres de période
-        const timeRange = this.buildTimeRange(
-          params.mobileAirPeriod,
-          params.timeStep
-        );
-        const url = `${this.baseUrl}/dataMobileAir?capteurID=${sensor.sensorToken}&start=${timeRange.start}&end=${timeRange.end}&GPSnull=false&format=JSON`;
-
-        const response = await this.makeRequest(url);
-
-        if (Array.isArray(response)) {
-          const routes = this.processSensorData(
-            response,
+        if (!sensor) {
+          return {
             sensorId,
-            params.pollutant
-          );
-          this.routes.push(...routes);
-
-          // Créer des devices pour chaque route
-          routes.forEach((route) => {
-            devices.push(this.createRouteDevice(route, params.pollutant));
-          });
+            routes: [] as MobileAirRoute[],
+            error: false as const,
+          };
         }
-      } catch (error) {
-        console.error(
-          `Erreur lors de la récupération des données pour le capteur ${sensorId}:`,
-          error
-        );
+
+        try {
+          const period =
+            params.mobileAirPeriods?.[sensorId] ?? params.mobileAirPeriod;
+          const timeRange = this.buildTimeRange(period, params.timeStep);
+          const url = `${this.baseUrl}/dataMobileAir?capteurID=${sensor.sensorToken}&start=${timeRange.start}&end=${timeRange.end}&GPSnull=false&format=JSON`;
+
+          const response = await this.makeRequest(url);
+
+          if (!Array.isArray(response)) {
+            return {
+              sensorId,
+              routes: [] as MobileAirRoute[],
+              error: false as const,
+            };
+          }
+
+          return {
+            sensorId,
+            routes: this.processSensorData(
+              response,
+              sensorId,
+              params.pollutant
+            ),
+            error: false as const,
+          };
+        } catch (error) {
+          console.error(
+            `Erreur lors de la récupération des données pour le capteur ${sensorId}:`,
+            error
+          );
+          return {
+            sensorId,
+            routes: [] as MobileAirRoute[],
+            error: true as const,
+          };
+        }
+      })
+    );
+
+    // Merge séquentiel après Promise.all pour éviter les courses sur this.routes.
+    const devices: MeasurementDevice[] = [];
+    for (const result of results) {
+      this.routes.push(...result.routes);
+      for (const route of result.routes) {
+        devices.push(this.createRouteDevice(route, params.pollutant));
       }
     }
 
     return devices;
+  }
+
+  /** Retire les routes (et uniquement celles) des capteurs indiqués. */
+  removeRoutesForSensors(sensorIds: string[]): void {
+    const toRemove = new Set(sensorIds);
+    this.routes = this.routes.filter((route) => !toRemove.has(route.sensorId));
   }
 
   private buildTimeRange(
@@ -226,6 +284,8 @@ export class MobileAirService extends BaseDataService {
         (new Date(endTime).getTime() - new Date(startTime).getTime()) /
         (1000 * 60);
 
+      const moving = resolveSessionMoving(points);
+
       routes.push({
         sessionId,
         sensorId,
@@ -237,10 +297,160 @@ export class MobileAirService extends BaseDataService {
         startTime,
         endTime,
         duration,
+        moving,
       });
     });
 
     return routes;
+  }
+
+  /**
+   * Dernières mesures des MobileAir actifs (`liveMobileAir`).
+   * Filtre les capteurs sans GPS (`fixed === null` / `points` vides).
+   */
+  async fetchLiveSensors(since: string = "15m"): Promise<MobileAirLiveSensor[]> {
+    const url = `${this.baseUrl}/liveMobileAir?since=${encodeURIComponent(since)}`;
+    const response = await this.makeRequest(url);
+    if (!Array.isArray(response)) {
+      return [];
+    }
+    return response
+      .map((row) => this.normalizeLiveSensor(row))
+      .filter((sensor): sensor is MobileAirLiveSensor => sensor !== null);
+  }
+
+  /**
+   * Convertit les capteurs live en devices carte (`source: mobileair-live`).
+   * Position = dernier point GPS ; `mobileAirLive.points` conserve la queue
+   * (jusqu’à 3 points si `fixed === false`) pour le rendu carte.
+   */
+  createLiveDevices(
+    liveSensors: MobileAirLiveSensor[],
+    pollutant: string
+  ): MeasurementDevice[] {
+    const pollutantKey = this.getPollutantKey(pollutant);
+    const devices: MeasurementDevice[] = [];
+
+    for (const sensor of liveSensors) {
+      const lastPoint = sensor.points[sensor.points.length - 1];
+      if (!lastPoint) continue;
+      if (
+        typeof lastPoint.lat !== "number" ||
+        typeof lastPoint.lon !== "number" ||
+        Number.isNaN(lastPoint.lat) ||
+        Number.isNaN(lastPoint.lon)
+      ) {
+        continue;
+      }
+
+      const rawValue = lastPoint[
+        pollutantKey as keyof MobileAirDataPoint
+      ] as number;
+      const value =
+        typeof rawValue === "number" && !Number.isNaN(rawValue) ? rawValue : 0;
+      const pollutantConfig = pollutants[pollutant];
+      const qualityLevel = pollutantConfig
+        ? this.getQualityLevel(value, pollutantConfig.thresholds)
+        : "default";
+
+      devices.push({
+        id: `mobileair-live-${sensor.sensorId}`,
+        name: `MobileAir live ${sensor.sensorId}`,
+        latitude: lastPoint.lat,
+        longitude: lastPoint.lon,
+        source: MOBILEAIR_LIVE_SOURCE,
+        pollutant,
+        value,
+        unit: "µg/m³",
+        timestamp: lastPoint.time || sensor.lastSeen,
+        status: "active",
+        qualityLevel,
+        mobileAirLive: sensor,
+      } as MeasurementDevice & { mobileAirLive: MobileAirLiveSensor });
+    }
+
+    return devices;
+  }
+
+  /**
+   * Format attendu par `get_context` : ISO sans millisecondes.
+   * `toISOString()` → `…T00:00:00.000Z` est rejeté (400 Invalid start/end date format).
+   */
+  private formatContextApiDate(value: string): string {
+    const ms = Date.parse(value);
+    if (Number.isNaN(ms)) return value;
+    return new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
+  }
+
+  /**
+   * Signalements d’un capteur (`get_context`).
+   * `sensorId` = nom (ex. mobileair-012), pas le token.
+   */
+  async fetchContext(
+    sensorId: string,
+    period?: { startDate: string; endDate: string }
+  ): Promise<MobileAirContextRaw[]> {
+    const params = new URLSearchParams({
+      capteur_id: sensorId,
+    });
+    if (period?.startDate) {
+      params.set("start", this.formatContextApiDate(period.startDate));
+    }
+    if (period?.endDate) {
+      params.set("end", this.formatContextApiDate(period.endDate));
+    }
+
+    const url = `${this.contextBaseUrl}/get_context?${params.toString()}`;
+    const response = await this.makeRequest(url);
+    if (!Array.isArray(response)) {
+      return [];
+    }
+    return response as MobileAirContextRaw[];
+  }
+
+  private normalizeLiveSensor(row: unknown): MobileAirLiveSensor | null {
+    if (!row || typeof row !== "object") return null;
+    const raw = row as Record<string, unknown>;
+    const sensorId = String(raw.sensorId ?? "");
+    const sensorToken = String(raw.sensorToken ?? "");
+    if (!sensorId || !sensorToken) return null;
+
+    const fixed =
+      raw.fixed === true ? true : raw.fixed === false ? false : null;
+    const points = Array.isArray(raw.points)
+      ? (raw.points as MobileAirDataPoint[])
+      : [];
+
+    // Sans GPS : non plaçable
+    if (fixed === null || points.length === 0) {
+      return null;
+    }
+
+    const moving = this.normalizeMoving(raw.moving);
+
+    return {
+      id: Number(raw.id) || 0,
+      sensorId,
+      sensorToken,
+      lastSeen: String(raw.lastSeen ?? ""),
+      lastSeenSec: Number(raw.lastSeenSec) || 0,
+      fixed,
+      sessionId: Number(raw.sessionId) || 0,
+      moving,
+      points,
+    };
+  }
+
+  private normalizeMoving(
+    value: unknown
+  ): MobileAirMovingMode | null {
+    if (value === 0 || value === 1 || value === 2 || value === 3 || value === 4) {
+      return value;
+    }
+    if (typeof value === "string" && /^[0-4]$/.test(value)) {
+      return Number(value) as MobileAirMovingMode;
+    }
+    return null;
   }
 
   private getPollutantKey(pollutant: string): string {
@@ -313,6 +523,30 @@ export class MobileAirService extends BaseDataService {
   // Méthodes publiques pour accéder aux données
   getSensors(): MobileAirSensor[] {
     return this.sensors;
+  }
+
+  /**
+   * Garantit que le catalogue de capteurs est chargé, et le renvoie.
+   *
+   * Distincte de `fetchData()`, qui sort avant de charger le catalogue si le
+   * polluant courant n'est pas supporté par MobileAir : l'interface de sélection
+   * a besoin de la liste des capteurs même dans ce cas, sinon elle reste vide
+   * sans erreur et sans explication.
+   *
+   * Idempotente, et déduplique les appels concurrents en mémorisant la requête en
+   * vol — l'ouverture d'un menu peut en déclencher plusieurs dans le même tick.
+   */
+  async ensureSensorsLoaded(): Promise<MobileAirSensor[]> {
+    if (this.sensors.length > 0) return this.sensors;
+    if (this.sensorsPromise) return this.sensorsPromise;
+
+    this.sensorsPromise = this.fetchSensors()
+      .then(() => this.sensors)
+      .finally(() => {
+        this.sensorsPromise = null;
+      });
+
+    return this.sensorsPromise;
   }
 
   getRoutes(): MobileAirRoute[] {

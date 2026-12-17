@@ -1,34 +1,82 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import {
   MobileAirRoute,
   MobileAirDataPoint,
+  MobileAirMatchedReport,
   MeasurementDevice,
 } from "../../../types";
 import { DataServiceFactory } from "../../../services/DataServiceFactory";
 import { MobileAirService } from "../../../services/MobileAirService";
+import { mobileAirRouteKey, pickMostRecentMobileAirRoute } from "../../../constants/mobileAir";
+import { matchContextsToRoutes } from "../../../utils/mobileAirContextMatch";
 import L from "leaflet";
 
 interface UseMobileAirProps {
   devices: MeasurementDevice[];
   mapRef: React.RefObject<L.Map | null>;
   onMobileAirSensorSelected?: (
-    sensorId: string,
+    sensorIds: string[],
     period: { startDate: string; endDate: string }
   ) => void;
-  isEnabled?: boolean; // Nouveau prop pour contrôler si MobileAir est activé
+  isEnabled?: boolean;
+  /** Visibilité par capteur (masquer sans retirer les données). */
+  sensorVisibility?: Record<string, boolean>;
+  /**
+   * Session à privilégier au seed (ex. sessionId du point live cliqué).
+   * Clé = sensorId, valeur = sessionId.
+   */
+  preferredSessionsBySensor?: Record<string, number>;
 }
 
+const mostRecentRoute = (
+  routes: MobileAirRoute[]
+): MobileAirRoute | null => pickMostRecentMobileAirRoute(routes);
+
+/**
+ * Clés de session à afficher au chargement : préférée si connue, sinon la plus récente.
+ */
+const seedSessionKeys = (
+  routes: MobileAirRoute[],
+  preferredSessionsBySensor: Record<string, number> = {}
+): Set<string> => {
+  const bySensor = new Map<string, MobileAirRoute[]>();
+  for (const route of routes) {
+    const list = bySensor.get(route.sensorId) ?? [];
+    list.push(route);
+    bySensor.set(route.sensorId, list);
+  }
+  const keys = new Set<string>();
+  for (const [sensorId, sensorRoutes] of bySensor) {
+    const preferredId = preferredSessionsBySensor[sensorId];
+    const preferred =
+      preferredId != null
+        ? sensorRoutes.find((r) => Number(r.sessionId) === Number(preferredId))
+        : null;
+    const chosen = preferred ?? mostRecentRoute(sensorRoutes);
+    if (chosen) {
+      keys.add(mobileAirRouteKey(chosen.sensorId, chosen.sessionId));
+    }
+  }
+  return keys;
+};
+
+/**
+ * Libre choix des sessions sur la carte : un Set de clés visibles.
+ * Au chargement, on seed la session la plus récente par capteur et on aligne
+ * le focus graphique / contour carte sur la session globale la plus récente.
+ */
 export const useMobileAir = ({
   devices,
   mapRef,
   onMobileAirSensorSelected,
   isEnabled = false,
+  sensorVisibility = {},
+  preferredSessionsBySensor = {},
 }: UseMobileAirProps) => {
   const [mobileAirRoutes, setMobileAirRoutes] = useState<MobileAirRoute[]>([]);
-  const [isMobileAirSelectionPanelOpen, setIsMobileAirSelectionPanelOpen] =
-    useState(false);
-  const [mobileAirSelectionPanelSize, setMobileAirSelectionPanelSize] =
-    useState<"normal" | "fullscreen" | "hidden">("normal");
+  const [matchedReports, setMatchedReports] = useState<MobileAirMatchedReport[]>(
+    []
+  );
   const [isMobileAirDetailPanelOpen, setIsMobileAirDetailPanelOpen] =
     useState(false);
   const [mobileAirDetailPanelSize, setMobileAirDetailPanelSize] = useState<
@@ -40,178 +88,189 @@ export const useMobileAir = ({
     useState<MobileAirDataPoint | null>(null);
   const [highlightedMobileAirPoint, setHighlightedMobileAirPoint] =
     useState<MobileAirDataPoint | null>(null);
-  const [activeMobileAirRoute, setActiveMobileAirRoute] =
+  /** Session survolée dans la liste du panneau : tracé mis en évidence sur la carte. */
+  const [previewedMobileAirRoute, setPreviewedMobileAirRoute] =
     useState<MobileAirRoute | null>(null);
-  const [userClosedSelectionPanel, setUserClosedSelectionPanel] =
-    useState(false);
+  /** Sessions affichées sur la carte (`sensorId-sessionId`). */
+  const [visibleSessionKeys, setVisibleSessionKeys] = useState<Set<string>>(
+    () => new Set()
+  );
   const [userClosedDetailPanel, setUserClosedDetailPanel] = useState(false);
-  const [forceNewChoice, setForceNewChoice] = useState(false);
-  const prevSelectedSourcesRef = useRef<boolean>(false);
   const prevMobileAirRoutesLengthRef = useRef<number>(0);
-  const manuallyOpenedSelectionPanelRef = useRef<boolean>(false);
-  const [routesJustLoaded, setRoutesJustLoaded] = useState<boolean>(false);
+  const [routesJustLoaded, setRoutesJustLoaded] = useState(false);
+  const hasFittedBoundsRef = useRef(false);
+  /** Capteurs pour lesquels on a déjà seedé une session visible. */
+  const seededSensorIdsRef = useRef<Set<string>>(new Set());
+  const preferredSessionsRef = useRef(preferredSessionsBySensor);
+  preferredSessionsRef.current = preferredSessionsBySensor;
 
-  // Effet pour extraire les routes MobileAir des devices
+  // Extraire les routes des devices + seed / purge des clés visibles
   useEffect(() => {
     if (!isEnabled) {
-      setMobileAirRoutes([]);
-      setForceNewChoice(false);
-      return;
-    }
-
-    // Si on force un nouveau choix, ne pas créer de routes
-    if (forceNewChoice) {
       setMobileAirRoutes([]);
       return;
     }
 
     const routes: MobileAirRoute[] = [];
-
     devices.forEach((device) => {
       if (device.source === "mobileair" && (device as any).mobileAirRoute) {
         routes.push((device as any).mobileAirRoute);
       }
     });
 
-    // Détecter si de nouvelles routes viennent d'être chargées
-    // (passage de 0 routes à >0 routes)
     const hadNoRoutes = prevMobileAirRoutesLengthRef.current === 0;
     const hasRoutesNow = routes.length > 0;
-    const routesJustLoaded = hadNoRoutes && hasRoutesNow;
+    const justLoaded = hadNoRoutes && hasRoutesNow;
 
-    // Si de nouvelles routes viennent d'être chargées, réinitialiser les flags
-    // pour permettre le comportement automatique des panels
-    if (routesJustLoaded) {
-      setUserClosedSelectionPanel(false);
+    if (justLoaded) {
       setUserClosedDetailPanel(false);
-      manuallyOpenedSelectionPanelRef.current = false;
       setRoutesJustLoaded(true);
+      hasFittedBoundsRef.current = false;
+      seededSensorIdsRef.current = new Set();
     }
-    // Ne pas mettre routesJustLoaded à false ici, il sera réinitialisé
-    // dans l'effet qui ouvre le panel de détail
 
     setMobileAirRoutes(routes);
-
-    // Mettre à jour la référence pour la prochaine fois
     prevMobileAirRoutesLengthRef.current = routes.length;
 
-    // Définir automatiquement la route la plus récente comme active
-    // UNIQUEMENT lors du chargement initial ou si le capteur a changé
-    // Ne PAS écraser la sélection manuelle de l'utilisateur pour une autre session
-    if (routes.length > 0) {
-      const mostRecentRoute = routes.reduce((latest, current) => {
-        return new Date(current.startTime) > new Date(latest.startTime)
-          ? current
-          : latest;
-      });
+    if (routes.length === 0) {
+      setVisibleSessionKeys(new Set());
+      seededSensorIdsRef.current = new Set();
+      setSelectedMobileAirRoute(null);
+      return;
+    }
 
-      // Vérifier si on doit définir automatiquement la route active :
-      // 1. Aucune route n'est active (chargement initial)
-      // 2. Le capteur a changé (la route active actuelle n'existe plus dans les routes ou a un sensorId différent)
-      // Mais PAS si l'utilisateur a sélectionné manuellement une autre session du même capteur
-      const shouldSetActive =
-        !activeMobileAirRoute ||
-        activeMobileAirRoute.sensorId !== mostRecentRoute.sensorId ||
-        !routes.some(
-          (r) =>
-            r.sensorId === activeMobileAirRoute.sensorId &&
-            r.sessionId === activeMobileAirRoute.sessionId
-        );
+    const validKeys = new Set(
+      routes.map((r) => mobileAirRouteKey(r.sensorId, r.sessionId))
+    );
 
-      if (shouldSetActive) {
-        setActiveMobileAirRoute(mostRecentRoute);
-        // Réinitialiser aussi la route sélectionnée si elle était liée à l'ancienne route active
-        if (
-          selectedMobileAirRoute &&
-          selectedMobileAirRoute.sensorId !== mostRecentRoute.sensorId
-        ) {
-          setSelectedMobileAirRoute(null);
+    const bySensor = new Map<string, MobileAirRoute[]>();
+    for (const route of routes) {
+      const list = bySensor.get(route.sensorId) ?? [];
+      list.push(route);
+      bySensor.set(route.sensorId, list);
+    }
+
+    // Premier arrivée de données : forcer 1 session (préférée ou récente) / capteur + focus.
+    if (justLoaded) {
+      const preferred = preferredSessionsRef.current;
+      const seeded = seedSessionKeys(routes, preferred);
+      setVisibleSessionKeys(seeded);
+      for (const id of bySensor.keys()) {
+        seededSensorIdsRef.current.add(id);
+      }
+      // Focus : session préférée du 1er capteur, sinon globale la plus récente
+      let focus: MobileAirRoute | null = null;
+      for (const [sensorId, sensorRoutes] of bySensor) {
+        const prefId = preferred[sensorId];
+        if (prefId != null) {
+          focus =
+            sensorRoutes.find((r) => Number(r.sessionId) === Number(prefId)) ??
+            null;
+          if (focus) break;
         }
       }
+      setSelectedMobileAirRoute(focus ?? mostRecentRoute(routes));
+      return;
     }
-  }, [
-    devices,
-    isEnabled,
-    forceNewChoice,
-    activeMobileAirRoute,
-    selectedMobileAirRoute,
-  ]);
 
-  // Effet pour ouvrir automatiquement le side panel de sélection MobileAir
+    setVisibleSessionKeys((prev) => {
+      const next = new Set<string>();
+      for (const key of prev) {
+        if (validKeys.has(key)) next.add(key);
+      }
+
+      for (const [sensorId, sensorRoutes] of bySensor) {
+        const hasVisible = sensorRoutes.some((r) =>
+          next.has(mobileAirRouteKey(r.sensorId, r.sessionId))
+        );
+        const prefix = `${sensorId}-`;
+        const prevHadKeysForSensor = [...prev].some((k) => k.startsWith(prefix));
+        const prevKeysStillValid = [...prev].some(
+          (k) => k.startsWith(prefix) && validKeys.has(k)
+        );
+
+        const isNewSensor = !seededSensorIdsRef.current.has(sensorId);
+        // Refetch a remplacé les sessions : anciens choix invalides → re-seed.
+        // Si l'utilisateur a tout décoché, prev n'a plus de clés pour ce capteur → ne pas re-seed.
+        const lostAllToRefetch =
+          !isNewSensor &&
+          !hasVisible &&
+          prevHadKeysForSensor &&
+          !prevKeysStillValid;
+
+        if (isNewSensor || lostAllToRefetch) {
+          const recent = mostRecentRoute(sensorRoutes);
+          if (recent) {
+            next.add(mobileAirRouteKey(recent.sensorId, recent.sessionId));
+          }
+          seededSensorIdsRef.current.add(sensorId);
+        }
+      }
+
+      for (const id of [...seededSensorIdsRef.current]) {
+        if (!bySensor.has(id)) seededSensorIdsRef.current.delete(id);
+      }
+      return next;
+    });
+  }, [devices, isEnabled]);
+
+  // Si le focus pointe une session absente des données, le recentrer.
   useEffect(() => {
-    const wasEnabled = prevSelectedSourcesRef.current;
-    const isNewlyEnabled = isEnabled && !wasEnabled;
-    const hasMobileAirRoutes = mobileAirRoutes.length > 0;
-
-    // Mettre à jour la référence pour la prochaine fois
-    prevSelectedSourcesRef.current = isEnabled;
-
-    // Si MobileAir vient d'être activé et qu'il n'y a pas encore de routes chargées,
-    // ouvrir le side panel de sélection (seulement si l'utilisateur ne l'a pas fermé manuellement
-    // ET que le panel n'est pas déjà caché)
-    if (
-      isNewlyEnabled &&
-      !hasMobileAirRoutes &&
-      !isMobileAirSelectionPanelOpen &&
-      !userClosedSelectionPanel &&
-      mobileAirSelectionPanelSize !== "hidden"
-    ) {
-      setIsMobileAirSelectionPanelOpen(true);
+    if (!selectedMobileAirRoute || mobileAirRoutes.length === 0) return;
+    const stillThere = mobileAirRoutes.some(
+      (r) =>
+        r.sensorId === selectedMobileAirRoute.sensorId &&
+        r.sessionId === selectedMobileAirRoute.sessionId
+    );
+    if (!stillThere) {
+      setSelectedMobileAirRoute(mostRecentRoute(mobileAirRoutes));
     }
+  }, [mobileAirRoutes, selectedMobileAirRoute]);
 
-    // Si MobileAir est activé ET qu'il y a des routes, s'assurer que le panel de sélection est fermé
-    // MAIS seulement si l'utilisateur n'a pas fermé manuellement le panel de sélection
-    // ET que l'utilisateur ne vient pas de l'ouvrir manuellement
-    if (
-      isEnabled &&
-      hasMobileAirRoutes &&
-      isMobileAirSelectionPanelOpen &&
-      !userClosedSelectionPanel &&
-      !manuallyOpenedSelectionPanelRef.current
-    ) {
-      setIsMobileAirSelectionPanelOpen(false);
+  const visibleRoutes = useMemo(() => {
+    return mobileAirRoutes.filter((route) => {
+      if (sensorVisibility[route.sensorId] === false) return false;
+      return visibleSessionKeys.has(
+        mobileAirRouteKey(route.sensorId, route.sessionId)
+      );
+    });
+  }, [mobileAirRoutes, visibleSessionKeys, sensorVisibility]);
+
+  // Focus graphique : session sélectionnée seulement si encore cochée,
+  // sinon dernière session cochée (par date de fin), sinon rien.
+  const focusRoute = useMemo(() => {
+    if (visibleRoutes.length === 0) return null;
+
+    if (selectedMobileAirRoute) {
+      const stillVisible = visibleRoutes.some(
+        (r) =>
+          String(r.sensorId) === String(selectedMobileAirRoute.sensorId) &&
+          String(r.sessionId) === String(selectedMobileAirRoute.sessionId)
+      );
+      if (stillVisible) return selectedMobileAirRoute;
     }
-  }, [
-    isEnabled,
-    mobileAirRoutes.length,
-    isMobileAirSelectionPanelOpen,
-    userClosedSelectionPanel,
-    mobileAirSelectionPanelSize,
-  ]);
+    return mostRecentRoute(visibleRoutes);
+  }, [selectedMobileAirRoute, visibleRoutes]);
 
-  // Effet pour fermer automatiquement le side panel de sélection quand les routes sont chargées
+  // Si la session affichée est décochée : basculer sur la dernière cochée, sinon rien.
   useEffect(() => {
-    if (
-      isEnabled &&
-      mobileAirRoutes.length > 0 &&
-      isMobileAirSelectionPanelOpen &&
-      !userClosedSelectionPanel &&
-      !manuallyOpenedSelectionPanelRef.current
-    ) {
-      const timer = setTimeout(() => {
-        setIsMobileAirSelectionPanelOpen(false);
-      }, 100);
-      return () => clearTimeout(timer);
-    }
-  }, [
-    isEnabled,
-    mobileAirRoutes.length,
-    isMobileAirSelectionPanelOpen,
-    userClosedSelectionPanel,
-  ]);
+    if (!selectedMobileAirRoute) return;
+    const stillVisible = visibleRoutes.some(
+      (r) =>
+        String(r.sensorId) === String(selectedMobileAirRoute.sensorId) &&
+        String(r.sessionId) === String(selectedMobileAirRoute.sessionId)
+    );
+    if (stillVisible) return;
+    setSelectedMobileAirRoute(focusRoute);
+  }, [selectedMobileAirRoute, visibleRoutes, focusRoute]);
 
-  // Effet pour ouvrir automatiquement le side panel de détail quand les routes sont chargées
+  const activeMobileAirRoute = focusRoute;
+
   useEffect(() => {
-    // Ouvrir le panel de détail si :
-    // 1. MobileAir est activé
-    // 2. Il y a des routes
-    // 3. Il y a une route active
-    // 4. Le panel n'est pas déjà ouvert OU de nouvelles routes viennent d'être chargées (pour forcer la réouverture)
-    // 5. L'utilisateur n'a pas fermé manuellement le panel (sauf si de nouvelles routes viennent d'être chargées)
     const shouldOpen =
       isEnabled &&
       mobileAirRoutes.length > 0 &&
-      activeMobileAirRoute &&
+      focusRoute &&
       (!isMobileAirDetailPanelOpen || routesJustLoaded) &&
       (!userClosedDetailPanel || routesJustLoaded);
 
@@ -219,7 +278,6 @@ export const useMobileAir = ({
       const timer = setTimeout(() => {
         setIsMobileAirDetailPanelOpen(true);
         setMobileAirDetailPanelSize("normal");
-        // Réinitialiser le flag après l'ouverture
         setRoutesJustLoaded(false);
       }, 200);
       return () => clearTimeout(timer);
@@ -227,65 +285,112 @@ export const useMobileAir = ({
   }, [
     isEnabled,
     mobileAirRoutes.length,
-    activeMobileAirRoute,
+    focusRoute,
     isMobileAirDetailPanelOpen,
     userClosedDetailPanel,
     routesJustLoaded,
   ]);
 
-  // Effet pour centrer la carte sur la route active
   useEffect(() => {
     if (
-      activeMobileAirRoute &&
-      activeMobileAirRoute.points.length > 0 &&
-      mapRef.current
+      visibleRoutes.length > 0 &&
+      mapRef.current &&
+      !hasFittedBoundsRef.current &&
+      isEnabled
     ) {
-      const bounds = activeMobileAirRoute.points.map(
-        (point) => [point.lat, point.lon] as [number, number]
-      );
-      mapRef.current.fitBounds(bounds, { padding: [20, 20] });
+      const bounds: [number, number][] = [];
+      for (const route of visibleRoutes) {
+        for (const point of route.points) {
+          bounds.push([point.lat, point.lon]);
+        }
+      }
+      if (bounds.length > 0) {
+        mapRef.current.fitBounds(bounds, { padding: [20, 20] });
+        hasFittedBoundsRef.current = true;
+      }
     }
-  }, [activeMobileAirRoute, mapRef]);
+  }, [visibleRoutes, mapRef, isEnabled]);
 
-  // Effet pour réinitialiser les états de fermeture manuelle quand l'activation change
   useEffect(() => {
-    if (!isEnabled) {
-      // Nettoyer IMMÉDIATEMENT les routes pour éviter les conflits
-      setActiveMobileAirRoute(null);
-      setSelectedMobileAirRoute(null);
-      setHoveredMobileAirPoint(null);
-      setHighlightedMobileAirPoint(null);
-      setMobileAirRoutes([]);
-      // Réinitialiser userClosedSelectionPanel seulement quand on désélectionne complètement
-      setUserClosedSelectionPanel(false);
-      setUserClosedDetailPanel(false);
-      setIsMobileAirSelectionPanelOpen(false);
-      setIsMobileAirDetailPanelOpen(false);
-      prevMobileAirRoutesLengthRef.current = 0;
-    } else {
-      // Réinitialiser les états pour permettre à l'utilisateur de choisir à nouveau
-      // MAIS ne pas réinitialiser userClosedSelectionPanel si l'utilisateur a rabattu le panel
-      // On garde l'état "fermé" pour respecter le choix de l'utilisateur
-      setActiveMobileAirRoute(null);
-      setSelectedMobileAirRoute(null);
-      setHoveredMobileAirPoint(null);
-      setHighlightedMobileAirPoint(null);
-      // Ne PAS réinitialiser userClosedSelectionPanel ici pour respecter le choix de l'utilisateur
-      // L'utilisateur peut toujours rouvrir le panel manuellement via le bouton
-      setUserClosedDetailPanel(false);
-      setIsMobileAirDetailPanelOpen(false);
-      setMobileAirRoutes([]);
-      setForceNewChoice(true);
-      prevMobileAirRoutesLengthRef.current = 0;
-    }
+    if (isEnabled) return;
+
+    setVisibleSessionKeys(new Set());
+    seededSensorIdsRef.current = new Set();
+    setSelectedMobileAirRoute(null);
+    setHoveredMobileAirPoint(null);
+    setHighlightedMobileAirPoint(null);
+    setPreviewedMobileAirRoute(null);
+    setMobileAirRoutes([]);
+    setMatchedReports([]);
+    setUserClosedDetailPanel(false);
+    setIsMobileAirDetailPanelOpen(false);
+    prevMobileAirRoutesLengthRef.current = 0;
+    hasFittedBoundsRef.current = false;
   }, [isEnabled]);
 
-  // Handlers
+  // Charger get_context pour les capteurs des routes chargées
+  useEffect(() => {
+    if (!isEnabled || mobileAirRoutes.length === 0) {
+      setMatchedReports([]);
+      return;
+    }
+
+    let cancelled = false;
+    const sensorIds = [...new Set(mobileAirRoutes.map((r) => r.sensorId))];
+
+    const loadContexts = async () => {
+      try {
+        const service = DataServiceFactory.getService(
+          "mobileair"
+        ) as MobileAirService;
+
+        // Enveloppe temporelle des sessions chargées
+        let minStart = Infinity;
+        let maxEnd = -Infinity;
+        for (const route of mobileAirRoutes) {
+          const s = Date.parse(route.startTime);
+          const e = Date.parse(route.endTime);
+          if (!Number.isNaN(s)) minStart = Math.min(minStart, s);
+          if (!Number.isNaN(e)) maxEnd = Math.max(maxEnd, e);
+        }
+        const period =
+          Number.isFinite(minStart) && Number.isFinite(maxEnd)
+            ? {
+                startDate: new Date(minStart).toISOString(),
+                endDate: new Date(maxEnd).toISOString(),
+              }
+            : undefined;
+
+        const allRaw = (
+          await Promise.all(
+            sensorIds.map(async (id) =>
+              // Garder le capteur d'origine pour l'appariement
+              (await service.fetchContext(id, period)).map((context) => ({
+                ...context,
+                sensorId: id,
+              }))
+            )
+          )
+        ).flat();
+
+        if (cancelled) return;
+        setMatchedReports(matchContextsToRoutes(allRaw, mobileAirRoutes));
+      } catch (error) {
+        console.error("Erreur get_context MobileAir:", error);
+        if (!cancelled) setMatchedReports([]);
+      }
+    };
+
+    void loadContexts();
+    return () => {
+      cancelled = true;
+    };
+  }, [isEnabled, mobileAirRoutes]);
+
   const handleMobileAirSensorsSelected = (
-    sensorId: string,
+    sensorIds: string[],
     period: { startDate: string; endDate: string }
   ) => {
-    // Nettoyer les routes existantes pour permettre le rechargement avec remplacement
     try {
       const mobileAirService = DataServiceFactory.getService(
         "mobileair"
@@ -295,44 +400,18 @@ export const useMobileAir = ({
       console.error("Erreur lors du nettoyage des routes MobileAir:", error);
     }
 
-    // Nettoyer les routes et la route active dans le composant
     setMobileAirRoutes([]);
-    setActiveMobileAirRoute(null);
+    setVisibleSessionKeys(new Set());
+    seededSensorIdsRef.current = new Set();
     setSelectedMobileAirRoute(null);
-    
-    // Réinitialiser la référence pour détecter le prochain chargement de routes
+    setPreviewedMobileAirRoute(null);
     prevMobileAirRoutesLengthRef.current = 0;
-    
-    // Réinitialiser les flags pour permettre le comportement automatique des panels
-    // lors du chargement des nouvelles données
-    setUserClosedSelectionPanel(false);
     setUserClosedDetailPanel(false);
-    manuallyOpenedSelectionPanelRef.current = false;
     setRoutesJustLoaded(false);
-
-    // Désactiver le flag de forçage de nouveau choix quand l'utilisateur fait un choix
-    setForceNewChoice(false);
+    hasFittedBoundsRef.current = false;
 
     if (onMobileAirSensorSelected) {
-      onMobileAirSensorSelected(sensorId, period);
-    }
-  };
-
-  const handleCloseMobileAirSelectionPanel = () => {
-    setUserClosedSelectionPanel(true);
-    setIsMobileAirSelectionPanelOpen(false);
-    setMobileAirSelectionPanelSize("normal");
-    manuallyOpenedSelectionPanelRef.current = false;
-  };
-
-  const handleMobileAirSelectionPanelSizeChange = (
-    newSize: "normal" | "fullscreen" | "hidden"
-  ) => {
-    setMobileAirSelectionPanelSize(newSize);
-
-    if (newSize === "hidden") {
-      setUserClosedSelectionPanel(true);
-      manuallyOpenedSelectionPanelRef.current = false;
+      onMobileAirSensorSelected(sensorIds, period);
     }
   };
 
@@ -347,22 +426,34 @@ export const useMobileAir = ({
     newSize: "normal" | "fullscreen" | "hidden"
   ) => {
     setMobileAirDetailPanelSize(newSize);
-
     if (newSize === "hidden") {
       setUserClosedDetailPanel(true);
     }
   };
 
+  /**
+   * Ouvre le graphique sur une session. Le focus graphique est limité aux
+   * sessions affichées sur la carte : une session masquée serait aussitôt
+   * remplacée (voir `focusRoute`). Passer par `showRouteInChart` depuis la liste.
+   */
   const openMobileAirDetailPanelForRoute = (
     route: MobileAirRoute,
     options?: { highlightedPoint?: MobileAirDataPoint | null }
   ) => {
-    setActiveMobileAirRoute(route);
     setSelectedMobileAirRoute(route);
     setHighlightedMobileAirPoint(options?.highlightedPoint ?? null);
     setUserClosedDetailPanel(false);
     setMobileAirDetailPanelSize("normal");
     setIsMobileAirDetailPanelOpen(true);
+  };
+
+  const fitMapToRoute = (route: MobileAirRoute) => {
+    if (route.points.length === 0 || !mapRef.current) return;
+    const bounds = route.points.map(
+      (point) => [point.lat, point.lon] as [number, number]
+    );
+    // maxZoom : une mesure fixe n'a qu'une position, fitBounds zoomerait au maximum.
+    mapRef.current.fitBounds(bounds, { padding: [20, 20], maxZoom: 16 });
   };
 
   const handleMobileAirPointClick = (
@@ -382,8 +473,6 @@ export const useMobileAir = ({
   const handleMobileAirPointHighlight = useCallback(
     (point: MobileAirDataPoint | null) => {
       setHighlightedMobileAirPoint(point);
-
-      // Centrer la carte sur le point mis en surbrillance sans changer le zoom
       if (point && mapRef.current) {
         mapRef.current.panTo([point.lat, point.lon], {
           animate: true,
@@ -396,29 +485,7 @@ export const useMobileAir = ({
 
   const handleMobileAirRouteClick = (route: MobileAirRoute) => {
     openMobileAirDetailPanelForRoute(route);
-
-    // Centrer la carte sur la route sélectionnée
-    if (route.points.length > 0 && mapRef.current) {
-      const bounds = route.points.map(
-        (point) => [point.lat, point.lon] as [number, number]
-      );
-      mapRef.current.fitBounds(bounds, { padding: [20, 20] });
-    }
-  };
-
-  const handleOpenMobileAirSelectionPanel = () => {
-    setIsMobileAirSelectionPanelOpen(true);
-    setMobileAirSelectionPanelSize("normal");
-    // Marquer que l'utilisateur a ouvert manuellement le panel
-    // pour empêcher la fermeture automatique immédiate
-    manuallyOpenedSelectionPanelRef.current = true;
-    setForceNewChoice(false);
-    
-    // Réinitialiser le flag après un court délai pour permettre
-    // la fermeture automatique lors du chargement de nouvelles données
-    setTimeout(() => {
-      manuallyOpenedSelectionPanelRef.current = false;
-    }, 500);
+    fitMapToRoute(route);
   };
 
   const handleOpenMobileAirDetailPanel = () => {
@@ -427,30 +494,88 @@ export const useMobileAir = ({
     setMobileAirDetailPanelSize("normal");
   };
 
+  const setSessionVisible = useCallback(
+    (route: MobileAirRoute, visible: boolean) => {
+      const key = mobileAirRouteKey(route.sensorId, route.sessionId);
+      setVisibleSessionKeys((prev) => {
+        const next = new Set(prev);
+        if (visible) next.add(key);
+        else next.delete(key);
+        return next;
+      });
+    },
+    []
+  );
+
+  const setSensorSessionsVisible = useCallback(
+    (sensorId: string, visible: boolean) => {
+      setVisibleSessionKeys((prev) => {
+        const next = new Set(prev);
+        for (const route of mobileAirRoutes) {
+          if (route.sensorId !== sensorId) continue;
+          const key = mobileAirRouteKey(route.sensorId, route.sessionId);
+          if (visible) next.add(key);
+          else next.delete(key);
+        }
+        return next;
+      });
+    },
+    [mobileAirRoutes]
+  );
+
+  /**
+   * Clic sur une session dans la liste : graphique sur cette session, affichée
+   * sur la carte si elle était masquée (sinon le clic serait ignoré), vue centrée.
+   */
+  const showRouteInChart = (route: MobileAirRoute) => {
+    setSessionVisible(route, true);
+    openMobileAirDetailPanelForRoute(route);
+    fitMapToRoute(route);
+  };
+
+  const handleMobileAirRoutePreview = useCallback(
+    (route: MobileAirRoute | null) => {
+      setPreviewedMobileAirRoute(route);
+    },
+    []
+  );
+
+  const isSessionOnMap = useCallback(
+    (route: MobileAirRoute): boolean => {
+      return visibleSessionKeys.has(
+        mobileAirRouteKey(route.sensorId, route.sessionId)
+      );
+    },
+    [visibleSessionKeys]
+  );
+
   return {
-    // États
     mobileAirRoutes,
-    isMobileAirSelectionPanelOpen,
-    mobileAirSelectionPanelSize,
+    visibleRoutes,
+    matchedReports,
     isMobileAirDetailPanelOpen,
     mobileAirDetailPanelSize,
     selectedMobileAirRoute,
     hoveredMobileAirPoint,
     highlightedMobileAirPoint,
+    previewedMobileAirRoute,
     activeMobileAirRoute,
-
-    // Handlers
+    visibleSessionKeys,
     handleMobileAirSensorsSelected,
-    handleCloseMobileAirSelectionPanel,
-    handleMobileAirSelectionPanelSizeChange,
     handleCloseMobileAirDetailPanel,
     handleMobileAirDetailPanelSizeChange,
     openMobileAirDetailPanelForRoute,
+    showRouteInChart,
+    handleMobileAirRoutePreview,
     handleMobileAirPointClick,
     handleMobileAirPointHover,
     handleMobileAirPointHighlight,
     handleMobileAirRouteClick,
-    handleOpenMobileAirSelectionPanel,
     handleOpenMobileAirDetailPanel,
+    setSessionVisible,
+    setSensorSessionsVisible,
+    /** Alias pour le panneau (même API que toggle précédent). */
+    toggleSessionOnMap: setSessionVisible,
+    isSessionOnMap,
   };
 };

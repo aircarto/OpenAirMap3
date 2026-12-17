@@ -7,7 +7,6 @@ import i18n from "i18next";
 import * as am5 from "@amcharts/amcharts5";
 import * as am5xy from "@amcharts/amcharts5/xy";
 import am5themes_Animated from "@amcharts/amcharts5/themes/Animated";
-import { QUALITY_COLORS } from "../../../constants/qualityColors";
 import { SeriesConfig } from "../utils/historicalChartConfig";
 import {
   createLineSeries,
@@ -16,8 +15,17 @@ import {
   getPrimaryPlaybackDataKey,
   findNearestPlaybackPoint,
   getPlaybackMarkerSeriesId,
+  createSlimYScrollbar,
 } from "../utils/amChartsHelpers";
-import { getHistoricalAxisRange } from "../../../utils/historicalTimeRange";
+import {
+  getHistoricalAxisRange,
+  parseHistoricalAxisDate,
+} from "../../../utils/historicalTimeRange";
+import type { DeviceLocationStay } from "../../../types";
+import {
+  getLocationChangeMarkers,
+  getLocationHighlightBands,
+} from "../utils/deviceLocationChartOverlays";
 
 const applyFixedXAxisRange = (
   xAxis: am5xy.DateAxis<am5xy.AxisRenderer>,
@@ -78,6 +86,10 @@ interface UseAmChartsChartProps {
   source?: string;
   selectedPollutants?: string[];
   showRawData?: boolean;
+  /** Sites successifs AtmoMicro (séparateurs verticaux). */
+  locationStays?: DeviceLocationStay[];
+  /** Site survolé / sélectionné (bande légère). */
+  highlightedLocationId?: string | null;
 }
 
 export const useAmChartsChart = ({
@@ -100,6 +112,8 @@ export const useAmChartsChart = ({
   source = "",
   selectedPollutants = [],
   showRawData = true,
+  locationStays = [],
+  highlightedLocationId = null,
 }: UseAmChartsChartProps) => {
   const chartRef = useRef<am5xy.XYChart | null>(null);
   const rootRef = useRef<am5.Root | null>(null);
@@ -159,11 +173,11 @@ export const useAmChartsChart = ({
     const chart = root.container.children.push(
       am5xy.XYChart.new(root, {
         panX: true,
-        panY: true, // Permet le déplacement vertical (scrollbar Y native)
+        panY: true,
         wheelX: "panX",
-        wheelY: "zoomX", // Molette inversée : zoom sur l'axe X
+        wheelY: "zoomX", // Molette : zoom sur l'axe X
         pinchZoomX: true,
-        pinchZoomY: true,
+        pinchZoomY: false, // Zoom Y dédié via le rail fin (scrollbarY)
         layout: root.verticalLayout,
         paddingTop: chartMargins.top,
         paddingRight: chartMargins.right,
@@ -255,7 +269,7 @@ export const useAmChartsChart = ({
         })
       );
 
-      // Ajouter le label (traduit) uniquement pour l'axe droit ; l'axe gauche a son label à part (ordre Label → Contrôle → Graduation)
+      // Label axe droit uniquement ; l'axe gauche a son label à part (Label → Rail → Graduation)
       if (yAxisId === "right") {
         yAxis.children.push(
           am5.Label.new(root, {
@@ -310,17 +324,15 @@ export const useAmChartsChart = ({
       );
     });
 
-    // Scrollbar Y native amCharts : zoom/pan sur l'axe Y directement sur l'axe
-    const scrollbarY = am5.Scrollbar.new(root, {
-      orientation: "vertical",
-      marginTop: chartMargins.top,
-      marginBottom: chartMargins.bottom,
+    // Rail Y fin : zoom/pan vertical uniquement (indépendant de Ctrl+glisser = zoom X)
+    const scrollbarY = createSlimYScrollbar(root, {
+      top: chartMargins.top,
+      bottom: chartMargins.bottom,
     });
     chart.set("scrollbarY", scrollbarY);
-    // Positionner la scrollbar à gauche (côté axe Y) au lieu de la droite par défaut
     chart.leftAxesContainer.children.push(scrollbarY);
 
-    // Ordre axe gauche : Label → Contrôle (scrollbar) → Graduation
+    // Ordre axe gauche : Label → Rail → Graduation
     if (unitKeys.length > 0) {
       const yAxisLabel = am5.Label.new(root, {
         rotation: -90,
@@ -334,7 +346,7 @@ export const useAmChartsChart = ({
     }
 
     // Créer le curseur : par défaut pas de zoom au drag (le drag sert au déplacement)
-    // Le zoom au drag est activé uniquement quand Ctrl est maintenu.
+    // Ctrl maintenu => zoom X uniquement (le Y reste piloté par le rail)
     const cursor = chart.set(
       "cursor",
       am5xy.XYCursor.new(root, {
@@ -350,10 +362,10 @@ export const useAmChartsChart = ({
     cursor.lineX.set("visible", true);
 
     // Basculer le mode du curseur selon Ctrl :
-    // - Ctrl enfoncé => zoom au drag
-    // - Ctrl relâché => drag = pan (déplacement)
+    // - Ctrl enfoncé => zoom temporel (X)
+    // - Ctrl relâché => drag = pan
     const setCursorBehaviorFromCtrl = (ctrlPressed: boolean) => {
-      cursor.set("behavior", ctrlPressed ? "zoomXY" : "none");
+      cursor.set("behavior", ctrlPressed ? "zoomX" : "none");
     };
 
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -382,8 +394,16 @@ export const useAmChartsChart = ({
     // Créer la légende
     setupLegend(root, chart, seriesConfigs, isMobile);
 
+    // Suivre les changements de taille du conteneur (flex-grow, fullscreen,
+    // ouverture de sections) : sans cela amCharts garde souvent la taille initiale.
+    const resizeObserver = new ResizeObserver(() => {
+      root.resize();
+    });
+    resizeObserver.observe(containerRef.current);
+
     // Nettoyage au démontage
     return () => {
+      resizeObserver.disconnect();
       window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("keyup", handleKeyUp);
       window.removeEventListener("blur", handleWindowBlur);
@@ -936,7 +956,8 @@ export const useAmChartsChart = ({
       source,
       selectedPollutants,
       showRawData,
-      amChartsData
+      amChartsData,
+      seriesConfigs.map((config) => config.dataKey)
     );
     if (!dataKey) {
       clearPlaybackMarker();
@@ -967,6 +988,16 @@ export const useAmChartsChart = ({
       return;
     }
 
+    // Le graphique a pu être reconstruit depuis le dernier passage : une ligne
+    // restée sur l'ancien axe ne s'afficherait plus, il faut la recréer.
+    if (
+      playbackRangeRef.current &&
+      !xAxis.axisRanges.contains(playbackRangeRef.current)
+    ) {
+      playbackRangeRef.current = null;
+      playbackRangeDataItemRef.current = null;
+    }
+
     if (!playbackRangeDataItemRef.current || !playbackRangeRef.current) {
       const rangeDataItem = xAxis.makeDataItem({
         value: playbackTimestamp,
@@ -979,6 +1010,9 @@ export const useAmChartsChart = ({
         visible: true,
         location: 0,
       });
+      // Pas d'étiquette : entre deux graduations, elle chevaucherait leurs
+      // dates ; la TimeBar affiche déjà le créneau.
+      range.get("label")?.set("forceHidden", true);
       playbackRangeDataItemRef.current = rangeDataItem;
       playbackRangeRef.current = range;
     } else {
@@ -1003,12 +1037,14 @@ export const useAmChartsChart = ({
           yAxis,
           valueYField: "value",
           valueXField: "timestamp",
+          locationX: 0,
         })
       );
       playbackSeries.strokes.template.set("strokeOpacity", 0);
       playbackSeries.set("connect", false);
       playbackSeries.bullets.push(() =>
         am5.Bullet.new(root, {
+          locationX: 0,
           sprite: am5.Circle.new(root, {
             radius: 6,
             fill: am5.color(markerColor),
@@ -1051,6 +1087,114 @@ export const useAmChartsChart = ({
     source,
     selectedPollutants,
     showRawData,
+  ]);
+
+  // Séparateurs verticaux + bande légère pour les changements de localisation
+  const locationOverlayRangesRef = useRef<
+    Array<am5.DataItem<am5xy.IDateAxisDataItem>>
+  >([]);
+
+  useEffect(() => {
+    const chart = chartRef.current;
+    const root = rootRef.current;
+    if (!chart || !root) {
+      return;
+    }
+
+    const xAxis = chart.xAxes.getIndex(
+      0
+    ) as am5xy.DateAxis<am5xy.AxisRendererX>;
+    if (!xAxis) {
+      return;
+    }
+
+    // Nettoyer uniquement nos overlays (pas le curseur de playback).
+    locationOverlayRangesRef.current.forEach((range) => {
+      try {
+        xAxis.axisRanges.removeValue(range);
+        range.dispose();
+      } catch {
+        // ignore
+      }
+    });
+    locationOverlayRangesRef.current = [];
+
+    if (!locationStays.length) {
+      return;
+    }
+
+    let rangeMin: number | undefined;
+    let rangeMax: number | undefined;
+    if (xAxisMin && xAxisMax) {
+      rangeMin = parseHistoricalAxisDate(xAxisMin, false);
+      rangeMax = parseHistoricalAxisDate(xAxisMax, true);
+      if (Number.isNaN(rangeMin)) rangeMin = undefined;
+      if (Number.isNaN(rangeMax)) rangeMax = undefined;
+    }
+
+    const markers = getLocationChangeMarkers(
+      locationStays,
+      rangeMin,
+      rangeMax
+    );
+    markers.forEach((marker) => {
+      const rangeDataItem = xAxis.makeDataItem({
+        value: marker.timestamp,
+      });
+      const range = xAxis.createAxisRange(rangeDataItem);
+      range.get("grid")!.setAll({
+        stroke: am5.color("#64748b"),
+        strokeOpacity: 0.85,
+        strokeWidth: 1.5,
+        strokeDasharray: [2, 3],
+        visible: true,
+        location: 0,
+      });
+      const label = range.get("label");
+      if (label) {
+        label.setAll({
+          text: marker.label,
+          inside: true,
+          rotation: -90,
+          centerY: am5.p100,
+          centerX: am5.p50,
+          dy: -8,
+          fontSize: isMobile ? 8 : 10,
+          fill: am5.color("#475569"),
+          background: am5.Rectangle.new(root, {
+            fill: am5.color("#ffffff"),
+            fillOpacity: 0.75,
+          }),
+        });
+      }
+      locationOverlayRangesRef.current.push(range);
+    });
+
+    const highlighted = locationStays.find(
+      (s) => s.locationId === highlightedLocationId
+    );
+    const bands = getLocationHighlightBands(highlighted, rangeMin, rangeMax);
+    bands.forEach((band) => {
+      const rangeDataItem = xAxis.makeDataItem({
+        value: band.start,
+        endValue: band.end,
+      });
+      const range = xAxis.createAxisRange(rangeDataItem);
+      range.get("axisFill")!.setAll({
+        visible: true,
+        fill: am5.color("#3b82f6"),
+        fillOpacity: 0.08,
+      });
+      range.get("grid")!.set("visible", false);
+      locationOverlayRangesRef.current.push(range);
+    });
+  }, [
+    locationStays,
+    highlightedLocationId,
+    xAxisMin,
+    xAxisMax,
+    amChartsData,
+    isMobile,
   ]);
 
   return {

@@ -1,3 +1,5 @@
+'use client';
+
 import React, {
   useState,
   useMemo,
@@ -6,43 +8,81 @@ import React, {
   useRef,
 } from "react";
 import AirQualityMap from "./components/map/AirQualityMap";
+import {
+  compactNotices,
+  type Notice,
+} from "./components/map/notifications/notice";
+import { MapControlsProvider } from "./contexts/MapControlsProvider";
+import type {
+  MapControlsBrand,
+  MapControlsFilters,
+  MapControlsHistorical,
+  MapControlsModeling,
+  MapControlsRefresh,
+  MapControlsCommunitySources,
+  MapControlsTimeBar,
+  MapControlsUi,
+  MapControlsValue,
+} from "./contexts/mapControlsContext";
 import { useAirQualityData } from "./hooks/useAirQualityData";
-import { useTemporalVisualization } from "./hooks/useTemporalVisualization";
+import { useLiveSlot } from "./hooks/useLiveSlot";
+import { useMapInstant } from "./hooks/useMapInstant";
+import { useInstantSnapshot } from "./hooks/useInstantSnapshot";
 import { useDomainConfig } from "./hooks/useDomainConfig";
-import { useFavicon } from "./hooks/useFavicon";
-import { useDocumentTitle } from "./hooks/useDocumentTitle";
-import { useMetaDescription } from "./hooks/useMetaDescription";
-import { useCanonicalUrl } from "./hooks/useCanonicalUrl";
-import { useStructuredData } from "./hooks/useStructuredData";
+import { MAX_MOBILE_AIR_SENSORS, buildMobileAirLiveClickPeriod, MOBILEAIR_LIVE_SOURCE } from "./constants/mobileAir";
+import {
+  formatMobileAirPeriodRange,
+  getMobileAirMapPeriod,
+} from "./utils/mobileAirPeriodUtils";
 import {
   isPollutantSupportedForTimeStep,
   getSupportedPollutantsForTimeStep,
 } from "./constants/pollutants";
-import { pasDeTemps, isHistoricalModeAllowedForTimeStep } from "./constants/timeSteps";
-import { getConfigForDomain } from "./config/domainConfig";
+import { resolveDomainConfig } from "./lib/domain";
 import {
   buildAppUrlDefaults,
   parseAppUrlParams,
   AppUrlParams,
 } from "./utils/appUrlParams";
 import { useAppUrlSync } from "./hooks/useAppUrlSync";
-import PollutantDropdown from "./components/controls/PollutantDropdown";
-import SourceDropdown from "./components/controls/SourceDropdown";
-import TimeStepDropdown from "./components/controls/TimeStepDropdown";
-import HistoricalModeButton from "./components/controls/HistoricalModeButton";
-import HistoricalControlPanel from "./components/controls/HistoricalControlPanel";
-import HistoricalPlaybackControl from "./components/controls/HistoricalPlaybackControl";
-import MobileMenuBurger from "./components/controls/MobileMenuBurger";
-import ModelingLayerControl from "./components/controls/ModelingLayerControl";
-import SpecialSourceHeaderDropdown from "./components/controls/SpecialSourceHeaderDropdown";
 import InformationModal from "./components/modals/InformationModal";
-import AboutPanel from "./components/AboutPanel";
+import WhatsNewModal from "./components/modals/WhatsNewModal";
+import { useWhatsNew } from "./hooks/useWhatsNew";
+import { useFeatureTourContext } from "./components/tour/featureTourContext";
 import { ModelingLayerType } from "./constants/mapLayers";
+import {
+  getModelingLayerHour,
+  isModelingAvailable,
+} from "./services/ModelingLayerService";
+import {
+  adjacentInstantBeyondSlots,
+  buildChartRangeAroundInstant,
+  buildSnapshotBufferWindow,
+  buildTimeBarWindow,
+  clampCustomRange,
+  clampInstant,
+  compareInstants,
+  findSlotIndex,
+  formatExpandConfirmLabel,
+  instantToAzurIndex,
+  instantToIsoLocal,
+  isInstantInSlotRange,
+  isMapInstantAllowedForTimeStep,
+  normalizeInstant,
+  proposeExpandedRange,
+  TIME_BAR_GO_TO_MIN_DATE,
+  type MapInstant,
+  type ModelingKind,
+  type TimeBarCustomRange,
+} from "./utils/mapInstant";
+import { withMissingDevicesAsInactive } from "./utils/instantSnapshot";
+import {
+  extendSignalAirFetchStart,
+  filterReportsByDisplayWindow,
+} from "./utils/signalAirDateUtils";
 import { useToast } from "./hooks/useToast";
 import { ToastContainer } from "./components/ui/toast";
-import { cn } from "./lib/utils";
 import { useTranslation } from "react-i18next";
-import LanguageSwitcher from "./components/controls/LanguageSwitcher";
 import {
   initAnalytics,
   trackEvent,
@@ -52,7 +92,6 @@ import {
 import { FeatureTourProvider } from "./components/tour/FeatureTourProvider";
 import HistoricalModeTourController from "./components/tour/HistoricalModeTourController";
 import GlobalAppTourController from "./components/tour/GlobalAppTourController";
-import TourReplayButton from "./components/tour/TourReplayButton";
 
 interface AtmoMicroMaintenanceBannerConfig {
   enabled: boolean;
@@ -70,7 +109,7 @@ const DEFAULT_ATMOMICRO_MAINTENANCE_BANNER: AtmoMicroMaintenanceBannerConfig = {
 };
 
 const getInitialAppUrlParams = (): AppUrlParams => {
-  const domainConfig = getConfigForDomain(window.location.hostname);
+  const domainConfig = resolveDomainConfig(window.location.hostname);
   const defaults = buildAppUrlDefaults({
     mapCenter: domainConfig.mapCenter,
     mapZoom: domainConfig.mapZoom,
@@ -86,30 +125,15 @@ const hadMapParamsInInitialUrl = ((): boolean => {
 })();
 
 const AppContent: React.FC = () => {
-  const { t } = useTranslation();
-  // Configuration basée sur le domaine
+  const { t, i18n } = useTranslation();
+  // Configuration basée sur le domaine (metadata SEO gérée côté Next serveur)
   const domainConfig = useDomainConfig();
-
-  // Gestion dynamique de la favicon et du titre
-  useFavicon(domainConfig.favicon);
-  useDocumentTitle(domainConfig.seoTitle ?? domainConfig.title);
-  useMetaDescription(domainConfig.description);
-  useCanonicalUrl();
-  useStructuredData(domainConfig);
 
   // Hook pour les notifications toast
   const { toasts, addToast, removeToast } = useToast();
 
-  // Trouver le pas de temps activé par défaut (calculé une seule fois)
-  const defaultTimeStep = useMemo(() => {
-    const defaultTimeStep = Object.entries(pasDeTemps).find(
-      ([_, timeStep]) => timeStep.activated
-    );
-    return defaultTimeStep ? defaultTimeStep[0] : "heure";
-  }, []);
-
-  // Calculer la période par défaut pour SignalAir (2 derniers jours)
-  const defaultSignalAirPeriod = useMemo(() => {
+  // Période par défaut MobileAir (SignalAir suit désormais la TimeBar)
+  const defaultMobileAirPeriod = useMemo(() => {
     const end = new Date();
     const start = new Date();
     start.setDate(start.getDate() - 2);
@@ -122,58 +146,92 @@ const AppContent: React.FC = () => {
 
   const SIGNAL_AIR_DEFAULT_TYPES = useMemo(
     () => ["odeur", "bruit", "brulage", "visuel"],
-    []
+    [],
   );
 
   // États pour les contrôles avec polluant par défaut
   const [selectedPollutant, setSelectedPollutant] = useState<string>(
-    INITIAL_APP_URL_PARAMS.pollutant
+    INITIAL_APP_URL_PARAMS.pollutant,
   );
   const [selectedSources, setSelectedSources] = useState<string[]>(
-    INITIAL_APP_URL_PARAMS.sources
+    INITIAL_APP_URL_PARAMS.sources,
   );
-  const [selectedTimeStep, setSelectedTimeStep] =
-    useState<string>(INITIAL_APP_URL_PARAMS.timeStep);
-  const [signalAirPeriod, setSignalAirPeriod] = useState(
-    defaultSignalAirPeriod
-  );
-  const [signalAirDraftPeriod, setSignalAirDraftPeriod] = useState(
-    defaultSignalAirPeriod
+  const [selectedTimeStep, setSelectedTimeStep] = useState<string>(
+    INITIAL_APP_URL_PARAMS.timeStep,
   );
   const [signalAirSelectedTypes, setSignalAirSelectedTypes] = useState<
     string[]
   >(SIGNAL_AIR_DEFAULT_TYPES);
-  const [signalAirLoadTrigger, setSignalAirLoadTrigger] = useState(0);
+  const [signalAirFetchToken, setSignalAirFetchToken] = useState(0);
+  const [signalAirFetchedTypes, setSignalAirFetchedTypes] = useState<string[]>(
+    [],
+  );
   const [currentModelingLayer, setCurrentModelingLayer] =
     useState<ModelingLayerType | null>(null);
 
   const resetSignalAirSettings = useCallback(() => {
-    const resetPeriod = {
-      startDate: defaultSignalAirPeriod.startDate,
-      endDate: defaultSignalAirPeriod.endDate,
-    };
     setSignalAirSelectedTypes([...SIGNAL_AIR_DEFAULT_TYPES]);
-    setSignalAirLoadTrigger(0);
-    setSignalAirPeriod(resetPeriod);
-    setSignalAirDraftPeriod(resetPeriod);
-  }, [SIGNAL_AIR_DEFAULT_TYPES, defaultSignalAirPeriod]);
+    setSignalAirFetchToken(0);
+    setSignalAirFetchedTypes([]);
+  }, [SIGNAL_AIR_DEFAULT_TYPES]);
 
-  // États pour MobileAir
+  // États pour MobileAir (multi-capteurs, max 5)
   const [mobileAirPeriod, setMobileAirPeriod] = useState(
-    defaultSignalAirPeriod // Utiliser la même période par défaut
+    defaultMobileAirPeriod,
   );
-  const [selectedMobileAirSensor, setSelectedMobileAirSensor] = useState<
-    string | null
-  >(null);
+  const [selectedMobileAirSensors, setSelectedMobileAirSensors] = useState<
+    string[]
+  >([]);
+  const [mobileAirSensorPeriods, setMobileAirSensorPeriods] = useState<
+    Record<string, { startDate: string; endDate: string }>
+  >({});
+  const [mobileAirSensorVisibility, setMobileAirSensorVisibility] = useState<
+    Record<string, boolean>
+  >({});
+  const [mobileAirPartialRefetchSensors, setMobileAirPartialRefetchSensors] =
+    useState<string[]>([]);
+  const [mobileAirPartialRefetchToken, setMobileAirPartialRefetchToken] =
+    useState(0);
+  /** Live Scan MobileAir — OFF par défaut jusqu’à action user. */
+  const [mobileAirLiveEnabled, setMobileAirLiveEnabled] = useState(false);
+  /** Session à afficher en priorité après un clic live (sensorId → sessionId). */
+  const [preferredMobileAirSessions, setPreferredMobileAirSessions] = useState<
+    Record<string, number>
+  >({});
+  /** Feedback live dans la pile de notices carte (même style que les autres). */
+  const [mobileAirLiveNotice, setMobileAirLiveNotice] = useState<{
+    id: string;
+    tone: "info" | "warn" | "neutral";
+    message: string;
+    detail?: string;
+    busy?: boolean;
+  } | null>(null);
   const [isInfoModalOpen, setIsInfoModalOpen] = useState(false);
-  const [openSignalAirPanelRequest, setOpenSignalAirPanelRequest] = useState(0);
-  const [openMobileAirPanelRequest, setOpenMobileAirPanelRequest] = useState(0);
+  const { isTourActive } = useFeatureTourContext();
+  const whatsNew = useWhatsNew({
+    isTourActive,
+    isBlocked: isInfoModalOpen,
+  });
+  const hasUnseenNews = whatsNew.unseenCount > 0;
+  // La modale passe avant les tutoriels (annonce de la refonte, puis visite).
+  const isWhatsNewShowingOrPending =
+    whatsNew.isOpen || whatsNew.isAutoOpenPending;
 
   // États pour gérer SignalAir et MobileAir indépendamment du système de sources
   const [isSignalAirEnabled, setIsSignalAirEnabled] = useState(false);
   const [isMobileAirEnabled, setIsMobileAirEnabled] = useState(false);
   const [isSignalAirVisible, setIsSignalAirVisible] = useState(true);
   const [isMobileAirVisible, setIsMobileAirVisible] = useState(true);
+
+  /** Snapshot des sources classiques au passage en mode mobilité (restauration à la sortie). */
+  type MobilitySnapshot = {
+    selectedSources: string[];
+    isSignalAirEnabled: boolean;
+    signalAirSelectedTypes: string[];
+    isSignalAirVisible: boolean;
+  };
+  const mobilitySnapshotRef = useRef<MobilitySnapshot | null>(null);
+  const mobilityToastShownRef = useRef(false);
 
   useEffect(() => {
     initAnalytics();
@@ -187,8 +245,12 @@ const AppContent: React.FC = () => {
 
   const handleSourceChange = useCallback((sources: string[]) => {
     setSelectedSources((previousSources) => {
-      const addedSources = sources.filter((source) => !previousSources.includes(source));
-      const removedSources = previousSources.filter((source) => !sources.includes(source));
+      const addedSources = sources.filter(
+        (source) => !previousSources.includes(source),
+      );
+      const removedSources = previousSources.filter(
+        (source) => !sources.includes(source),
+      );
 
       trackFeatureUsage("sources_change", {
         selectedCount: sources.length,
@@ -200,15 +262,119 @@ const AppContent: React.FC = () => {
     });
   }, []);
 
+  const clearMobileAirState = useCallback(() => {
+    setSelectedMobileAirSensors([]);
+    setMobileAirPeriod(defaultMobileAirPeriod);
+    setMobileAirSensorPeriods({});
+    setMobileAirSensorVisibility({});
+    setMobileAirPartialRefetchSensors([]);
+    setPreferredMobileAirSessions({});
+    setIsMobileAirEnabled(false);
+    setIsMobileAirVisible(false);
+  }, [defaultMobileAirPeriod]);
+
+  const captureMobilitySnapshotIfNeeded = useCallback(() => {
+    if (mobilitySnapshotRef.current) return;
+    mobilitySnapshotRef.current = {
+      selectedSources: [...selectedSources],
+      isSignalAirEnabled,
+      signalAirSelectedTypes: [...signalAirSelectedTypes],
+      isSignalAirVisible,
+    };
+    if (!mobilityToastShownRef.current) {
+      mobilityToastShownRef.current = true;
+      setMobileAirLiveNotice({
+        id: "mobility-mode",
+        tone: "info",
+        message: t("toast.mobilityModeTitle"),
+        detail: t("toast.mobilityModeDescription"),
+      });
+    }
+  }, [
+    selectedSources,
+    isSignalAirEnabled,
+    signalAirSelectedTypes,
+    isSignalAirVisible,
+    t,
+  ]);
+
+  const restoreMobilitySnapshot = useCallback(() => {
+    const snapshot = mobilitySnapshotRef.current;
+    mobilitySnapshotRef.current = null;
+    mobilityToastShownRef.current = false;
+    setMobileAirLiveNotice((prev) =>
+      prev?.id === "mobility-mode" ? null : prev
+    );
+    if (!snapshot) return;
+    setSelectedSources(snapshot.selectedSources);
+    setIsSignalAirEnabled(snapshot.isSignalAirEnabled);
+    setSignalAirSelectedTypes(snapshot.signalAirSelectedTypes);
+    setIsSignalAirVisible(snapshot.isSignalAirVisible);
+  }, []);
+
+  /** Sortie du mode mobilité en réactivant une source classique grisée. */
+  const handleExitMobilityModeViaSource = useCallback(
+    (sourceCode: string | string[]) => {
+      const codes = Array.isArray(sourceCode) ? sourceCode : [sourceCode];
+      const snapshot = mobilitySnapshotRef.current;
+      clearMobileAirState();
+      mobilitySnapshotRef.current = null;
+      mobilityToastShownRef.current = false;
+      const base = snapshot?.selectedSources ?? selectedSources;
+      let next = [...base];
+      for (const code of codes) {
+        if (!next.includes(code)) next.push(code);
+      }
+      setSelectedSources(next);
+      if (snapshot) {
+        setIsSignalAirEnabled(snapshot.isSignalAirEnabled);
+        setSignalAirSelectedTypes(snapshot.signalAirSelectedTypes);
+        setIsSignalAirVisible(snapshot.isSignalAirVisible);
+      }
+      trackFeatureUsage("mobility_mode_exit_source", {
+        source: codes.join(","),
+      });
+    },
+    [clearMobileAirState, selectedSources],
+  );
+
+  const handleExitMobilityModeViaSignalAir = useCallback(() => {
+    const snapshot = mobilitySnapshotRef.current;
+    clearMobileAirState();
+    mobilitySnapshotRef.current = null;
+    mobilityToastShownRef.current = false;
+    if (snapshot) {
+      setSelectedSources(snapshot.selectedSources);
+      setSignalAirSelectedTypes(
+        snapshot.signalAirSelectedTypes.length > 0
+          ? snapshot.signalAirSelectedTypes
+          : [...SIGNAL_AIR_DEFAULT_TYPES],
+      );
+      setIsSignalAirVisible(true);
+    }
+    setIsSignalAirEnabled(true);
+    setSignalAirFetchToken((prev) => prev + 1);
+    trackFeatureUsage("mobility_mode_exit_signalair");
+  }, [clearMobileAirState, SIGNAL_AIR_DEFAULT_TYPES]);
+
+  const isMobileAirMobilityMode = selectedMobileAirSensors.length > 0;
+
   const handleTimeStepChange = useCallback((timeStep: string) => {
     setSelectedTimeStep(timeStep);
+    if (timeStep !== "instantane") {
+      setMobileAirLiveEnabled(false);
+      setMobileAirLiveNotice(null);
+    }
     trackFeatureUsage("time_step_change", { timeStep });
   }, []);
 
-  const handleModelingLayerChange = useCallback((layer: ModelingLayerType | null) => {
-    setCurrentModelingLayer(layer);
-    trackFeatureUsage("modeling_layer_change", { layer: layer ?? "none" });
-  }, []);
+  const handleModelingLayerChange = useCallback(
+    (layer: ModelingLayerType | null) => {
+      setCurrentModelingLayer(layer);
+      trackFeatureUsage("modeling_layer_change", { layer: layer ?? "none" });
+    },
+    [],
+  );
 
   const handleAutoRefreshToggle = useCallback((enabled: boolean) => {
     setAutoRefreshEnabled(enabled);
@@ -225,92 +391,219 @@ const AppContent: React.FC = () => {
     trackFeatureUsage("mobileair_visibility_toggle", { visible });
   }, []);
 
-  // Fonction wrapper pour gérer le changement de période SignalAir
-  const handleSignalAirDraftPeriodChange = (
-    startDate: string,
-    endDate: string
+  // Chargement multi-capteurs MobileAir (remplace l'ensemble précédent)
+  const handleMobileAirSensorsSelected = (
+    sensorIds: string[],
+    period: { startDate: string; endDate: string },
+    preferredSessions?: Record<string, number>,
   ) => {
-    setSignalAirDraftPeriod({ startDate, endDate });
-  };
-
-  const handleSignalAirTypesChange = (types: string[]) => {
-    setSignalAirSelectedTypes(types);
-  };
-
-  const handleSignalAirLoadRequest = () => {
-    if (signalAirSelectedTypes.length === 0) {
-      return;
+    const limited = sensorIds.slice(0, MAX_MOBILE_AIR_SENSORS);
+    if (limited.length === 0) return;
+    // Entrée mobilité : couper le live Scan
+    setMobileAirLiveEnabled(false);
+    setMobileAirLiveNotice(null);
+    setPreferredMobileAirSessions(preferredSessions ?? {});
+    captureMobilitySnapshotIfNeeded();
+    const visibility: Record<string, boolean> = {};
+    const periods: Record<string, { startDate: string; endDate: string }> = {};
+    for (const id of limited) {
+      visibility[id] = true;
+      periods[id] = period;
     }
-    setSignalAirPeriod({
-      startDate: signalAirDraftPeriod.startDate,
-      endDate: signalAirDraftPeriod.endDate,
-    });
-    setSignalAirLoadTrigger((prev) => prev + 1);
-    trackFeatureUsage("signalair_load_request", {
-      selectedTypes: signalAirSelectedTypes.join(","),
-      startDate: signalAirDraftPeriod.startDate,
-      endDate: signalAirDraftPeriod.endDate,
-    });
-  };
-
-  // Fonction pour gérer la sélection d'un capteur MobileAir
-  const handleMobileAirSensorSelected = (
-    sensorId: string,
-    period: { startDate: string; endDate: string }
-  ) => {
-    // Toujours mettre à jour pour forcer le rechargement même si les valeurs sont identiques
-    // Cela permet de recharger les données qui remplaceront celles existantes
-    setSelectedMobileAirSensor(sensorId);
+    setSelectedMobileAirSensors(limited);
     setMobileAirPeriod(period);
-    // Activer MobileAir
+    setMobileAirSensorPeriods(periods);
+    setMobileAirSensorVisibility(visibility);
+    setMobileAirPartialRefetchSensors([]);
     setIsMobileAirEnabled(true);
     setIsMobileAirVisible(true);
+    trackFeatureUsage("mobileair_load_request", {
+      sensorCount: limited.length,
+      startDate: period.startDate,
+      endDate: period.endDate,
+    });
   };
+
+  const handleMobileAirLiveEnabledChange = useCallback(
+    (enabled: boolean) => {
+      if (enabled && selectedTimeStep !== "instantane") {
+        setMobileAirLiveNotice({
+          id: "mobileair-live-scan-only",
+          tone: "warn",
+          message: t("panels.mobileAirSelection.liveToggle"),
+          detail: t("panels.mobileAirSelection.liveScanOnlyHint"),
+        });
+        return;
+      }
+      if (enabled && selectedMobileAirSensors.length > 0) {
+        setMobileAirLiveNotice({
+          id: "mobileair-live-mobility",
+          tone: "warn",
+          message: t("panels.mobileAirSelection.liveToggle"),
+          detail: t("panels.mobileAirSelection.liveMobilityHint"),
+        });
+        return;
+      }
+      setMobileAirLiveEnabled(enabled);
+      if (enabled) {
+        setMobileAirLiveNotice({
+          id: "mobileair-live-loading",
+          tone: "info",
+          busy: true,
+          message: t("panels.mobileAirSelection.liveLoading"),
+        });
+      } else {
+        setMobileAirLiveNotice(null);
+      }
+      trackFeatureUsage("mobileair_live_toggle", { enabled });
+    },
+    [selectedTimeStep, selectedMobileAirSensors.length, t],
+  );
+
+  /** Clic marqueur live → −24h + session du point, coupe le live. */
+  const handleMobileAirLiveClick = (payload: {
+    sensorId: string;
+    sessionId: number;
+  }) => {
+    const period = buildMobileAirLiveClickPeriod();
+    handleMobileAirSensorsSelected([payload.sensorId], period, {
+      [payload.sensorId]: payload.sessionId,
+    });
+    trackFeatureUsage("mobileair_live_click", {
+      sensorId: payload.sensorId,
+      sessionId: String(payload.sessionId),
+    });
+  };
+
+  const handleMobileAirSensorRemove = useCallback(
+    (sensorId: string) => {
+      setSelectedMobileAirSensors((prev) => {
+        const next = prev.filter((id) => id !== sensorId);
+        if (next.length === 0) {
+          restoreMobilitySnapshot();
+          setMobileAirPeriod(defaultMobileAirPeriod);
+          setMobileAirPartialRefetchSensors([]);
+          setIsMobileAirEnabled(false);
+          setIsMobileAirVisible(false);
+        }
+        return next;
+      });
+      setMobileAirSensorPeriods((prev) => {
+        const next = { ...prev };
+        delete next[sensorId];
+        return next;
+      });
+      setMobileAirSensorVisibility((prev) => {
+        const next = { ...prev };
+        delete next[sensorId];
+        return next;
+      });
+    },
+    [defaultMobileAirPeriod, restoreMobilitySnapshot],
+  );
+
+  const handleMobileAirSensorPeriodChange = useCallback(
+    (sensorId: string, period: { startDate: string; endDate: string }) => {
+      setMobileAirSensorPeriods((prev) => ({ ...prev, [sensorId]: period }));
+      setMobileAirPartialRefetchSensors([sensorId]);
+      setMobileAirPartialRefetchToken((token) => token + 1);
+    },
+    [],
+  );
+
+  const handleMobileAirSensorVisibilityChange = useCallback(
+    (sensorId: string, visible: boolean) => {
+      setMobileAirSensorVisibility((prev) => ({ ...prev, [sensorId]: visible }));
+    },
+    [],
+  );
 
   // Fonction pour désélectionner la source MobileAir
-  const handleMobileAirSourceDeselected = () => {
-    // Réinitialiser les états MobileAir
-    setSelectedMobileAirSensor(null);
-    setMobileAirPeriod(defaultSignalAirPeriod);
-    setIsMobileAirEnabled(false);
-    setIsMobileAirVisible(false);
-  };
+  const handleMobileAirSourceDeselected = useCallback(() => {
+    clearMobileAirState();
+    restoreMobilitySnapshot();
+  }, [clearMobileAirState, restoreMobilitySnapshot]);
 
-  const handleSignalAirSourceDeselected = () => {
+  const handleSignalAirSourceDeselected = useCallback(() => {
     resetSignalAirSettings();
     setIsSignalAirEnabled(false);
     setIsSignalAirVisible(false);
-  };
+  }, [resetSignalAirSettings]);
 
-  // Gérer l'ouverture des panels
-  const handleSignalAirPanelOpen = () => {
+  const handleSignalAirTypesChange = useCallback(
+    (types: string[]) => {
+      if (types.length === 0) {
+        resetSignalAirSettings();
+        setIsSignalAirEnabled(false);
+        setIsSignalAirVisible(false);
+        return;
+      }
+      setSignalAirSelectedTypes(types);
+      const missing = types.some(
+        (type) => !signalAirFetchedTypes.includes(type),
+      );
+      if (isSignalAirEnabled && missing) {
+        setSignalAirFetchToken((prev) => prev + 1);
+        trackFeatureUsage("signalair_types_refetch", {
+          selectedTypes: types.join(","),
+        });
+      }
+    },
+    [isSignalAirEnabled, signalAirFetchedTypes, resetSignalAirSettings],
+  );
+
+  // Activation des deux sources. Les noms d'événement analytiques restent ceux
+  // de l'époque des panneaux latéraux : les renommer romprait les séries déjà
+  // collectées, alors que la mesure porte sur le même geste utilisateur.
+  const handleSignalAirEnable = useCallback((types?: string[]) => {
     setIsSignalAirEnabled(true);
+    setIsSignalAirVisible(true);
+    if (types && types.length > 0) {
+      setSignalAirSelectedTypes(types);
+    } else if (signalAirSelectedTypes.length === 0) {
+      setSignalAirSelectedTypes([...SIGNAL_AIR_DEFAULT_TYPES]);
+    }
+    setSignalAirFetchToken((prev) => prev + 1);
     trackFeatureUsage("signalair_panel_open");
-  };
+  }, [SIGNAL_AIR_DEFAULT_TYPES, signalAirSelectedTypes.length]);
 
-  const handleMobileAirPanelOpen = () => {
+  const handleMobileAirEnable = useCallback(() => {
     setIsMobileAirEnabled(true);
     trackFeatureUsage("mobileair_panel_open");
-  };
+  }, []);
 
-  // Gérer le chargement des données SignalAir quand activé
-  useEffect(() => {
-    if (isSignalAirEnabled && signalAirLoadTrigger > 0) {
-      // Les données seront chargées via useAirQualityData avec signalAirOptions
-    }
-  }, [isSignalAirEnabled, signalAirLoadTrigger]);
+  /**
+   * Activation depuis le menu Sources, dans les deux sens.
+   *
+   * L'extinction passe par le désélecteur complet et non par un simple
+   * `setIsSignalAirEnabled(false)` : sans la réinitialisation, une réactivation
+   * ferait réapparaître les signalements de la session précédente. Même raison
+   * côté MobileAir pour les parcours.
+   */
+  const handleSignalAirEnabledChange = useCallback(
+    (enabled: boolean, types?: string[]) => {
+      if (enabled) {
+        handleSignalAirEnable(types);
+      } else {
+        handleSignalAirSourceDeselected();
+      }
+    },
+    [handleSignalAirEnable, handleSignalAirSourceDeselected],
+  );
+
+  const handleMobileAirEnabledChange = useCallback(
+    (enabled: boolean) => {
+      if (enabled) {
+        handleMobileAirEnable();
+      } else {
+        handleMobileAirSourceDeselected();
+      }
+    },
+    [handleMobileAirEnable, handleMobileAirSourceDeselected],
+  );
 
   // État pour l'auto-refresh - désactivé par défaut
   const [autoRefreshEnabled, setAutoRefreshEnabled] = useState(false);
-
-  const signalAirOptions = useMemo(
-    () => ({
-      selectedTypes: signalAirSelectedTypes,
-      loadTrigger: signalAirLoadTrigger,
-      isSourceSelected: isSignalAirEnabled, // Utiliser isSignalAirEnabled au lieu de selectedSources
-    }),
-    [signalAirSelectedTypes, signalAirLoadTrigger, isSignalAirEnabled]
-  );
 
   useEffect(() => {
     if (!isPollutantSupportedForTimeStep(selectedPollutant, selectedTimeStep)) {
@@ -320,86 +613,404 @@ const AppContent: React.FC = () => {
         setSelectedPollutant((current) =>
           supportedPollutants.includes(current)
             ? current
-            : supportedPollutants[0]
+            : supportedPollutants[0],
         );
       }
     }
   }, [selectedPollutant, selectedTimeStep]);
 
-  // État pour contrôler la visibilité du panel de sélection de date
-  // Note: Le panel ne se ferme plus complètement, il se rabat juste
-  const [isDatePanelVisible, setIsDatePanelVisible] = useState(true);
-  const expandPanelRef = useRef<(() => void) | null>(null);
-
-  // Hook pour la visualisation temporelle
   const {
-    state: temporalState,
-    controls: temporalControls,
-    toggleHistoricalMode,
-    exitHistoricalMode,
-    loadHistoricalData,
-    getCurrentDevices,
-    getCurrentSignalAirReports,
-    isHistoricalModeActive,
-    hasHistoricalData,
-    seekToDate,
-    goToPrevious,
-    goToNext,
-  } = useTemporalVisualization({
-    selectedPollutant,
-    selectedSources,
-    timeStep: selectedTimeStep,
-    signalAirEnabled: isSignalAirEnabled,
-    signalAirSelectedTypes,
-  });
+    mode: mapInstantMode,
+    instant: mapInstant,
+    isExploration,
+    goLive,
+    seekTo,
+  } = useMapInstant();
+  const [timeBarPlaying, setTimeBarPlaying] = useState(false);
+  const [periodPickerOpen, setPeriodPickerOpen] = useState(false);
 
-  // Mode historique autorisé uniquement pour les pas 15 min, heure et jour
-  const isHistoricalModeAllowed = isHistoricalModeAllowedForTimeStep(selectedTimeStep);
+  const initialCustomRange = useMemo((): TimeBarCustomRange | null => {
+    const { from, to, timeStep } = INITIAL_APP_URL_PARAMS;
+    if (!from || !to) return null;
+    return clampCustomRange(
+      {
+        start: { date: from, hour: 0, minute: 0 },
+        end: { date: to, hour: 23, minute: 45 },
+      },
+      timeStep
+    );
+  }, []);
 
-  const handleHistoricalModeToggle = useCallback(() => {
-    toggleHistoricalMode();
-    trackFeatureUsage("historical_mode_toggle", { from: isHistoricalModeActive });
-  }, [toggleHistoricalMode, isHistoricalModeActive]);
+  const [customRange, setCustomRange] = useState<TimeBarCustomRange | null>(
+    initialCustomRange
+  );
 
-  // Désactiver le mode historique si l'utilisateur passe sur Scan ou ≤2 min
+  const signalAirOptions = useMemo(
+    () => ({
+      selectedTypes: signalAirSelectedTypes,
+      fetchToken: signalAirFetchToken,
+      // En exploration, useInstantSnapshot charge SignalAir ; ici seulement le live.
+      // En mode mobilité : fetch suspendu (temporalité incompatible).
+      isSourceSelected:
+        isSignalAirEnabled && !isExploration && !isMobileAirMobilityMode,
+    }),
+    [
+      signalAirSelectedTypes,
+      signalAirFetchToken,
+      isSignalAirEnabled,
+      isExploration,
+      isMobileAirMobilityMode,
+    ],
+  );
+
+  const isTimeBarAllowed = isMapInstantAllowedForTimeStep(selectedTimeStep);
+
+  const modelingKind: ModelingKind =
+    currentModelingLayer === "pollutant" &&
+    isModelingAvailable(selectedTimeStep)
+      ? "azur"
+      : "none";
+
+  const timeBarVisible = isTimeBarAllowed;
+  const includeForecast = modelingKind === "azur";
+  // Créneau live = celui du dernier chargement des données (voir useLiveSlot).
+  const { liveInstant, liveNow, syncLiveClock } = useLiveSlot(selectedTimeStep);
+  const [blockFocus, setBlockFocus] = useState<MapInstant | null>(null);
+
+  // Hydrate l’instant URL une seule fois au montage si from/to/at présents.
+  const urlHydratedRef = useRef(false);
   useEffect(() => {
-    if (!isHistoricalModeAllowed && isHistoricalModeActive) {
-      exitHistoricalMode();
+    if (urlHydratedRef.current) return;
+    urlHydratedRef.current = true;
+    const { from, to, at, timeStep } = INITIAL_APP_URL_PARAMS;
+    if (!from || !to) return;
+    const range = clampCustomRange(
+      {
+        start: { date: from, hour: 0, minute: 0 },
+        end: { date: to, hour: 23, minute: 45 },
+      },
+      timeStep
+    );
+    setCustomRange(range);
+    let target: MapInstant = range.end;
+    if (at) {
+      const [datePart, timePart] = at.split("T");
+      const [hourStr, minuteStr] = (timePart ?? "0:0").split(":");
+      target = clampInstant(
+        normalizeInstant(
+          {
+            date: datePart,
+            hour: Number(hourStr) || 0,
+            minute: Number(minuteStr) || 0,
+          },
+          timeStep
+        ),
+        range.start,
+        range.end,
+        timeStep
+      );
     }
-  }, [isHistoricalModeAllowed, isHistoricalModeActive, exitHistoricalMode]);
+    setBlockFocus(target);
+    seekTo(target, timeStep);
+  }, [seekTo]);
 
-  // Réinitialiser la visibilité du panel quand le mode historique est activé
-  useEffect(() => {
-    if (isHistoricalModeActive) {
-      setIsDatePanelVisible(true);
-    }
-  }, [isHistoricalModeActive]);
+  const windowFocus =
+    isExploration && blockFocus ? blockFocus : liveInstant;
 
-  // Cacher le panel de sélection quand les données historiques sont chargées (sauf si explicitement réouvert)
-  useEffect(() => {
-    if (hasHistoricalData && isHistoricalModeActive) {
-      // Cacher le panel de sélection quand les données sont chargées pour la première fois
-      // (l'utilisateur peut le rouvrir via le bouton calendrier)
-      setIsDatePanelVisible(false);
-    }
-  }, [hasHistoricalData, isHistoricalModeActive]);
+  const timeBarWindow = useMemo(
+    () =>
+      buildTimeBarWindow({
+        kind: modelingKind,
+        timeStep: selectedTimeStep,
+        now: liveNow,
+        focus: windowFocus,
+        customRange,
+      }),
+    [
+      liveNow,
+      modelingKind,
+      selectedTimeStep,
+      windowFocus.date,
+      windowFocus.hour,
+      windowFocus.minute,
+      customRange?.start.date,
+      customRange?.start.hour,
+      customRange?.start.minute,
+      customRange?.end.date,
+      customRange?.end.hour,
+      customRange?.end.minute,
+    ],
+  );
 
-  // En mode historique avec signalements chargés : afficher automatiquement les marqueurs SignalAir
-  useEffect(() => {
-    if (
-      isHistoricalModeActive &&
-      hasHistoricalData &&
-      (temporalState.historicalSignalAirReports?.length ?? 0) > 0
-    ) {
-      setIsSignalAirVisible(true);
+  const defaultAzurHour = getModelingLayerHour(selectedTimeStep);
+  const liveSlotIndex = timeBarWindow.liveIndex;
+
+  const effectiveInstant: MapInstant =
+    isExploration && mapInstant ? mapInstant : liveInstant;
+
+  const signalAirPeriod = useMemo(() => {
+    if (!isTimeBarAllowed) {
+      return { startDate: "", endDate: "" };
     }
+    const buffer = buildSnapshotBufferWindow(
+      effectiveInstant,
+      selectedTimeStep,
+      liveNow,
+      customRange,
+    );
+    return {
+      // Marge : une nuisance de plusieurs jours commencée avant le buffer
+      // chevauche quand même le créneau affiché.
+      startDate: extendSignalAirFetchStart(buffer.startInstant.date),
+      endDate: buffer.endInstant.date,
+    };
   }, [
-    isHistoricalModeActive,
-    hasHistoricalData,
-    temporalState.historicalSignalAirReports?.length,
+    liveNow,
+    isTimeBarAllowed,
+    effectiveInstant.date,
+    effectiveInstant.hour,
+    effectiveInstant.minute,
+    selectedTimeStep,
+    customRange?.start.date,
+    customRange?.start.hour,
+    customRange?.start.minute,
+    customRange?.end.date,
+    customRange?.end.hour,
+    customRange?.end.minute,
   ]);
 
-  // Hook pour récupérer les données (mode normal)
+  const signalAirPeriodKey = `${signalAirPeriod.startDate}|${signalAirPeriod.endDate}`;
+
+  // Refetch SignalAir en live quand la fenêtre TimeBar change.
+  // En exploration, useInstantSnapshot gère les miss de buffer.
+  useEffect(() => {
+    if (!isSignalAirEnabled || !isTimeBarAllowed || isExploration) return;
+    if (!signalAirPeriod.startDate || !signalAirPeriod.endDate) return;
+    setSignalAirFetchToken((prev) => prev + 1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- période live seule
+  }, [signalAirPeriodKey]);
+
+  // SignalAir incompatible avec Scan / ≤2 min : désactiver proprement.
+  useEffect(() => {
+    if (!isSignalAirEnabled) return;
+    if (isMapInstantAllowedForTimeStep(selectedTimeStep)) return;
+    handleSignalAirSourceDeselected();
+    addToast({
+      title: t("panels.signalAirSelection.incompatibleTimeStepToast"),
+      variant: "info",
+    });
+  }, [
+    selectedTimeStep,
+    isSignalAirEnabled,
+    handleSignalAirSourceDeselected,
+    addToast,
+    t,
+  ]);
+
+  useEffect(() => {
+    if (!isExploration) {
+      setBlockFocus(null);
+      return;
+    }
+    if (!mapInstant) return;
+
+    if (!blockFocus) {
+      setBlockFocus(liveInstant);
+      return;
+    }
+
+    if (
+      !isInstantInSlotRange(
+        mapInstant,
+        timeBarWindow.slots,
+        selectedTimeStep,
+      )
+    ) {
+      setBlockFocus(mapInstant);
+    }
+  }, [
+    isExploration,
+    mapInstant,
+    blockFocus,
+    timeBarWindow.slots,
+    selectedTimeStep,
+    liveInstant,
+  ]);
+
+  // Conserver la plage custom au changement de pas de temps, clampée au nouveau plafond.
+  useEffect(() => {
+    setCustomRange((prev) => {
+      if (!prev) return null;
+      return clampCustomRange(prev, selectedTimeStep);
+    });
+  }, [selectedTimeStep]);
+
+  useEffect(() => {
+    if (!isExploration || !mapInstant) return;
+    setBlockFocus(normalizeInstant(mapInstant, selectedTimeStep));
+    // Recentrer le bloc quand le pas de temps change, pas à chaque cran.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- selectedTimeStep only
+  }, [selectedTimeStep]);
+
+  const modelingHourIndex = useMemo(() => {
+    if (modelingKind !== "azur") return undefined;
+    if (!isExploration || !mapInstant) {
+      return defaultAzurHour >= 0 ? defaultAzurHour : undefined;
+    }
+    return instantToAzurIndex(mapInstant);
+  }, [modelingKind, isExploration, mapInstant, defaultAzurHour]);
+
+  const azurUnavailable =
+    modelingKind === "azur" &&
+    isExploration &&
+    modelingHourIndex === null;
+
+  useEffect(() => {
+    if (!timeBarVisible && isExploration) {
+      goLive();
+    }
+  }, [timeBarVisible, isExploration, goLive]);
+
+  const timeBarIndex =
+    isExploration && mapInstant
+      ? findSlotIndex(timeBarWindow.slots, mapInstant)
+      : Math.max(0, liveSlotIndex);
+
+  const handleTimeBarIndexChange = useCallback(
+    (index: number) => {
+      const slot = timeBarWindow.slots[index];
+      if (!slot) return;
+      if (liveSlotIndex >= 0 && index === liveSlotIndex) {
+        setCustomRange(null);
+        goLive();
+        return;
+      }
+      seekTo(slot, selectedTimeStep);
+      trackFeatureUsage("map_instant_seek", {
+        date: slot.date,
+        hour: slot.hour,
+        minute: slot.minute,
+        timeStep: selectedTimeStep,
+      });
+    },
+    [timeBarWindow.slots, liveSlotIndex, goLive, seekTo, selectedTimeStep],
+  );
+
+  const handleTimeBarGoLive = useCallback(() => {
+    setCustomRange(null);
+    setPeriodPickerOpen(false);
+    goLive();
+    trackFeatureUsage("map_instant_live");
+  }, [goLive]);
+
+  const confirmExpandRange = useCallback(
+    (target: MapInstant, current: TimeBarCustomRange): boolean => {
+      const clampedCurrent = clampCustomRange(current, selectedTimeStep);
+      const proposed = proposeExpandedRange(
+        clampedCurrent,
+        target,
+        selectedTimeStep
+      );
+      const label = formatExpandConfirmLabel(
+        proposed,
+        target,
+        i18n.language,
+        selectedTimeStep
+      );
+      return window.confirm(
+        t("timeBar.expandConfirm", { range: label })
+      );
+    },
+    [selectedTimeStep, i18n.language, t]
+  );
+
+  const handleCustomRangeChange = useCallback(
+    (range: TimeBarCustomRange | null) => {
+      if (!range) {
+        setCustomRange(null);
+        return;
+      }
+      const clamped = clampCustomRange(range, selectedTimeStep);
+      setCustomRange(clamped);
+      setBlockFocus(clamped.start);
+      seekTo(clamped.start, selectedTimeStep);
+      trackFeatureUsage("map_instant_custom_range", {
+        from: clamped.start.date,
+        to: clamped.end.date,
+        timeStep: selectedTimeStep,
+      });
+    },
+    [selectedTimeStep, seekTo]
+  );
+
+  const handleTimeBarSeekBeyond = useCallback(
+    (direction: "past" | "future") => {
+      const next = adjacentInstantBeyondSlots(
+        timeBarWindow.slots,
+        direction,
+        selectedTimeStep,
+        liveNow,
+        includeForecast && !customRange,
+      );
+      if (!next) return;
+
+      if (customRange) {
+        const clampedCurrent = clampCustomRange(customRange, selectedTimeStep);
+        const inRange =
+          compareInstants(next, clampedCurrent.start) >= 0 &&
+          compareInstants(next, clampedCurrent.end) <= 0;
+        if (!inRange) {
+          if (!confirmExpandRange(next, clampedCurrent)) return;
+          const expanded = proposeExpandedRange(
+            clampedCurrent,
+            next,
+            selectedTimeStep
+          );
+          setCustomRange(expanded);
+        }
+      }
+
+      if (
+        liveSlotIndex >= 0 &&
+        next.date === liveInstant.date &&
+        next.hour === liveInstant.hour &&
+        (next.minute ?? 0) === (liveInstant.minute ?? 0)
+      ) {
+        setCustomRange(null);
+        goLive();
+        return;
+      }
+      setBlockFocus(next);
+      seekTo(next, selectedTimeStep);
+    },
+    [
+      liveNow,
+      timeBarWindow.slots,
+      selectedTimeStep,
+      includeForecast,
+      customRange,
+      liveSlotIndex,
+      liveInstant,
+      goLive,
+      seekTo,
+      confirmExpandRange,
+    ],
+  );
+
+  const handleTimeBarPlayingChange = useCallback((playing: boolean) => {
+    setTimeBarPlaying(playing);
+  }, []);
+
+  const currentSlot = timeBarWindow.slots[timeBarIndex];
+  const hideMeasurementsForForecast = currentSlot?.kind === "forecast";
+
+  // Précharge le buffer lookback (24 h / 7 j) dès l’arrivée, pas seulement
+  // au premier seek en exploration — sinon la 1ʳᵉ navigation arrière bloque.
+  const snapshotWarmEnabled =
+    timeBarVisible && !hideMeasurementsForForecast;
+  const snapshotEnabled =
+    snapshotWarmEnabled && isExploration;
+
   const {
     devices: normalDevices,
     reports,
@@ -408,19 +1019,93 @@ const AppContent: React.FC = () => {
     atmoMicroOutage,
     loadingSources,
     lastRefresh,
+    mobileAirSensorStatus,
+    isMobileAirLoading,
+    mobileAirLiveCount,
   } = useAirQualityData({
     selectedPollutant,
-    selectedSources,
+    selectedSources: isMobileAirMobilityMode ? [] : selectedSources,
     selectedTimeStep,
     signalAirPeriod,
     mobileAirPeriod,
-    selectedMobileAirSensor,
+    mobileAirSensorPeriods,
+    selectedMobileAirSensors,
+    mobileAirPartialRefetchSensors,
+    mobileAirPartialRefetchToken,
     signalAirOptions,
-    autoRefreshEnabled: autoRefreshEnabled && !isHistoricalModeActive, // Désactiver l'auto-refresh en mode historique
+    autoRefreshEnabled: autoRefreshEnabled && !isExploration && !isMobileAirMobilityMode,
+    mobileAirLiveEnabled:
+      mobileAirLiveEnabled &&
+      !isMobileAirMobilityMode &&
+      selectedTimeStep === "instantane",
   });
+
+  // La TimeBar avance avec les données, pas avec l'horloge.
+  useEffect(() => {
+    syncLiveClock(lastRefresh);
+  }, [lastRefresh, syncLiveClock]);
+
+  const wasLoadingLiveRef = useRef(false);
+  useEffect(() => {
+    const isLoadingLive = loadingSources.includes(MOBILEAIR_LIVE_SOURCE);
+    if (isLoadingLive) {
+      wasLoadingLiveRef.current = true;
+      setMobileAirLiveNotice({
+        id: "mobileair-live-loading",
+        tone: "info",
+        busy: true,
+        message: t("panels.mobileAirSelection.liveLoading"),
+      });
+      return;
+    }
+    if (!wasLoadingLiveRef.current) return;
+    wasLoadingLiveRef.current = false;
+    if (!mobileAirLiveEnabled) {
+      setMobileAirLiveNotice(null);
+      return;
+    }
+    if (mobileAirLiveCount > 0) {
+      setMobileAirLiveNotice({
+        id: "mobileair-live-ready",
+        tone: "info",
+        message: t("panels.mobileAirSelection.liveReady", {
+          count: mobileAirLiveCount,
+        }),
+      });
+    } else {
+      setMobileAirLiveNotice({
+        id: "mobileair-live-empty",
+        tone: "neutral",
+        message: t("panels.mobileAirSelection.liveEmpty"),
+      });
+    }
+  }, [
+    loadingSources,
+    mobileAirLiveEnabled,
+    mobileAirLiveCount,
+    t,
+  ]);
+
+  const {
+    devices: snapshotDevices,
+    reports: snapshotReports,
+    loading: snapshotLoading,
+    error: snapshotError,
+  } = useInstantSnapshot({
+    enabled: snapshotWarmEnabled && !isMobileAirMobilityMode,
+    instant: effectiveInstant,
+    timeStep: selectedTimeStep,
+    pollutant: selectedPollutant,
+    selectedSources: isMobileAirMobilityMode ? [] : selectedSources,
+    signalAirEnabled: isSignalAirEnabled && !isMobileAirMobilityMode,
+    signalAirSelectedTypes,
+    navigableRange: customRange,
+    playbackActive: timeBarPlaying,
+  });
+
   const [atmoMicroMaintenanceBanner, setAtmoMicroMaintenanceBanner] =
     useState<AtmoMicroMaintenanceBannerConfig>(
-      DEFAULT_ATMOMICRO_MAINTENANCE_BANNER
+      DEFAULT_ATMOMICRO_MAINTENANCE_BANNER,
     );
   const [isAtmoMicroBannerDismissed, setIsAtmoMicroBannerDismissed] =
     useState(false);
@@ -469,60 +1154,162 @@ const AppContent: React.FC = () => {
     }
   }, [atmoMicroOutage]);
 
-  // Déterminer quelles données utiliser selon le mode
-  const devices = isHistoricalModeActive ? getCurrentDevices() : normalDevices;
-
-  const signalAirReports = useMemo(
-    () => reports.filter((report) => report.source === "signalair"),
-    [reports]
+  // Historique : les appareils sans valeur pour le créneau restent en gris,
+  // sauf pendant un chargement bloquant (créneau pas encore en cache).
+  const historicalDevices = useMemo(
+    () =>
+      snapshotLoading && snapshotDevices.length === 0
+        ? snapshotDevices
+        : withMissingDevicesAsInactive(snapshotDevices, normalDevices),
+    [snapshotDevices, normalDevices, snapshotLoading],
   );
 
-  // En mode historique avec données : afficher les signalements filtrés par fenêtre temporelle (période locale)
+  const devices = hideMeasurementsForForecast
+    ? []
+    : snapshotEnabled
+      ? historicalDevices
+      : normalDevices;
+
+  const devicesForMap = useMemo(() => {
+    if (!isMobileAirMobilityMode) return devices;
+    return devices.filter((device) => device.source === "mobileair");
+  }, [devices, isMobileAirMobilityMode]);
+
   const reportsForMap = useMemo(() => {
-    if (isHistoricalModeActive && hasHistoricalData) {
-      return getCurrentSignalAirReports();
+    if (hideMeasurementsForForecast || isMobileAirMobilityMode) return [];
+    const base = snapshotEnabled ? snapshotReports : reports;
+    const selectedSet = new Set(signalAirSelectedTypes);
+    const typeFiltered =
+      selectedSet.size === 0
+        ? base
+        : base.filter(
+            (report) =>
+              report.source !== "signalair" ||
+              selectedSet.has(report.signalType),
+          );
+
+    // Live TimeBar : filtrer aussi sur l’instant courant (snapshot le fait déjà).
+    if (!snapshotEnabled && timeBarVisible && isSignalAirEnabled) {
+      const instantIso = instantToIsoLocal(effectiveInstant);
+      const signalReports = typeFiltered.filter((r) => r.source === "signalair");
+      const otherReports = typeFiltered.filter((r) => r.source !== "signalair");
+      return [
+        ...otherReports,
+        ...filterReportsByDisplayWindow(
+          signalReports,
+          instantIso,
+          selectedTimeStep,
+        ),
+      ];
     }
-    return reports;
-  }, [isHistoricalModeActive, hasHistoricalData, getCurrentSignalAirReports, reports]);
 
-  const isSignalAirLoading = loadingSources.includes("signalair");
-  // En mode historique : considérer "chargé" si des signalements ont été récupérés
-  const hasSignalAirLoaded =
-    signalAirLoadTrigger > 0 ||
-    (isHistoricalModeActive &&
-      hasHistoricalData &&
-      temporalState.historicalSignalAirReports?.length > 0);
+    return typeFiltered;
+  }, [
+    hideMeasurementsForForecast,
+    isMobileAirMobilityMode,
+    snapshotEnabled,
+    snapshotReports,
+    reports,
+    signalAirSelectedTypes,
+    timeBarVisible,
+    isSignalAirEnabled,
+    effectiveInstant,
+    selectedTimeStep,
+  ]);
 
-  const hasSignalAirData =
-    hasSignalAirLoaded &&
-    reportsForMap.filter((r) => r.source === "signalair").length > 0;
+  const mobilityPeriodRange = useMemo(() => {
+    if (!isMobileAirMobilityMode) return undefined;
+    const envelope = getMobileAirMapPeriod(
+      mobileAirPeriod,
+      mobileAirSensorPeriods,
+      selectedMobileAirSensors,
+    );
+    return formatMobileAirPeriodRange(envelope, i18n.language);
+  }, [
+    isMobileAirMobilityMode,
+    mobileAirPeriod,
+    mobileAirSensorPeriods,
+    selectedMobileAirSensors,
+    i18n.language,
+  ]);
+
+  const isSignalAirLoading =
+    loadingSources.includes("signalair") ||
+    (snapshotEnabled && isSignalAirEnabled && snapshotLoading);
+  const hasSignalAirLoaded = isSignalAirEnabled && signalAirFetchToken > 0;
+
+  // Mémoriser les types effectivement couverts après un fetch réussi.
+  useEffect(() => {
+    if (!isSignalAirEnabled || isSignalAirLoading) return;
+    const typesInReports = [
+      ...new Set(
+        (snapshotEnabled ? snapshotReports : reports)
+          .filter((r) => r.source === "signalair")
+          .map((r) => r.signalType),
+      ),
+    ];
+    // Inclure les types demandés même si 0 résultat (évite refetch infini).
+    const nextFetched = [
+      ...new Set([...signalAirSelectedTypes, ...typesInReports]),
+    ].sort();
+    setSignalAirFetchedTypes((prev) => {
+      const prevKey = [...prev].sort().join(",");
+      const nextKey = nextFetched.join(",");
+      return prevKey === nextKey ? prev : nextFetched;
+    });
+  }, [
+    isSignalAirEnabled,
+    isSignalAirLoading,
+    snapshotEnabled,
+    snapshotReports,
+    reports,
+    signalAirSelectedTypes,
+  ]);
+
+  const signalAirReportsCount = useMemo(
+    () => reportsForMap.filter((r) => r.source === "signalair").length,
+    [reportsForMap],
+  );
+
+  const hasSignalAirData = hasSignalAirLoaded && signalAirReportsCount > 0;
   const hasMobileAirData = devices.some((d) => d.source === "mobileair");
 
-  // Fonction pour gérer le chargement des données historiques
-  const handleLoadHistoricalData = () => {
-    if (temporalState.startDate && temporalState.endDate) {
-      loadHistoricalData();
-    }
-  };
-
-  // Effet pour charger automatiquement les données quand les dates changent en mode historique
   useEffect(() => {
-    if (
-      isHistoricalModeActive &&
-      temporalState.startDate &&
-      temporalState.endDate &&
-      !temporalState.loading &&
-      temporalState.data.length === 0
-    ) {
-      // Ne pas charger automatiquement, laisser l'utilisateur décider
+    if (snapshotEnabled && snapshotReports.length > 0) {
+      setIsSignalAirVisible(true);
     }
+  }, [snapshotEnabled, snapshotReports.length]);
+
+  const chartRange = useMemo(() => {
+    if (!isExploration) return null;
+    return buildChartRangeAroundInstant(
+      windowFocus,
+      selectedTimeStep,
+      liveNow,
+      customRange,
+    );
   }, [
-    isHistoricalModeActive,
-    temporalState.startDate,
-    temporalState.endDate,
-    temporalState.loading,
-    temporalState.data.length,
+    liveNow,
+    isExploration,
+    windowFocus,
+    selectedTimeStep,
+    customRange?.start.date,
+    customRange?.start.hour,
+    customRange?.start.minute,
+    customRange?.end.date,
+    customRange?.end.hour,
+    customRange?.end.minute,
   ]);
+
+  const historicalCurrentIso = isExploration
+    ? instantToIsoLocal(effectiveInstant)
+    : undefined;
+
+  const mapDataError = snapshotEnabled ? snapshotError ?? error : error;
+  // Pendant le play, les miss de buffer restent silencieux (pas d’overlay carte).
+  const mapLoading = snapshotEnabled
+    ? snapshotLoading && !timeBarPlaying
+    : loading;
 
   // Configuration de la carte basée sur le domaine et l'URL
   const [mapCenter, setMapCenter] = useState<[number, number]>([
@@ -537,7 +1324,7 @@ const AppContent: React.FC = () => {
         mapCenter: domainConfig.mapCenter,
         mapZoom: domainConfig.mapZoom,
       }),
-    [domainConfig.mapCenter, domainConfig.mapZoom]
+    [domainConfig.mapCenter, domainConfig.mapZoom],
   );
 
   const appUrlState = useMemo(
@@ -548,6 +1335,14 @@ const AppContent: React.FC = () => {
       pollutant: selectedPollutant,
       timeStep: selectedTimeStep,
       sources: selectedSources,
+      from: customRange?.start.date ?? null,
+      to: customRange?.end.date ?? null,
+      at:
+        isExploration && mapInstant
+          ? selectedTimeStep === "jour"
+            ? mapInstant.date
+            : `${mapInstant.date}T${String(mapInstant.hour).padStart(2, "0")}:${String(mapInstant.minute ?? 0).padStart(2, "0")}`
+          : null,
     }),
     [
       mapCenter,
@@ -555,7 +1350,11 @@ const AppContent: React.FC = () => {
       selectedPollutant,
       selectedTimeStep,
       selectedSources,
-    ]
+      customRange?.start.date,
+      customRange?.end.date,
+      isExploration,
+      mapInstant,
+    ],
   );
 
   const handlePopStateFromUrl = useCallback((params: AppUrlParams) => {
@@ -564,7 +1363,40 @@ const AppContent: React.FC = () => {
     setSelectedPollutant(params.pollutant);
     setSelectedTimeStep(params.timeStep);
     setSelectedSources(params.sources);
-  }, []);
+    if (params.from && params.to) {
+      const range = clampCustomRange(
+        {
+          start: { date: params.from, hour: 0, minute: 0 },
+          end: { date: params.to, hour: 23, minute: 45 },
+        },
+        params.timeStep
+      );
+      setCustomRange(range);
+      let target = range.end;
+      if (params.at) {
+        const [datePart, timePart] = params.at.split("T");
+        const [hourStr, minuteStr] = (timePart ?? "0:0").split(":");
+        target = clampInstant(
+          normalizeInstant(
+            {
+              date: datePart,
+              hour: Number(hourStr) || 0,
+              minute: Number(minuteStr) || 0,
+            },
+            params.timeStep
+          ),
+          range.start,
+          range.end,
+          params.timeStep
+        );
+      }
+      setBlockFocus(target);
+      seekTo(target, params.timeStep);
+    } else {
+      setCustomRange(null);
+      goLive();
+    }
+  }, [seekTo, goLive]);
 
   const { markMapViewTouched } = useAppUrlSync({
     state: appUrlState,
@@ -579,368 +1411,433 @@ const AppContent: React.FC = () => {
       setMapCenter(center);
       setMapZoom(zoom);
     },
-    [markMapViewTouched]
+    [markMapViewTouched],
   );
 
-  const handleSignalAirHeaderClick = useCallback(() => {
-    setOpenSignalAirPanelRequest((r) => r + 1);
-    handleSignalAirPanelOpen();
-  }, []);
+  const handleOpenInfoModal = useCallback(() => setIsInfoModalOpen(true), []);
 
-  const handleMobileAirHeaderClick = useCallback(() => {
-    setOpenMobileAirPanelRequest((r) => r + 1);
-    handleMobileAirPanelOpen();
-  }, []);
+  const headerDisabled = timeBarPlaying;
 
-  const headerDisabled = isHistoricalModeActive && temporalState.isPlaying;
+  // ── Valeur du contexte de contrôles de carte ──────────────────────────────
+  // Mémoïsée par groupe, et non d'un bloc : hasSignalAirData / hasMobileAirData
+  // se recalculent à chaque rafraîchissement de données, et invalideraient
+  // sinon `filters` — donc le rail entier — à chaque poll.
+  const brandValue = useMemo<MapControlsBrand>(
+    () => ({
+      logo: domainConfig.logo,
+      markSquare: domainConfig.markSquare,
+      favicon: domainConfig.favicon,
+      title: domainConfig.title,
+      organization: domainConfig.organization,
+      logoHref: domainConfig.links.logo,
+    }),
+    [
+      domainConfig.logo,
+      domainConfig.markSquare,
+      domainConfig.favicon,
+      domainConfig.title,
+      domainConfig.organization,
+      domainConfig.links.logo,
+    ],
+  );
+
+  const filtersValue = useMemo<MapControlsFilters>(
+    () => ({
+      selectedPollutant,
+      selectedSources,
+      selectedTimeStep,
+      onPollutantChange: handlePollutantChange,
+      onSourceChange: handleSourceChange,
+      onTimeStepChange: handleTimeStepChange,
+      isMobileAirMobilityMode,
+      onExitMobilityModeViaSource: handleExitMobilityModeViaSource,
+    }),
+    [
+      selectedPollutant,
+      selectedSources,
+      selectedTimeStep,
+      handlePollutantChange,
+      handleSourceChange,
+      handleTimeStepChange,
+      isMobileAirMobilityMode,
+      handleExitMobilityModeViaSource,
+    ],
+  );
+
+  const modelingValue = useMemo<MapControlsModeling>(
+    () => ({
+      currentModelingLayer,
+      onModelingLayerChange: handleModelingLayerChange,
+    }),
+    [currentModelingLayer, handleModelingLayerChange],
+  );
+
+  const refreshValue = useMemo<MapControlsRefresh>(
+    () => ({
+      autoRefreshEnabled: autoRefreshEnabled && !isExploration,
+      onToggleAutoRefresh: handleAutoRefreshToggle,
+      loading: mapLoading,
+      lastRefresh,
+    }),
+    [
+      autoRefreshEnabled,
+      isExploration,
+      handleAutoRefreshToggle,
+      mapLoading,
+      lastRefresh,
+    ],
+  );
+
+  const historicalValue = useMemo<MapControlsHistorical>(
+    () => ({
+      isActive: Boolean(customRange) || isExploration,
+      isAllowed: isTimeBarAllowed,
+      onToggle: () => {
+        if (customRange || isExploration) {
+          handleTimeBarGoLive();
+          return;
+        }
+        setPeriodPickerOpen(true);
+      },
+    }),
+    [
+      customRange,
+      isExploration,
+      isTimeBarAllowed,
+      handleTimeBarGoLive,
+    ],
+  );
+
+  const timeBarValue = useMemo<MapControlsTimeBar>(
+    () => ({
+      visible: timeBarVisible && !isMobileAirMobilityMode,
+      mode: mapInstantMode,
+      slots: timeBarWindow.slots,
+      index: timeBarIndex,
+      liveIndex: timeBarWindow.liveIndex,
+      showForecastZone: timeBarWindow.showForecastZone,
+      minDate: TIME_BAR_GO_TO_MIN_DATE,
+      maxDate: liveInstant.date,
+      canSeekPast:
+        adjacentInstantBeyondSlots(
+          timeBarWindow.slots,
+          "past",
+          selectedTimeStep,
+          undefined,
+          includeForecast && !customRange,
+        ) !== null,
+      canSeekFuture:
+        adjacentInstantBeyondSlots(
+          timeBarWindow.slots,
+          "future",
+          selectedTimeStep,
+          undefined,
+          includeForecast && !customRange,
+        ) !== null,
+      selectedPollutant,
+      timeStep: selectedTimeStep,
+      loading: snapshotLoading,
+      customRange,
+      periodPickerOpen,
+      onPeriodPickerOpenChange: setPeriodPickerOpen,
+      onCustomRangeChange: handleCustomRangeChange,
+      onIndexChange: handleTimeBarIndexChange,
+      onGoLive: handleTimeBarGoLive,
+      onSeekBeyond: handleTimeBarSeekBeyond,
+      onPlayingChange: handleTimeBarPlayingChange,
+    }),
+    [
+      timeBarVisible,
+      isMobileAirMobilityMode,
+      mapInstantMode,
+      timeBarWindow.slots,
+      timeBarWindow.liveIndex,
+      timeBarWindow.showForecastZone,
+      timeBarIndex,
+      liveInstant.date,
+      selectedTimeStep,
+      includeForecast,
+      customRange,
+      selectedPollutant,
+      snapshotLoading,
+      periodPickerOpen,
+      handleCustomRangeChange,
+      handleTimeBarIndexChange,
+      handleTimeBarGoLive,
+      handleTimeBarSeekBeyond,
+      handleTimeBarPlayingChange,
+    ],
+  );
+
+  const communitySourcesValue = useMemo<MapControlsCommunitySources>(
+    () => ({
+      isSignalAirEnabled,
+      isMobileAirEnabled,
+      onSignalAirEnabledChange: handleSignalAirEnabledChange,
+      onMobileAirEnabledChange: handleMobileAirEnabledChange,
+      isSignalAirVisible,
+      isMobileAirVisible,
+      onSignalAirToggle: handleSignalAirVisibilityToggle,
+      onMobileAirToggle: handleMobileAirVisibilityToggle,
+      hasSignalAirData,
+      hasMobileAirData,
+      selectedMobileAirSensors,
+      mobileAirDefaultPeriod: mobileAirPeriod,
+      mobileAirSensorPeriods,
+      mobileAirSensorVisibility,
+      mobileAirSensorStatus,
+      isMobileAirLoading,
+      onMobileAirSensorRemove: handleMobileAirSensorRemove,
+      onMobileAirSensorPeriodChange: handleMobileAirSensorPeriodChange,
+      onMobileAirSensorVisibilityChange: handleMobileAirSensorVisibilityChange,
+      signalAirSelectedTypes,
+      onSignalAirTypesChange: handleSignalAirTypesChange,
+      isSignalAirLoading,
+      signalAirHasLoaded: hasSignalAirLoaded,
+      signalAirReportsCount,
+      isMobileAirMobilityMode,
+      onExitMobilityModeViaSignalAir: handleExitMobilityModeViaSignalAir,
+      mobileAirLiveEnabled,
+      onMobileAirLiveEnabledChange: handleMobileAirLiveEnabledChange,
+      selectedTimeStep,
+    }),
+    [
+      isSignalAirEnabled,
+      isMobileAirEnabled,
+      handleSignalAirEnabledChange,
+      handleMobileAirEnabledChange,
+      isSignalAirVisible,
+      isMobileAirVisible,
+      handleSignalAirVisibilityToggle,
+      handleMobileAirVisibilityToggle,
+      hasSignalAirData,
+      hasMobileAirData,
+      selectedMobileAirSensors,
+      mobileAirPeriod,
+      mobileAirSensorPeriods,
+      mobileAirSensorVisibility,
+      mobileAirSensorStatus,
+      isMobileAirLoading,
+      handleMobileAirSensorRemove,
+      handleMobileAirSensorPeriodChange,
+      handleMobileAirSensorVisibilityChange,
+      signalAirSelectedTypes,
+      handleSignalAirTypesChange,
+      isSignalAirLoading,
+      hasSignalAirLoaded,
+      signalAirReportsCount,
+      isMobileAirMobilityMode,
+      handleExitMobilityModeViaSignalAir,
+      mobileAirLiveEnabled,
+      handleMobileAirLiveEnabledChange,
+      selectedTimeStep,
+    ],
+  );
+
   const shouldShowAtmoMicroOutageBanner =
     selectedSources.includes("atmoMicro") &&
     atmoMicroOutage &&
     atmoMicroMaintenanceBanner.enabled &&
     !isAtmoMicroBannerDismissed;
 
+  // Notices de niveau application, transmises à la pile unique de la carte.
+  // Elles étaient auparavant trois blocs absolus distincts posés dans <main>,
+  // dont deux se superposaient à `top-4 right-4`.
+  const appNotices = useMemo<Notice[]>(
+    () =>
+      compactNotices([
+        shouldShowAtmoMicroOutageBanner && {
+          id: "atmomicro-maintenance",
+          tone: "warn" as const,
+          message: atmoMicroMaintenanceBanner.message,
+          onDismiss: () => setIsAtmoMicroBannerDismissed(true),
+          dismissLabel: t("common.close"),
+        },
+        mapLoading && {
+          id: "loading",
+          tone: "info" as const,
+          busy: true,
+          message:
+            devices.length === 0
+              ? t("common.loadingData")
+              : t("common.updating"),
+          detail:
+            loadingSources.length > 0
+              ? `${t("common.sourcesCount", {
+                  count: loadingSources.length,
+                })} (${loadingSources.slice(0, 2).join(", ")}${
+                  loadingSources.length > 2 ? "…" : ""
+                })`
+              : undefined,
+        },
+        azurUnavailable && {
+          id: "azur-unavailable",
+          tone: "neutral" as const,
+          message: t("timeBar.azurUnavailable"),
+        },
+        mapDataError && {
+          id: "data-error",
+          tone: "error" as const,
+          message: `${t("common.error")} : ${mapDataError}`,
+        },
+        mobileAirLiveNotice && {
+          id: mobileAirLiveNotice.id,
+          tone: mobileAirLiveNotice.tone,
+          busy: mobileAirLiveNotice.busy,
+          message: mobileAirLiveNotice.message,
+          detail: mobileAirLiveNotice.detail,
+          onDismiss: mobileAirLiveNotice.busy
+            ? undefined
+            : () => setMobileAirLiveNotice(null),
+          dismissLabel: t("common.close"),
+        },
+      ]),
+    [
+      shouldShowAtmoMicroOutageBanner,
+      atmoMicroMaintenanceBanner.message,
+      mapLoading,
+      devices.length,
+      loadingSources,
+      azurUnavailable,
+      mapDataError,
+      mobileAirLiveNotice,
+      t,
+    ],
+  );
+
+  const uiValue = useMemo<MapControlsUi>(
+    () => ({
+      controlsLocked: headerDisabled,
+      onOpenInfoModal: handleOpenInfoModal,
+      hasUnseenNews,
+      onToast: addToast,
+      notices: appNotices,
+    }),
+    [headerDisabled, handleOpenInfoModal, hasUnseenNews, addToast, appNotices],
+  );
+
+  const mapControlsValue = useMemo<MapControlsValue>(
+    () => ({
+      brand: brandValue,
+      filters: filtersValue,
+      modeling: modelingValue,
+      refresh: refreshValue,
+      historical: historicalValue,
+      timeBar: timeBarValue,
+      communitySources: communitySourcesValue,
+      ui: uiValue,
+    }),
+    [
+      brandValue,
+      filtersValue,
+      modelingValue,
+      refreshValue,
+      historicalValue,
+      timeBarValue,
+      communitySourcesValue,
+      uiValue,
+    ],
+  );
   return (
-    <div className="h-screen flex flex-col bg-gray-50">
+    <div className="flex h-screen flex-col overflow-x-hidden bg-gray-50">
       {/* Lien d'évitement : premier élément focusable pour la navigation clavier et lecteurs d'écran */}
-      <a
-        href="#main-content"
-        className="skip-link"
-        data-testid="skip-link"
-      >
+      <a href="#main-content" className="skip-link" data-testid="skip-link">
         {t("app.skipToContent")}
       </a>
-      {/* Header : barre unique avec regroupement logique des contrôles */}
-      <header className="relative bg-white border-b border-gray-200/80 shadow-sm z-[2500]">
-        <div className="px-4 sm:px-5 py-2.5">
-          <div className="flex items-center justify-between gap-3 flex-nowrap">
-            {/* Marque : logo + titre */}
-            <div className="flex items-center gap-3 min-w-0 shrink-0">
-              <img
-                src={domainConfig.logo}
-                alt={t("app.logoAlt", { organization: domainConfig.organization })}
-                className="h-8 md:h-9 object-contain"
-              />
-              <h1 className="text-base md:text-lg font-semibold text-[#4271B3] leading-tight truncate">
-                {domainConfig.title}
-              </h1>
-            </div>
-
-            {/* Menu burger (langue intégrée dans le menu) — affiché sous xl pour éviter débordement toolbar */}
-            <div className="xl:hidden flex items-center shrink-0">
-              <MobileMenuBurger
-                selectedPollutant={selectedPollutant}
-                onPollutantChange={handlePollutantChange}
-                selectedSources={selectedSources}
-                onSourceChange={handleSourceChange}
-                selectedTimeStep={selectedTimeStep}
-                onTimeStepChange={handleTimeStepChange}
-                isHistoricalModeActive={isHistoricalModeActive}
-                onToggleHistoricalMode={handleHistoricalModeToggle}
-                isHistoricalModeAllowed={isHistoricalModeAllowed}
-                autoRefreshEnabled={autoRefreshEnabled}
-                onToggleAutoRefresh={handleAutoRefreshToggle}
-                lastRefresh={lastRefresh}
-                loading={loading}
-                currentModelingLayer={currentModelingLayer}
-                onModelingLayerChange={handleModelingLayerChange}
-                onToast={addToast}
-                onOpenSignalAirPanel={() => {
-                  setOpenSignalAirPanelRequest((r) => r + 1);
-                  handleSignalAirPanelOpen();
-                }}
-                onOpenMobileAirPanel={() => {
-                  setOpenMobileAirPanelRequest((r) => r + 1);
-                  handleMobileAirPanelOpen();
-                }}
-                isSignalAirVisible={isSignalAirVisible}
-                isMobileAirVisible={isMobileAirVisible}
-                onSignalAirToggle={handleSignalAirVisibilityToggle}
-                onMobileAirToggle={handleMobileAirVisibilityToggle}
-                hasSignalAirData={hasSignalAirData}
-                hasMobileAirData={hasMobileAirData}
-                onOpenInfoModal={() => setIsInfoModalOpen(true)}
-              />
-            </div>
-
-            {/* Barre d’outils — desktop */}
-            <div
-              className={cn(
-                "hidden xl:flex items-center justify-center gap-3 flex-1 min-w-0 flex-nowrap overflow-hidden",
-                headerDisabled && "opacity-50 pointer-events-none"
-              )}
-            >
-              {/* Filtres : polluant, sources, pas de temps */}
-              <div className="flex items-center gap-2 rounded-lg bg-gray-50/80 px-2 py-1.5 border border-gray-200/60 min-w-0 shrink">
-                <PollutantDropdown
-                  selectedPollutant={selectedPollutant}
-                  onPollutantChange={handlePollutantChange}
-                  selectedTimeStep={selectedTimeStep}
-                />
-                <SourceDropdown
-                  selectedSources={selectedSources}
-                  selectedTimeStep={selectedTimeStep}
-                  onSourceChange={handleSourceChange}
-                  onTimeStepChange={handleTimeStepChange}
-                  onToast={addToast}
-                  autoRefreshEnabled={autoRefreshEnabled && !isHistoricalModeActive}
-                  onToggleAutoRefresh={handleAutoRefreshToggle}
-                  loading={loading}
-                  isHistoricalModeActive={isHistoricalModeActive}
-                />
-                <TimeStepDropdown
-                  selectedTimeStep={selectedTimeStep}
-                  selectedSources={selectedSources}
-                  onTimeStepChange={handleTimeStepChange}
-                  onSourceChange={handleSourceChange}
-                  onToast={addToast}
-                />
-              </div>
-
-              {/* Modélisation */}
-              <div className="flex items-center gap-2 pl-1 border-l border-gray-200/80 min-w-0 shrink">
-                <ModelingLayerControl
-                  currentModelingLayer={currentModelingLayer}
-                  onModelingLayerChange={handleModelingLayerChange}
-                  selectedPollutant={selectedPollutant}
-                  selectedTimeStep={selectedTimeStep}
-                />
-              </div>
-
-              {/* Mode historique + Sources spéciales */}
-              <div className="flex items-center gap-2 pl-1 border-l border-gray-200/80 min-w-0 shrink">
-                <HistoricalModeButton
-                  isActive={isHistoricalModeActive}
-                  onToggle={handleHistoricalModeToggle}
-                  disabled={!isHistoricalModeAllowed}
-                />
-                <SpecialSourceHeaderDropdown
-                  onSignalAirClick={handleSignalAirHeaderClick}
-                  onMobileAirClick={handleMobileAirHeaderClick}
-                  isSignalAirVisible={isSignalAirVisible}
-                  isMobileAirVisible={isMobileAirVisible}
-                  onSignalAirToggle={handleSignalAirVisibilityToggle}
-                  onMobileAirToggle={handleMobileAirVisibilityToggle}
-                  hasSignalAirData={hasSignalAirData}
-                  hasMobileAirData={hasMobileAirData}
-                />
-              </div>
-            </div>
-
-            {/* Zone droite — utilitaires (desktop) */}
-            <div
-              className={cn(
-                "hidden xl:flex items-center gap-2 shrink-0",
-                headerDisabled && "opacity-50 pointer-events-none"
-              )}
-            >
-              <LanguageSwitcher />
-              <TourReplayButton tourId="app_overview" iconOnly />
-              <button
-                type="button"
-                onClick={() => setIsInfoModalOpen(true)}
-                className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#325A96]/40 text-sm font-semibold text-[#325A96] transition-colors hover:bg-[#325A96]/10 focus:outline-none focus:ring-2 focus:ring-[#4271B3]/20"
-                aria-label={t("app.infoButton")}
-              >
-                i
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Barre de progression pour le chargement */}
-        {loading && (
-          <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-gray-100">
-            <div
-              className="h-full bg-[#4271B3] animate-pulse rounded-full"
-              style={{ width: "100%" }}
-            />
-          </div>
-        )}
-      </header>
-
-      <AboutPanel domainConfig={domainConfig} />
 
       {/* Carte en plein écran */}
-      <main id="main-content" className="flex-1 relative" tabIndex={-1}>
-        {shouldShowAtmoMicroOutageBanner && (
-          <div className="absolute top-4 left-4 right-4 z-[1500]">
-            <div className="relative mx-auto max-w-5xl rounded-lg border border-amber-300 bg-amber-50 px-10 py-3 shadow">
-              <p className="text-center text-sm font-medium text-amber-900">
-                {atmoMicroMaintenanceBanner.message}
-              </p>
-              <button
-                type="button"
-                onClick={() => setIsAtmoMicroBannerDismissed(true)}
-                className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-amber-700 transition-colors hover:bg-amber-100 hover:text-amber-900 focus:outline-none focus:ring-2 focus:ring-amber-400"
-                aria-label="Fermer le bandeau d'information"
-              >
-                ×
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Indicateur de chargement */}
-        {loading && (
-          <div className="absolute top-4 right-4 z-[1500]">
-            <div className="bg-white/90 backdrop-blur-sm px-3 py-2 rounded-lg shadow-lg border border-gray-200">
-              <div className="flex items-center space-x-2">
-                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-600"></div>
-                <div className="flex flex-col">
-                  <span className="text-blue-600 text-sm font-medium">
-                    {devices.length === 0
-                      ? t("common.loadingData")
-                      : t("common.updating")}
-                  </span>
-                  {loadingSources.length > 0 && (
-                    <span className="text-xs text-gray-500">
-                      {t("common.sourcesCount", { count: loadingSources.length })}
-                      {loadingSources.length > 0 && (
-                        <span className="ml-1">
-                          ({loadingSources.slice(0, 2).join(", ")}
-                          {loadingSources.length > 2 && "..."})
-                        </span>
-                      )}
-                    </span>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {error && (
-          <div className="absolute top-4 right-4 bg-red-500 text-white px-3 py-2 rounded-md shadow-lg z-[1500] max-w-xs">
-            <p className="text-xs">{t("common.error")}: {error}</p>
-          </div>
-        )}
+      {/* `id="main-content"` vit désormais sur la colonne carte, dans
+          AirQualityMap : le rail étant le premier élément de <main>, le lien
+          d'évitement aurait déposé l'utilisateur AVANT lui, sans rien sauter. */}
+      {/* `min-h-0` : sans lui, `flex-1` garde le `min-height: auto` par défaut
+          des éléments flex et <main> peut donc DÉPASSER sa part de la colonne
+          `h-screen`. Un panneau latéral plus haut que le viewport faisait alors
+          grandir <main>, rendant toute la page défilante au lieu de laisser le
+          panneau défiler dans sa propre zone. */}
+      <main className="relative min-h-0 min-w-0 flex-1 overflow-x-hidden">
         {/* Carte */}
-        <AirQualityMap
-          devices={devices}
-          reports={reportsForMap}
-          center={mapCenter}
-          zoom={mapZoom}
-          mapBounds={domainConfig.mapBounds}
-          onMapViewChange={handleMapViewChange}
-          selectedPollutant={selectedPollutant}
-          selectedSources={selectedSources}
-          selectedTimeStep={selectedTimeStep}
-          currentModelingLayer={currentModelingLayer}
-          loading={loading || temporalState.loading}
-          signalAirPeriod={signalAirDraftPeriod}
-          signalAirSelectedTypes={signalAirSelectedTypes}
-          onSignalAirPeriodChange={handleSignalAirDraftPeriodChange}
-          onSignalAirTypesChange={handleSignalAirTypesChange}
-          onSignalAirLoadRequest={handleSignalAirLoadRequest}
-          isSignalAirLoading={isSignalAirLoading}
-          signalAirHasLoaded={hasSignalAirLoaded}
-          signalAirReportsCount={reportsForMap.filter((r) => r.source === "signalair").length}
-          isHistoricalModeWithSignalAirData={
-            isHistoricalModeActive &&
-            hasHistoricalData &&
-            (temporalState.historicalSignalAirReports?.length ?? 0) > 0
-          }
-          onSignalAirSourceDeselected={handleSignalAirSourceDeselected}
-          onMobileAirSensorSelected={handleMobileAirSensorSelected}
-          onMobileAirSourceDeselected={handleMobileAirSourceDeselected}
-          isHistoricalModeActive={isHistoricalModeActive}
-          isSignalAirEnabled={isSignalAirEnabled}
-          isMobileAirEnabled={isMobileAirEnabled}
-          isSignalAirVisible={isSignalAirVisible}
-          isMobileAirVisible={isMobileAirVisible}
-          onSignalAirToggle={handleSignalAirVisibilityToggle}
-          onMobileAirToggle={handleMobileAirVisibilityToggle}
-          onSignalAirPanelOpen={handleSignalAirPanelOpen}
-          onMobileAirPanelOpen={handleMobileAirPanelOpen}
-          openSignalAirPanelRequest={openSignalAirPanelRequest}
-          openMobileAirPanelRequest={openMobileAirPanelRequest}
-          historicalCurrentDate={
-            isHistoricalModeActive && temporalState.isPlaying
-              ? temporalState.currentDate
-              : undefined
-          }
-          historicalStartDate={
-            isHistoricalModeActive ? temporalState.startDate : undefined
-          }
-          historicalEndDate={
-            isHistoricalModeActive ? temporalState.endDate : undefined
-          }
-          historicalTimeStep={
-            isHistoricalModeActive ? temporalState.timeStep : undefined
-          }
-          historicalPlaybackDate={
-            isHistoricalModeActive ? temporalState.currentDate : undefined
-          }
-          isHistoricalDatePanelVisible={
-            isHistoricalModeActive && isDatePanelVisible
-          }
-        />
-
-        {/* Panel de contrôle historique (sélection de date) - Visible si mode historique actif ET panel de date visible */}
-        <HistoricalControlPanel
-          isVisible={isHistoricalModeActive && isDatePanelVisible}
-          onToggleHistoricalMode={toggleHistoricalMode}
-          state={temporalState}
-          controls={temporalControls}
-          onLoadData={handleLoadHistoricalData}
-          onSeekToDate={seekToDate}
-          onGoToPrevious={goToPrevious}
-          onGoToNext={goToNext}
-          onPanelVisibilityChange={(visible) => {
-            setIsDatePanelVisible(visible);
-          }}
-          onOpenPlaybackPanel={() => {
-            setIsDatePanelVisible(false);
-          }}
-          onExpandRequest={(expandFn) => {
-            expandPanelRef.current = expandFn;
-          }}
-          selectedPollutant={selectedPollutant}
-        />
-
-        {/* Panneau de lecture draggable - Visible si données historiques chargées ET panel de sélection caché */}
-        {isHistoricalModeActive && hasHistoricalData && !isDatePanelVisible && (
-          <HistoricalPlaybackControl
-            state={temporalState}
-            controls={temporalControls}
-            onToggleHistoricalMode={toggleHistoricalMode}
-            onOpenDatePanel={() => {
-              // Arrêter la lecture si elle est en cours
-              if (temporalState.isPlaying) {
-                temporalControls.onPlayPause();
-              }
-              // Ouvrir le panel de sélection
-              setIsDatePanelVisible(true);
-              // Développer le panel en grand (avec un délai pour s'assurer que le panel est visible)
-              setTimeout(() => {
-                if (expandPanelRef.current) {
-                  expandPanelRef.current();
-                }
-              }, 0);
-            }}
-            onSeekToDate={seekToDate}
-            onGoToPrevious={goToPrevious}
-            onGoToNext={goToNext}
+        {/* Le provider n'enveloppe que la carte : AirQualityMap ne gagne aucune
+            prop, et le rail de contrôles qui vit dans sa colonne lit l'état
+            applicatif par contexte au lieu d'un troisième chemin de props. */}
+        <MapControlsProvider value={mapControlsValue}>
+          <AirQualityMap
+            devices={devicesForMap}
+            reports={reportsForMap}
+            center={mapCenter}
+            zoom={mapZoom}
+            mapBounds={domainConfig.mapBounds}
+            onMapViewChange={handleMapViewChange}
+            selectedPollutant={selectedPollutant}
+            selectedSources={selectedSources}
+            selectedTimeStep={selectedTimeStep}
+            mobilityPeriodRange={mobilityPeriodRange}
+            currentModelingLayer={currentModelingLayer}
+            modelingHourIndex={modelingHourIndex}
+            loading={mapLoading}
+            signalAirSelectedTypes={signalAirSelectedTypes}
+            onSignalAirTypesChange={handleSignalAirTypesChange}
+            isSignalAirLoading={isSignalAirLoading}
+            signalAirHasLoaded={hasSignalAirLoaded}
+            signalAirReportsCount={signalAirReportsCount}
+            isHistoricalModeWithSignalAirData={
+              snapshotEnabled && isSignalAirEnabled
+            }
+            onSignalAirSourceDeselected={handleSignalAirSourceDeselected}
+            onMobileAirSensorSelected={handleMobileAirSensorsSelected}
+            onMobileAirLiveClick={handleMobileAirLiveClick}
+            preferredMobileAirSessions={preferredMobileAirSessions}
+            onMobileAirSourceDeselected={handleMobileAirSourceDeselected}
+            isHistoricalModeActive={isExploration}
+            isSignalAirEnabled={isSignalAirEnabled}
+            isMobileAirEnabled={isMobileAirEnabled}
+            isSignalAirVisible={isSignalAirVisible}
+            isMobileAirVisible={isMobileAirVisible}
+            mobileAirSensorVisibility={mobileAirSensorVisibility}
+            onSignalAirToggle={handleSignalAirVisibilityToggle}
+            onMobileAirToggle={handleMobileAirVisibilityToggle}
+            onMobileAirSensorRemove={handleMobileAirSensorRemove}
+            onMobileAirSensorPeriodChange={handleMobileAirSensorPeriodChange}
+            onMobileAirSensorVisibilityChange={
+              handleMobileAirSensorVisibilityChange
+            }
+            selectedMobileAirSensors={selectedMobileAirSensors}
+            mobileAirSensorPeriods={mobileAirSensorPeriods}
+            mobileAirDefaultPeriod={mobileAirPeriod}
+            mobileAirSensorStatus={mobileAirSensorStatus}
+            isMobileAirLoading={isMobileAirLoading}
+            historicalCurrentDate={historicalCurrentIso}
+            historicalStartDate={chartRange?.startDate}
+            historicalEndDate={chartRange?.endDate}
+            historicalTimeStep={isExploration ? selectedTimeStep : undefined}
+            historicalPlaybackDate={historicalCurrentIso}
+            isHistoricalDatePanelVisible={false}
           />
-        )}
+        </MapControlsProvider>
       </main>
 
       <InformationModal
         isOpen={isInfoModalOpen}
         onClose={() => setIsInfoModalOpen(false)}
         domainConfig={domainConfig}
+        onOpenWhatsNew={whatsNew.open}
+        unseenNewsCount={whatsNew.unseenCount}
+      />
+
+      <WhatsNewModal
+        isOpen={whatsNew.isOpen}
+        onClose={whatsNew.close}
+        groups={whatsNew.groups}
+        unseenIds={whatsNew.unseenIds}
       />
 
       {/* Conteneur de notifications toast */}
       <ToastContainer toasts={toasts} onClose={removeToast} />
 
       <HistoricalModeTourController
-        isHistoricalModeAllowed={isHistoricalModeAllowed}
-        isHistoricalModeActive={isHistoricalModeActive}
-        hasHistoricalData={hasHistoricalData}
-        isDatePanelVisible={isDatePanelVisible}
+        isHistoricalModeAllowed={isTimeBarAllowed}
+        isBlocked={isWhatsNewShowingOrPending}
       />
-      <GlobalAppTourController />
+      <GlobalAppTourController isBlocked={isWhatsNewShowingOrPending} />
     </div>
   );
 };

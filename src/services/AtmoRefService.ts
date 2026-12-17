@@ -9,6 +9,8 @@ import {
   TemporalDataPoint,
 } from "../types";
 import { getAirQualityLevel } from "../utils";
+import { dedupeTemporalPoints } from "../utils/temporalPoints";
+import { isInLiveSlot } from "../utils/mapInstant";
 import { pollutants } from "../constants/pollutants";
 
 export class AtmoRefService extends BaseDataService {
@@ -65,10 +67,13 @@ export class AtmoRefService extends BaseDataService {
       ]);
 
       // Vérifier si les réponses sont valides
-      if (!stationsResponse.stations || !measuresResponse.mesures) {
-        console.warn("Aucune donnée reçue d'AtmoRef");
+      if (!stationsResponse.stations) {
+        console.warn("Aucune station reçue d'AtmoRef");
         return [];
       }
+      // Sans mesure dans la fenêtre `delais`, l'API répond `{"mesures": null}`
+      // (HTTP 200) : ce n'est pas une erreur, toutes les stations sont grises.
+      const mesures = measuresResponse?.mesures ?? [];
 
       // Obtenir le code ISO correspondant au polluant pour filtrer les stations
       const pollutantIsoCode = this.getPollutantIsoCode(params.pollutant);
@@ -86,17 +91,23 @@ export class AtmoRefService extends BaseDataService {
 
       // Créer un map des mesures par ID de station pour un accès rapide
       const measuresMap = new Map<string, AtmoRefMeasure>();
-      measuresResponse.mesures.forEach((measure) => {
+      mesures.forEach((measure) => {
         measuresMap.set(measure.id_station, measure);
       });
 
       // Transformer les stations en MeasurementDevice
       const devices: MeasurementDevice[] = [];
 
+      // Une même horloge pour toutes les stations de la réponse.
+      const now = new Date();
+
       for (const station of filteredStations) {
         const measure = measuresMap.get(station.id_station);
 
-        if (measure) {
+        // `delais` laisse passer la mesure du créneau précédent tant que la
+        // suivante n'est pas publiée, et ne filtre rien en journalier : une
+        // mesure d'un autre créneau que celui de la TimeBar est grisée.
+        if (measure && isInLiveSlot(measure.date_debut, params.timeStep, now)) {
           // Station avec mesure disponible
           const pollutant = pollutants[params.pollutant];
           const qualityLevel = getAirQualityLevel(
@@ -235,9 +246,19 @@ export class AtmoRefService extends BaseDataService {
       { temporalite: string; delais: number }
     > = {
       instantane: { temporalite: "quart-horaire", delais: 181 }, // Scan -> quart-horaire avec délai 181
-      quartHeure: { temporalite: "quart-horaire", delais: 19 }, // 15 minutes -> quart-horaire avec délai 19
-      heure: { temporalite: "horaire", delais: 64 }, // Heure -> horaire avec délai 64
-      jour: { temporalite: "journalière", delais: 1444 }, // Jour -> journalière avec délai 1444
+      // `delais` = âge maximal (min) de `date_debut`, la fin du créneau. Il
+      // doit seulement garantir une mesure par station : le créneau est
+      // vérifié par isInLiveSlot, qui grise une mesure d'un autre créneau.
+      // Relevé du 2026-12-14 : jusqu'à 111 min en horaire et 80 min en
+      // quart-horaire pour les stations à BAM. Trop court, l'API ne renvoie
+      // plus rien vers H+5 et les stations disparaissaient de la carte.
+      quartHeure: { temporalite: "quart-horaire", delais: 180 },
+      heure: { temporalite: "horaire", delais: 180 },
+      // En journalier, l'API porte `delais` à 1440 au minimum et décale la
+      // fenêtre d'un jour : [now - 1 j - delais, now - 1 j]. La moyenne datée
+      // J 00:00Z (jour UTC J) n'est renvoyée qu'à partir de J+1 00:00Z, soit
+      // 1 h à Paris (2 h l'été) : avant, la veille est grisée.
+      jour: { temporalite: "journalière", delais: 1444 },
     };
 
     return timeStepConfigs[timeStep] || null;
@@ -290,9 +311,18 @@ export class AtmoRefService extends BaseDataService {
         return [];
       }
 
+      // L'API ramène date_debut à l'heure pleine : la mesure datée de cette
+      // heure, qui appartient au créneau précédent, revient en trop.
+      const startMs = Date.parse(formattedStartDate);
+
       // Transformer les données historiques
       const historicalData = response.mesures
-      .filter((measure: AtmoRefMeasure) => measure.valeur !== null && measure.valeur !== undefined).map(
+      .filter(
+        (measure: AtmoRefMeasure) =>
+          measure.valeur !== null &&
+          measure.valeur !== undefined &&
+          !(Date.parse(measure.date_debut) < startMs)
+      ).map(
         (measure: AtmoRefMeasure) => ({
           timestamp: measure.date_debut,
           value: measure.valeur,
@@ -313,8 +343,6 @@ export class AtmoRefService extends BaseDataService {
   // Méthode pour récupérer toutes les stations avec cache STATIQUE partagé et verrou
   private async getCachedAllStations(): Promise<AtmoRefStation[]> {
     const now = Date.now();
-    const cacheAge = AtmoRefService.lastStationsFetch ? 
-      Math.round((now - AtmoRefService.lastStationsFetch) / 1000) : null;
     const cacheValid = AtmoRefService.stationsCache &&
       now - AtmoRefService.lastStationsFetch < AtmoRefService.STATIONS_CACHE_DURATION;
 
@@ -473,7 +501,10 @@ export class AtmoRefService extends BaseDataService {
         // CORRECTION : Utiliser UTC pour éviter les décalages de fuseau horaire
         const chunkStart = new Date(start.getTime() + i * chunkSize * 24 * 60 * 60 * 1000);
         
-        const chunkEnd = new Date(chunkStart.getTime() + (chunkSize - 1) * 24 * 60 * 60 * 1000);
+        // La tranche finit là où commence la suivante : avec `chunkSize - 1`, il
+        // manquait 24 h à chaque jonction. Le point de jonction, s'il revient
+        // dans les deux tranches, est dédoublonné après la boucle.
+        const chunkEnd = new Date(chunkStart.getTime() + chunkSize * 24 * 60 * 60 * 1000);
 
         // S'assurer qu'on ne dépasse pas la date de fin
         if (chunkEnd > end) {
@@ -512,12 +543,13 @@ export class AtmoRefService extends BaseDataService {
       }
 
       // Trier les données par timestamp
-      temporalData.sort(
+      const uniqueData = dedupeTemporalPoints(temporalData);
+      uniqueData.sort(
         (a, b) =>
           new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime()
       );
 
-      return temporalData;
+      return uniqueData;
     } catch (error) {
       console.error(
         "Erreur lors de la récupération des données temporelles AtmoRef:",
@@ -602,7 +634,12 @@ export class AtmoRefService extends BaseDataService {
         return [];
       }
 
-      const measures = response.mesures;
+      // L'API ramène date_debut à l'heure pleine : écarter ce qui précède la
+      // borne demandée (valeur du créneau précédent, datée en fin de créneau).
+      const startMs = Date.parse(formattedStartDate);
+      const measures = response.mesures.filter(
+        (measure: any) => !(Date.parse(measure.date_debut) < startMs)
+      );
 
       // Grouper les mesures par timestamp
       const measuresByTimestamp = new Map<string, any[]>();
@@ -646,6 +683,14 @@ export class AtmoRefService extends BaseDataService {
                 measure.valeur,
                 pollutantConfig.thresholds
               );
+              if (
+                typeof station.latitude !== "number" ||
+                typeof station.longitude !== "number" ||
+                Number.isNaN(station.latitude) ||
+                Number.isNaN(station.longitude)
+              ) {
+                return;
+              }
               qualityLevels[qualityLevel] =
                 (qualityLevels[qualityLevel] || 0) + 1;
               totalValue += measure.valeur;

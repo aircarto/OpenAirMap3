@@ -15,7 +15,7 @@ describe("getConfigForDomain", () => {
   });
 
   it("retourne la config par defaut pour un domaine non-atmosud", () => {
-    expect(getConfigForDomain("openairmap.fr")).toBe(DOMAIN_CONFIG.default);
+    expect(getConfigForDomain("example.org")).toBe(DOMAIN_CONFIG.default);
   });
 
   it("retourne la config par defaut pour localhost", () => {
@@ -75,5 +75,10 @@ describe("getConfigForDomain", () => {
     expect(DOMAIN_CONFIG.atmosud.organization).not.toBe(
       DOMAIN_CONFIG.default.organization
     );
+  });
+
+  it("expose un lien logo uniquement pour atmosud (default garde la modale infos)", () => {
+    expect(DOMAIN_CONFIG.default.links.logo).toBeUndefined();
+    expect(DOMAIN_CONFIG.atmosud.links.logo).toBe("https://www.atmosud.org/");
   });
 });

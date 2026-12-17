@@ -10,6 +10,8 @@ lerna-debug.log*
 node_modules
 dist
 dist-ssr
+.next
+out
 *.local
 
 # Editor directories and files
@@ -48,3 +50,6 @@ PLAN_FONCTIONNALITE_DONNEES_PASSEES.md
 
 #Note personnelle
 NOTE.md
+
+# TypeScript (incrémental)
+*.tsbuildinfo

@@ -1,9 +1,7 @@
-import React, { memo } from "react";
-import { Polyline, CircleMarker } from "react-leaflet";
-import L from "leaflet";
+import React, { memo, useLayoutEffect } from "react";
+import { Polyline, CircleMarker, useMap } from "react-leaflet";
 import {
   MobileAirRoute,
-  MeasurementDevice,
   MobileAirDataPoint,
   MOBILEAIR_POLLUTANT_MAPPING,
 } from "../../types";
@@ -12,6 +10,36 @@ import {
   getQualityColor,
   getQualityLevel,
 } from "../../constants/qualityColors";
+import { isFixedMobileAirSession } from "../../constants/mobileAirMoving";
+
+/** Panes dédiés : les points restent toujours au-dessus du trait. */
+const MOBILEAIR_LINES_PANE = "mobileair-lines";
+const MOBILEAIR_POINTS_PANE = "mobileair-points";
+/** Sous les segments : le halo de survol ne doit pas teinter les couleurs de qualité. */
+const MOBILEAIR_HALO_PANE = "mobileair-halo";
+/** Même bleu que le repère « En graphique » de la liste (blue-600). */
+const PREVIEW_HALO_COLOR = "#2563eb";
+
+const EnsureMobileAirPanes: React.FC = () => {
+  const map = useMap();
+  useLayoutEffect(() => {
+    // overlayPane = 400 ; halo < segments colorés < points
+    if (!map.getPane(MOBILEAIR_HALO_PANE)) {
+      const pane = map.createPane(MOBILEAIR_HALO_PANE);
+      pane.style.zIndex = "405";
+      pane.style.pointerEvents = "none";
+    }
+    if (!map.getPane(MOBILEAIR_LINES_PANE)) {
+      const pane = map.createPane(MOBILEAIR_LINES_PANE);
+      pane.style.zIndex = "410";
+    }
+    if (!map.getPane(MOBILEAIR_POINTS_PANE)) {
+      const pane = map.createPane(MOBILEAIR_POINTS_PANE);
+      pane.style.zIndex = "420";
+    }
+  }, [map]);
+  return null;
+};
 
 interface MobileAirRoutesProps {
   routes: MobileAirRoute[];
@@ -21,7 +49,19 @@ interface MobileAirRoutesProps {
   onRouteClick?: (route: MobileAirRoute) => void;
   highlightedPoint?: MobileAirDataPoint | null;
   hoveredPoint?: MobileAirDataPoint | null;
+  /** Session affichée dans le graphique — mise en évidence sur la carte. */
+  focusedRoute?: MobileAirRoute | null;
+  /** Session survolée dans la liste du panneau — halo sur la carte. */
+  previewedRoute?: MobileAirRoute | null;
 }
+
+const isSameRoute = (
+  a: MobileAirRoute | null | undefined,
+  b: MobileAirRoute
+): boolean =>
+  !!a &&
+  String(a.sensorId) === String(b.sensorId) &&
+  String(a.sessionId) === String(b.sessionId);
 
 const MobileAirRoutes: React.FC<MobileAirRoutesProps> = memo(
   ({
@@ -32,6 +72,8 @@ const MobileAirRoutes: React.FC<MobileAirRoutesProps> = memo(
     onRouteClick,
     highlightedPoint,
     hoveredPoint,
+    focusedRoute = null,
+    previewedRoute = null,
   }) => {
     // Vérifier si le polluant est supporté par MobileAir
     const isPollutantSupported = Object.values(
@@ -42,13 +84,6 @@ const MobileAirRoutes: React.FC<MobileAirRoutesProps> = memo(
     if (!isPollutantSupported) {
       return null;
     }
-    // Fonction pour générer un identifiant unique pour un point
-    const getPointId = (point: MobileAirDataPoint): string => {
-      return `${point.sensorId}-${point.sessionId}-${
-        point.time
-      }-${point.lat.toFixed(6)}-${point.lon.toFixed(6)}`;
-    };
-
     // Fonction pour comparer deux points avec une tolérance appropriée
     // Doit être identique à celle dans MobileAirDetailPanel pour la cohérence
     const isSamePoint = (
@@ -149,82 +184,170 @@ const MobileAirRoutes: React.FC<MobileAirRoutesProps> = memo(
       return mapping[pollutant] || "PM25";
     };
 
-    // Fonction pour formater la durée
-    const formatDuration = (minutes: number): string => {
-      if (minutes < 60) {
-        return `${Math.round(minutes)} min`;
-      } else {
-        const hours = Math.floor(minutes / 60);
-        const remainingMinutes = Math.round(minutes % 60);
-        return `${hours}h ${remainingMinutes}min`;
-      }
-    };
-
-    // Fonction pour formater la date
-    const formatDate = (dateString: string): string => {
-      const date = new Date(dateString);
-      return date.toLocaleString("fr-FR", {
-        day: "2-digit",
-        month: "2-digit",
-        year: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-      });
-    };
-
     return (
       <>
-        {routes.map((route) => {
+        <EnsureMobileAirPanes />
+        {[...routes]
+          .sort((a, b) => {
+            // Dessiner le trajet survolé puis le focus au-dessus des autres
+            const rank = (r: MobileAirRoute) =>
+              isSameRoute(previewedRoute, r)
+                ? 2
+                : isSameRoute(focusedRoute, r)
+                  ? 1
+                  : 0;
+            return rank(a) - rank(b);
+          })
+          .map((route) => {
+          const isFocused = isSameRoute(focusedRoute, route);
+          const isPreviewed = isSameRoute(previewedRoute, route);
+          // Survol dans la liste : même rendu que le focus, plus un halo
+          const isEmphasized = isFocused || isPreviewed;
+          const hasFocus = focusedRoute != null;
+          // Focus = session du graphique : pleine opacité ; autres sessions ternies
+          const lineWeight = isEmphasized ? 4 : hasFocus ? 1.5 : 3;
+          const lineOpacity = isEmphasized ? 1 : hasFocus ? 0.2 : 0.6;
+          const pointRadius = isEmphasized ? 8 : hasFocus ? 4.5 : 5.5;
+          const pointOpacity = isEmphasized ? 1 : hasFocus ? 0.3 : 0.8;
+          const isFixed = isFixedMobileAirSession(route.moving);
+
+          // Mesure fixe (moving=4) : un seul CircleMarker, pas de polyline
+          if (isFixed) {
+            const displayPoint =
+              route.points[route.points.length - 1] ?? route.points[0];
+            if (!displayPoint) return null;
+            const pollutantKey = getPollutantKey(selectedPollutant);
+            const rawValue = displayPoint[
+              pollutantKey as keyof MobileAirDataPoint
+            ] as number;
+            const correctedValue = ensureNonNegativeValue(rawValue) || 0;
+            const color = getQualityColor(
+              correctedValue,
+              selectedPollutant,
+              pollutants
+            );
+            const isHovered =
+              hoveredPoint && isSamePoint(hoveredPoint, displayPoint);
+
+            return (
+              <React.Fragment key={`${route.sensorId}-${route.sessionId}`}>
+                {isPreviewed && (
+                  <CircleMarker
+                    pane={MOBILEAIR_HALO_PANE}
+                    center={[displayPoint.lat, displayPoint.lon]}
+                    radius={20}
+                    pathOptions={{
+                      color: PREVIEW_HALO_COLOR,
+                      fillColor: PREVIEW_HALO_COLOR,
+                      fillOpacity: 0.2,
+                      opacity: 0.6,
+                      weight: 3,
+                    }}
+                    interactive={false}
+                  />
+                )}
+                {isHovered && (
+                  <CircleMarker
+                    pane={MOBILEAIR_POINTS_PANE}
+                    center={[displayPoint.lat, displayPoint.lon]}
+                    radius={16}
+                    pathOptions={{
+                      color: "rgba(0, 0, 0, 0.15)",
+                      fillColor: "rgba(0, 0, 0, 0.1)",
+                      fillOpacity: 0.2,
+                      weight: 0,
+                    }}
+                    interactive={false}
+                  />
+                )}
+                <CircleMarker
+                  pane={MOBILEAIR_POINTS_PANE}
+                  center={[displayPoint.lat, displayPoint.lon]}
+                  radius={isHovered ? 14 : isEmphasized ? 11 : 8}
+                  pathOptions={{
+                    color: isHovered ? '#FFFF00' : color,
+                    fillColor: color,
+                    fillOpacity: isHovered ? 1 : pointOpacity,
+                    weight: isHovered ? 3 : isEmphasized ? 2.5 : 2,
+                    opacity: 1,
+                  }}
+                  eventHandlers={{
+                    click: () => {
+                      onPointClick?.(route, displayPoint);
+                      onRouteClick?.(route);
+                    },
+                    mouseover: () => onPointHover?.(displayPoint),
+                    mouseout: () => onPointHover?.(null),
+                  }}
+                />
+              </React.Fragment>
+            );
+          }
+
           const segments = createColoredSegments(route);
-          const pollutantConfig = pollutants[selectedPollutant];
 
           return (
             <React.Fragment key={`${route.sensorId}-${route.sessionId}`}>
+              {isPreviewed && route.points.length > 1 && (
+                <Polyline
+                  pane={MOBILEAIR_HALO_PANE}
+                  positions={route.points.map(
+                    (p) => [p.lat, p.lon] as [number, number]
+                  )}
+                  pathOptions={{
+                    color: PREVIEW_HALO_COLOR,
+                    weight: lineWeight + 10,
+                    opacity: 0.35,
+                    lineCap: "round",
+                    lineJoin: "round",
+                  }}
+                  interactive={false}
+                />
+              )}
               {/* Lignes de connexion entre les points */}
               {segments.map((segment, index) => (
                 <Polyline
                   key={`${route.sensorId}-${route.sessionId}-${index}`}
+                  pane={MOBILEAIR_LINES_PANE}
                   positions={segment.positions}
                   color={segment.color}
-                  weight={3}
-                  opacity={0.6}
+                  weight={lineWeight}
+                  opacity={lineOpacity}
                   smoothFactor={1}
+                  eventHandlers={
+                    onRouteClick
+                      ? {
+                          click: () => onRouteClick(route),
+                        }
+                      : undefined
+                  }
                 />
               ))}
 
-              {/* Points cliquables */}
+              {/* Points cliquables — pane au-dessus du trait */}
               {route.points.map((point, index) => {
                 const pollutantKey = getPollutantKey(selectedPollutant);
                 const rawValue = point[
                   pollutantKey as keyof MobileAirDataPoint
                 ] as number;
-                // Forcer les valeurs négatives à 0 avant de calculer les couleurs
                 const correctedValue = ensureNonNegativeValue(rawValue) || 0;
                 const color = getQualityColor(
                   correctedValue,
                   selectedPollutant,
                   pollutants
                 );
-                const quality = getQualityLevel(
-                  correctedValue,
-                  selectedPollutant,
-                  pollutants
-                );
 
-                // Vérifier si ce point est survolé
                 const isHovered =
                   hoveredPoint && isSamePoint(hoveredPoint, point);
-
 
                 return (
                   <React.Fragment
                     key={`${route.sensorId}-${route.sessionId}-point-${index}`}
                   >
-                    {/* Ombre portée pour l'effet de relief (seulement si survolé) */}
                     {isHovered && (
                       <>
-                        {/* Ombre externe (grande, très transparente) */}
                         <CircleMarker
+                          pane={MOBILEAIR_POINTS_PANE}
                           center={[point.lat, point.lon]}
                           radius={18}
                           pathOptions={{
@@ -236,8 +359,8 @@ const MobileAirRoutes: React.FC<MobileAirRoutesProps> = memo(
                           }}
                           interactive={false}
                         />
-                        {/* Ombre moyenne */}
                         <CircleMarker
+                          pane={MOBILEAIR_POINTS_PANE}
                           center={[point.lat, point.lon]}
                           radius={14}
                           pathOptions={{
@@ -249,8 +372,8 @@ const MobileAirRoutes: React.FC<MobileAirRoutesProps> = memo(
                           }}
                           interactive={false}
                         />
-                        {/* Halo gris foncé autour du point */}
                         <CircleMarker
+                          pane={MOBILEAIR_POINTS_PANE}
                           center={[point.lat, point.lon]}
                           radius={12}
                           pathOptions={{
@@ -265,15 +388,15 @@ const MobileAirRoutes: React.FC<MobileAirRoutesProps> = memo(
                       </>
                     )}
 
-                    {/* Point principal */}
                     <CircleMarker
+                      pane={MOBILEAIR_POINTS_PANE}
                       center={[point.lat, point.lon]}
-                      radius={isHovered ? 12 : 6}
+                      radius={isHovered ? 12 : pointRadius}
                       pathOptions={{
-                        color: isHovered ? "#FFFF00" : color, // Bordure jaune pour hover
-                        fillColor: color, // Garder la couleur de qualité
-                        fillOpacity: isHovered ? 1 : 0.8,
-                        weight: isHovered ? 3 : 2, // Bordure plus épaisse pour le hover
+                        color: isHovered ? '#FFFF00' : color,
+                        fillColor: color,
+                        fillOpacity: isHovered ? 1 : pointOpacity,
+                        weight: isHovered ? 3 : isEmphasized ? 2 : 1.5,
                         opacity: 1,
                       }}
                       eventHandlers={{

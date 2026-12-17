@@ -1,35 +1,42 @@
-import React, { useState, useEffect, useCallback, useRef } from "react";
-import { createPortal } from "react-dom";
+import React, { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  AtmoMicroLikeService,
   StationInfo,
-  ChartControls,
   HistoricalDataPoint,
   SidePanelState,
-  ATMOMICRO_POLLUTANT_MAPPING,
+  DeviceLocationStay,
+  CenterLocationRequest,
 } from "../../types";
 import { pollutants } from "../../constants/pollutants";
+import type { AtmoMicroLikeService } from "../../types";
 import { ModelingService } from "../../services/ModelingService";
 import { DataServiceFactory } from "../../services/DataServiceFactory";
 import { getSensorModelImage } from "../../constants/sensorModels";
-import HistoricalChart from "../charts/HistoricalChart";
-import ChartLoadingOverlay from "../charts/ChartLoadingOverlay";
-import HistoricalTimeRangeSelector from "../controls/HistoricalTimeRangeSelector";
+import PanelChartBlock from "../charts/PanelChartBlock";
+import ChartTimeControls from "../controls/ChartTimeControls";
 import { getMaxHistoryDays, getCustomRangeISO, type TimeRange } from "../../utils/historicalTimeRange";
-import { ToggleGroup, ToggleGroupItem } from "../ui/button-group";
 import ExpertMenu from "../controls/ExpertMenu";
 import { cn } from "../../lib/utils";
 import { sources } from "../../constants/sources";
+import { featureFlags } from "../../config/featureFlags";
+import CorrectionLevelsInfo from "./CorrectionLevelsInfo";
+import SidePanelShell, {
+  CHART_PANEL_BODY_CLASS,
+  type PanelSize,
+} from "./SidePanelShell";
+import CollapsiblePanelSection from "./CollapsiblePanelSection";
+import DeviceLocationsList from "./DeviceLocationsList";
+import { labelStaysWithAddresses } from "../../services/geocoding/stayAddresses";
+import PanelReopenBadge from "./PanelReopenBadge";
 
 interface MicroSidePanelProps {
   isOpen: boolean;
   selectedStation: StationInfo | null;
   onClose: () => void;
   onHidden?: () => void;
-  onSizeChange?: (size: "normal" | "fullscreen" | "hidden") => void;
+  onSizeChange: (size: PanelSize) => void;
   initialPollutant: string;
-  panelSize?: "normal" | "fullscreen" | "hidden";
+  panelSize: PanelSize;
   onComparisonModeToggle?: (pollutantToPreserve?: string) => void;
   isComparisonMode?: boolean;
   historicalMode?: {
@@ -38,9 +45,10 @@ interface MicroSidePanelProps {
     timeStep: string;
     currentDate?: string;
   } | null;
+  /** Centre la carte sur une ancienne / actuelle localisation du capteur. */
+  onCenterLocation?: (request: CenterLocationRequest) => void;
 }
 
-type PanelSize = "normal" | "fullscreen" | "hidden";
 const MICRO_TIME_STEP_PRIORITY = ["heure", "quartHeure", "instantane"] as const;
 const MICRO_TIME_STEP_OPTIONS = [
   { key: "instantane", labelKey: "timeStepScan", shortLabelKey: "timeStepScan" },
@@ -58,13 +66,15 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
   onHidden,
   onSizeChange,
   initialPollutant,
-  panelSize: externalPanelSize,
+  panelSize,
   onComparisonModeToggle,
   isComparisonMode = false,
   historicalMode = null,
+  onCenterLocation,
 }) => {
   const { t } = useTranslation();
   const isHistoricalLocked = Boolean(historicalMode);
+  const correctionLevelsAvailable = featureFlags.useMicrospotApi;
   const [state, setState] = useState<SidePanelState>({
     isOpen: false,
     selectedStation: null,
@@ -90,15 +100,19 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
     historicalMode ? historicalMode.timeStep : "heure"
   );
 
-  const [internalPanelSize, setInternalPanelSize] =
-    useState<PanelSize>("normal");
   const [showPollutantsList, setShowPollutantsList] = useState(false);
   const [hasCorrectedData, setHasCorrectedData] = useState(false);
   const [showRawData, setShowRawData] = useState(false);
+  const [showCorrectionLevels, setShowCorrectionLevels] = useState(false);
+  const effectiveShowCorrectionLevels =
+    showCorrectionLevels && correctionLevelsAvailable;
   const [sensorTimeStep, setSensorTimeStep] = useState<number | null>(null);
   const stationIdRef = useRef<string | null>(null);
-  const [isAnimatingOut, setIsAnimatingOut] = useState(false);
-  const animationTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  // Période historique (ou null) pour laquelle le panneau a été chargé.
+  const historicalKeyRef = useRef<string | null>(null);
+  // Chaque chargement complet prend un numéro ; une réponse arrivée après
+  // un chargement plus récent (autre capteur, autre période) est ignorée.
+  const requestIdRef = useRef(0);
 
   // États pour la modélisation
   const [showModeling, setShowModeling] = useState(false);
@@ -113,8 +127,10 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
   const [hideThresholdBackgroundForColorblind, setHideThresholdBackgroundForColorblind] =
     useState(false);
 
-  // Utiliser la taille externe si fournie, sinon la taille interne
-  const currentPanelSize = externalPanelSize || internalPanelSize;
+  const [locationStays, setLocationStays] = useState<DeviceLocationStay[]>([]);
+  const [highlightedLocationId, setHighlightedLocationId] = useState<
+    string | null
+  >(null);
 
   // Premier chargement (aucune donnée à afficher) : écran de chargement plein.
   // Rechargements suivants : voile par-dessus le graphique, qui reste monté.
@@ -215,6 +231,9 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
       shouldLoadModeling: boolean = false,
       coords: { latitude: number; longitude: number } | null = null
     ) => {
+      const requestId = ++requestIdRef.current;
+      const isStale = () => requestId !== requestIdRef.current;
+
       setState((prev) => ({
         ...prev,
         loading: true,
@@ -237,6 +256,8 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
           });
           newHistoricalData[pollutant] = data;
         }
+
+        if (isStale()) return;
 
         const hasData = Object.values(newHistoricalData).some(
           (dataPoints) => dataPoints && dataPoints.length > 0
@@ -291,6 +312,7 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
             );
 
             const modelingResults = await Promise.all(modelingPromises);
+            if (isStale()) return;
             modelingResults.forEach((result) => {
               if (result && result.data.length > 0) {
                 newModelingData[`${result.pollutant}_modeling`] = result.data;
@@ -305,12 +327,15 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
             );
             setModelingData({});
           } finally {
-            setLoadingModeling(false);
+            if (!isStale()) setLoadingModeling(false);
           }
         } else if (!shouldLoadModeling) {
           // Si la modélisation est désactivée, vider les données
           setModelingData({});
+          setLoadingModeling(false);
         }
+
+        if (isStale()) return;
 
         // Les données affichées correspondent désormais à ce pas de temps.
         // Même lot de mises à jour que celui des données : le graphique ne voit
@@ -319,7 +344,10 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
 
         setState((prev) => ({
           ...prev,
-          historicalData: { ...prev.historicalData, ...newHistoricalData },
+          // Remplacer, pas fusionner : un polluant désélectionné garderait
+          // sinon les données de l'ancienne période et serait réaffiché tel
+          // quel à sa resélection.
+          historicalData: newHistoricalData,
           loading: false,
           error: null,
           infoMessage: hasData
@@ -331,6 +359,7 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
           "Erreur lors du chargement des données historiques:",
           error
         );
+        if (isStale()) return;
         setState((prev) => ({
           ...prev,
           loading: false,
@@ -342,9 +371,19 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
     [t, atmoMicroService, modelingService, getEffectiveDateRange]
   );
 
+  // Bornes de l'axe X. Calculées une fois par période et par chargement :
+  // recalculées à chaque rendu (`new Date()`), elles changeaient sans cesse et
+  // le graphique annulait le zoom de l'utilisateur.
+  const chartAxisRange = useMemo(
+    () => getEffectiveDateRange(state.chartControls.timeRange),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- historicalData : recaler la fenêtre glissante à chaque chargement
+    [getEffectiveDateRange, state.chartControls.timeRange, state.historicalData]
+  );
+
   // Mettre à jour l'état uniquement lors de l'ouverture du panel ou du changement de station
   useEffect(() => {
     if (!isOpen) {
+      requestIdRef.current++;
       // Réinitialiser la référence de station quand le panel est fermé
       stationIdRef.current = null;
       setState((prev) => ({
@@ -352,12 +391,13 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
         isOpen: false,
         selectedStation: null,
       }));
-      setInternalPanelSize("hidden");
       // Réinitialiser les états de modélisation quand le panel est fermé
       setShowModeling(false);
       setModelingData({});
       setLoadingModeling(false);
       setStationCoordinates(null);
+      setLocationStays([]);
+      setHighlightedLocationId(null);
       return;
     }
 
@@ -365,10 +405,14 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
 
     const currentStationId = selectedStation.id;
     const isNewStation = currentStationId !== stationIdRef.current;
+    const historicalKey = historicalMode
+      ? `${historicalMode.startDate}|${historicalMode.endDate}|${historicalMode.timeStep}`
+      : null;
 
     // Initialiser uniquement lors de l'ouverture du panel ou du changement de station
     if (isNewStation) {
       stationIdRef.current = currentStationId;
+      historicalKeyRef.current = historicalKey;
 
       // Déterminer quels polluants sont disponibles dans cette station
       const availablePollutants = getAvailablePollutants();
@@ -411,15 +455,40 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
       }));
 
       // Réinitialiser la taille du panel
-      setInternalPanelSize("normal");
       setHasCorrectedData(false);
       setShowRawData(false); // Réinitialiser l'affichage des données brutes (désactivé par défaut)
+      setShowCorrectionLevels(false);
 
       // Réinitialiser les états de modélisation AVANT le chargement des données
       setShowModeling(false);
       setModelingData({});
       setStationCoordinates(null);
       setLoadingModeling(false);
+      setLocationStays([]);
+      setHighlightedLocationId(null);
+
+      // Historique multi-sites (indépendant de la plage du graphique)
+      if (typeof atmoMicroService.fetchDeviceLocationHistory === 'function') {
+        atmoMicroService
+          .fetchDeviceLocationHistory({ deviceId: selectedStation.id })
+          .then((stays) => {
+            if (stationIdRef.current !== selectedStation.id) return;
+            setLocationStays(stays);
+            // « Site A » d'abord, puis l'adresse BAN quand elle arrive.
+            void labelStaysWithAddresses(stays).then((labelled) => {
+              if (labelled !== stays && stationIdRef.current === selectedStation.id) {
+                setLocationStays(labelled);
+              }
+            });
+          })
+          .catch((error) => {
+            console.error(
+              'Erreur lors du chargement des localisations du capteur:',
+              error
+            );
+            setLocationStays([]);
+          });
+      }
 
       // Charger le pas de temps par défaut du capteur
       if (selectedPollutants.length > 0) {
@@ -444,6 +513,47 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
           defaultTimeStep,
           false, // Ne pas charger la modélisation au chargement initial
           null
+        );
+      }
+    } else if (historicalKey !== historicalKeyRef.current) {
+      // Même capteur, mais le mode historique vient de changer (entrée, sortie
+      // ou autre période) : recharger sur la nouvelle période en gardant les
+      // polluants choisis, sans quoi le panneau verrouillé montrerait encore
+      // l'ancienne période.
+      historicalKeyRef.current = historicalKey;
+      const nextTimeRange: TimeRange = historicalMode
+        ? {
+            type: "custom",
+            custom: {
+              startDate: historicalMode.startDate.split("T")[0],
+              endDate: historicalMode.endDate.split("T")[0],
+            },
+          }
+        : { type: "preset", preset: "24h" };
+      const nextTimeStep = historicalMode
+        ? historicalMode.timeStep
+        : "heure";
+      const pollutants = state.chartControls.selectedPollutants;
+
+      setState((prev) => ({
+        ...prev,
+        isOpen,
+        selectedStation,
+        chartControls: {
+          ...prev.chartControls,
+          timeRange: nextTimeRange,
+          timeStep: nextTimeStep,
+        },
+      }));
+
+      if (pollutants.length > 0) {
+        loadHistoricalData(
+          selectedStation,
+          pollutants,
+          nextTimeRange,
+          nextTimeStep,
+          nextTimeStep === "heure" && showModeling,
+          stationCoordinates
         );
       }
     } else {
@@ -506,9 +616,6 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
     // 4. Le pas de temps est horaire
     // 5. L'état a vraiment changé
 
-    const coordsKey = stationCoordinates
-      ? `${stationCoordinates.latitude},${stationCoordinates.longitude}`
-      : null;
     const currentState = {
       showModeling,
       hasCoords: !!stationCoordinates,
@@ -618,6 +725,7 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
             const { startDate, endDate } = getEffectiveDateRange(
               prev.chartControls.timeRange
             );
+            const requestId = requestIdRef.current;
             atmoMicroService
               .fetchHistoricalData({
                 siteId: selectedStation.id,
@@ -627,6 +735,7 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
                 endDate,
               })
               .then((data) => {
+                if (requestId !== requestIdRef.current) return;
                 setState((current) => ({
                   ...current,
                   historicalData: {
@@ -654,6 +763,13 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
       };
     });
   };
+
+  const handleCenterDeviceLocation = useCallback(
+    (stay: DeviceLocationStay) => {
+      onCenterLocation?.({ latitude: stay.lat, longitude: stay.lon, stay });
+    },
+    [onCenterLocation]
+  );
 
   const handleTimeRangeChange = (timeRange: TimeRange) => {
     if (isHistoricalLocked) {
@@ -710,6 +826,27 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
         stationCoordinates
       );
     }
+  };
+
+  const handleLoadDeviceLocationPeriod = (stay: DeviceLocationStay) => {
+    if (isHistoricalLocked || !selectedStation) {
+      return;
+    }
+    const starts = stay.intervals.map((i) => new Date(i.start).getTime());
+    const ends = stay.intervals.map((i) => new Date(i.end).getTime());
+    const startMs = Math.min(...starts);
+    const endMs = Math.max(...ends);
+    const toDateOnly = (ms: number) =>
+      new Date(ms).toISOString().split('T')[0];
+    handleTimeRangeChange({
+      type: 'custom',
+      custom: {
+        startDate: toDateOnly(startMs),
+        endDate: toDateOnly(endMs),
+        startTime: '00:00',
+        endTime: '23:59',
+      },
+    });
   };
 
   // Vérifier si un pas de temps est valide selon la période actuelle
@@ -809,7 +946,7 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
       const fallbackTimeStep = getMicroFallbackTimeStep();
       setState((prev) => ({
         ...prev,
-        infoMessage: t("panels.stationSidePanel.timeStepNotSupported"),
+        infoMessage: t("historical.timeStepNotSupported"),
       }));
       if (fallbackTimeStep !== timeStep) {
         handleTimeStepChange(fallbackTimeStep);
@@ -883,62 +1020,6 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.chartControls.timeStep]);
 
-  const handlePanelSizeChange = (newSize: PanelSize) => {
-    // Si on passe à "hidden", déclencher l'animation de sortie
-    if (newSize === "hidden" && currentPanelSize !== "hidden") {
-      // IMPORTANT: Mettre à jour immédiatement la taille pour retirer le panel du flux flex
-      // Cela permet à la carte de se redimensionner immédiatement
-      if (onSizeChange) {
-        onSizeChange(newSize);
-      } else {
-        setInternalPanelSize(newSize);
-      }
-
-      // Ensuite, déclencher l'animation de sortie
-      setIsAnimatingOut(true);
-
-      // Nettoyer le timeout précédent s'il existe
-      if (animationTimeoutRef.current) {
-        clearTimeout(animationTimeoutRef.current);
-      }
-
-      // Après l'animation, nettoyer l'état et appeler le callback
-      animationTimeoutRef.current = setTimeout(() => {
-        setIsAnimatingOut(false);
-        if (onHidden) {
-          onHidden();
-        }
-      }, 300); // Durée de l'animation
-    } else {
-      // Pour les autres changements, réinitialiser l'animation et mettre à jour immédiatement
-      setIsAnimatingOut(false);
-      if (animationTimeoutRef.current) {
-        clearTimeout(animationTimeoutRef.current);
-      }
-      if (onSizeChange) {
-        onSizeChange(newSize);
-      } else {
-        setInternalPanelSize(newSize);
-      }
-    }
-  };
-
-  // Réinitialiser l'animation quand le panel s'ouvre
-  useEffect(() => {
-    if (isOpen && currentPanelSize !== "hidden") {
-      setIsAnimatingOut(false);
-    }
-  }, [isOpen, currentPanelSize]);
-
-  // Nettoyer le timeout au démontage
-  useEffect(() => {
-    return () => {
-      if (animationTimeoutRef.current) {
-        clearTimeout(animationTimeoutRef.current);
-      }
-    };
-  }, []);
-
   const handleHasCorrectedDataChange = (hasCorrected: boolean) => {
     setHasCorrectedData(hasCorrected);
   };
@@ -961,180 +1042,154 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
     }
   };
 
-  const getPanelClasses = () => {
-    const baseClasses =
-      "bg-white shadow-xl flex flex-col border-r border-gray-200 h-full md:h-[calc(100vh-64px)] relative z-[1500]";
-
-    // Si on est en train d'animer la sortie, utiliser absolute pour rester visible pendant l'animation
-    // mais le panelSize est déjà "hidden" donc le panel est retiré du flux flex
-    if (isAnimatingOut) {
-      // Calculer la largeur actuelle pour l'animation (basée sur la taille précédente)
-      // On utilise une ref ou on stocke la taille précédente
-      const widthClass =
-        "w-full sm:w-[320px] md:w-[400px] lg:w-[600px] xl:w-[650px]";
-      // Utiliser absolute pour positionner le panel pendant l'animation
-      // will-change optimise les performances de l'animation
-      return `${baseClasses} fixed left-0 top-0 ${widthClass} animate-slide-out-left will-change-transform`;
-    }
-
-    // Classes d'animation d'entrée
-    const animationClasses =
-      currentPanelSize !== "hidden" && !isAnimatingOut
-        ? "animate-slide-in-left"
-        : "";
-
-    switch (currentPanelSize) {
-      case "fullscreen":
-        // En fullscreen, utiliser absolute pour ne pas affecter le layout de la carte
-        return `${baseClasses} absolute inset-0 w-full transition-all duration-300 ${animationClasses}`;
-      case "hidden":
-        // Retirer complètement du flux pour éviter l'espace réservé
-        // Mais si on anime, on ne doit pas être ici car isAnimatingOut gère ce cas
-        return `${baseClasses} hidden`;
-      case "normal":
-      default:
-        // Responsive: plein écran sur mobile, largeur réduite pour les petits écrans en paysage
-        return `${baseClasses} w-full sm:w-[320px] md:w-[400px] lg:w-[600px] xl:w-[650px] transition-all duration-300 ${animationClasses}`;
-    }
-  };
-
   // Fonction pour rendre le contenu du panel
   const renderPanelContent = () => {
     if (!selectedStation) return null;
 
     return (
-      <div className={getPanelClasses()} data-testid="micro-side-panel">
-        {/* Header */}
-        <div className="flex items-center justify-between p-2 sm:p-3 md:p-4 border-b border-gray-200 bg-gray-50">
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2">
-              <h2 className="text-base sm:text-lg font-semibold text-gray-900 truncate">
-                {t("panels.stationSidePanel.comparisonTitle")}
-              </h2>
-              {/* Rappel visuel du bouton de réouverture */}
-              <div
-                className="p-1 rounded bg-blue-600 border border-blue-600"
-                title={t("panels.stationSidePanel.reopenButtonTooltip")}
-              >
-                <svg
-                  className="w-3 h-3 text-white"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"
-                  />
-                </svg>
-              </div>
-            </div>
-          </div>
-
-          {/* Contrôles unifiés du panel */}
-          <div className="flex items-center space-x-1 sm:space-x-2">
-            {/* Bouton agrandir/rétrécir */}
+      <SidePanelShell
+        isOpen={isOpen}
+        panelSize={panelSize}
+        onSizeChange={onSizeChange}
+        onHidden={onHidden}
+        testId="micro-side-panel"
+        bodyClassName={CHART_PANEL_BODY_CLASS}
+        title={t("panels.stationSidePanel.comparisonTitle")}
+        badge={
+          <PanelReopenBadge
+            label={t("panels.stationSidePanel.reopenButtonTooltip")}
+          />
+        }
+        headerExtra={
+          onComparisonModeToggle ? (
             <button
-              onClick={() =>
-                handlePanelSizeChange(
-                  currentPanelSize === "fullscreen" ? "normal" : "fullscreen"
-                )
-              }
-              className="p-1.5 sm:p-2 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
-              title={
-                currentPanelSize === "fullscreen"
-                  ? t("panels.shrinkPanel")
-                  : t("panels.expandPanel")
-              }
+              type="button"
+              onClick={() => {
+                // Passer le polluant actuellement sélectionné dans le panel
+                const currentPollutant =
+                  state.chartControls.selectedPollutants[0] ||
+                  initialPollutant;
+                onComparisonModeToggle(currentPollutant);
+              }}
+              className={cn(
+                'flex min-h-11 shrink-0 items-center rounded-[var(--r-sm)] px-2.5 text-xs transition-all duration-200',
+                'motion-reduce:transition-none',
+                isComparisonMode
+                  ? 'border border-green-200 bg-green-50 text-green-700'
+                  : 'border border-[rgb(16_32_56_/_0.09)] text-[color:var(--fg-muted)] hover:bg-black/5'
+              )}
             >
               <svg
-                className="w-3.5 h-3.5 sm:w-4 sm:h-4"
+                className="mr-1 h-3 w-3"
                 fill="none"
                 stroke="currentColor"
                 viewBox="0 0 24 24"
-              >
-                {currentPanelSize === "fullscreen" ? (
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M15 19l-7-7 7-7"
-                  />
-                ) : (
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M9 5l7 7-7 7"
-                  />
-                )}
-              </svg>
-            </button>
-
-            {/* Bouton rabattre */}
-            <button
-              onClick={() => handlePanelSizeChange("hidden")}
-              className="p-1.5 sm:p-2 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
-              title={t("panels.collapsePanel")}
-            >
-              <svg
-                className="w-3.5 h-3.5 sm:w-4 sm:h-4"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
+                aria-hidden="true"
               >
                 <path
                   strokeLinecap="round"
                   strokeLinejoin="round"
                   strokeWidth={2}
-                  d="M6 18L18 6M6 6l12 12"
+                  d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"
                 />
               </svg>
+              {isComparisonMode
+                ? t("panels.stationSidePanel.disableComparison")
+                : t("panels.stationSidePanel.enableComparison")}
             </button>
-          </div>
-        </div>
+          ) : undefined
+        }
+      >
+        <CollapsiblePanelSection
+          title={selectedStation.name}
+          defaultOpen={false}
+          storageKey="micro-meta"
+          trailing={
+            locationStays.length >= 2 ? (
+              <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600">
+                {t("panels.deviceLocations.count", {
+                  count: locationStays.length,
+                })}
+              </span>
+            ) : undefined
+          }
+        >
+          <p className="text-xs text-[color:var(--fg-muted)]">
+            {t("panels.microSidePanel.sourceLabel")}
+            {selectedStation.address ? ` · ${selectedStation.address}` : ""}
+          </p>
+          {locationStays.length >= 2 ? (
+            <div className="mt-3">
+              <h3 className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-[color:var(--fg-muted)]">
+                {t("panels.deviceLocations.title")}
+              </h3>
+              <DeviceLocationsList
+                stays={locationStays}
+                highlightedLocationId={highlightedLocationId}
+                onCenterLocation={handleCenterDeviceLocation}
+                onHighlightLocation={setHighlightedLocationId}
+                onLoadPeriod={handleLoadDeviceLocationPeriod}
+              />
+            </div>
+          ) : null}
+        </CollapsiblePanelSection>
 
-        {/* Contenu - masqué quand currentPanelSize === 'hidden' */}
-        {currentPanelSize !== "hidden" && (
-          <div className="flex-1 overflow-y-auto p-2 sm:p-3 md:p-4 space-y-3 sm:space-y-4 md:space-y-6">
-            {/* Informations station sélectionnée */}
-            <div className="border border-gray-200 rounded-lg p-3 sm:p-4">
-              <div className="flex items-start justify-between space-x-3">
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-gray-900 truncate">
-                    {selectedStation.name}
-                  </p>
-                  <p className="text-xs text-gray-500 truncate">
-                    {t("panels.microSidePanel.sourceLabel")}
-                  </p>
-                </div>
-
-                {/* Bouton mode comparaison */}
-                {onComparisonModeToggle && (
+        {/* Graphique avec contrôles intégrés */}
+        <div className="flex shrink-0 flex-col gap-2">
+          {isInitialChartLoading ? (
+            <div className="flex h-[clamp(16rem,40vh,26rem)] shrink-0 items-center justify-center sm:h-[clamp(18rem,42vh,28rem)] rounded-[var(--r-md)] bg-[rgb(16_32_56_/_0.03)] sm:min-h-[18rem]">
+              <div className="flex flex-col items-center space-y-2">
+                <div className="animate-spin rounded-full h-6 w-6 sm:h-8 sm:w-8 border-b-2 border-[#4271B3]"></div>
+                <span className="text-xs sm:text-sm text-[color:var(--fg-muted)]">
+                  {t("panels.loadingData")}
+                </span>
+              </div>
+            </div>
+          ) : (
+            <>
+              {/* Polluants et Options avancées — ligne compacte */}
+              <div className="flex shrink-0 flex-col items-stretch gap-2 sm:flex-row sm:items-start">
+                {/* Sélection des polluants */}
+                <div className="flex-1 min-w-0 sm:max-w-[260px] border border-[rgb(16_32_56_/_0.09)] rounded-[var(--r-md)] flex flex-col">
                   <button
                     onClick={() => {
                       if (isHistoricalLocked) {
                         return;
                       }
-                      // Passer le polluant actuellement sélectionné dans le panel
-                      const currentPollutant =
-                        state.chartControls.selectedPollutants[0] ||
-                        initialPollutant;
-                      onComparisonModeToggle(currentPollutant);
+                      setShowPollutantsList(!showPollutantsList);
                     }}
                     disabled={isHistoricalLocked}
-                    className={`px-3 py-1.5 rounded-md text-xs transition-all duration-200 flex items-center ${
+                    className={`w-full h-11 flex items-center justify-between px-2 sm:px-3 text-left transition-colors rounded-[var(--r-md)] shrink-0 ${
                       isHistoricalLocked
-                        ? "text-gray-400 bg-gray-50 border border-gray-200 opacity-50 cursor-not-allowed"
-                        : isComparisonMode
-                        ? "text-green-700 bg-green-50 border border-green-200"
-                        : "text-gray-700 hover:bg-gray-50 border border-gray-200"
+                        ? "opacity-50 cursor-not-allowed"
+                        : "hover:bg-black/5"
                     }`}
                   >
+                    <div className="flex items-center space-x-1.5 sm:space-x-2 min-w-0 flex-1">
+                      <svg
+                        className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[color:var(--fg-muted)] flex-shrink-0"
+                        fill="none"
+                        stroke="currentColor"
+                        viewBox="0 0 24 24"
+                      >
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth={2}
+                          d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"
+                        />
+                      </svg>
+                      <span className="text-xs sm:text-sm font-medium text-[color:var(--fg-muted)] truncate">
+                        {t("panels.microSidePanel.pollutantsLabel")}
+                      </span>
+                      <span className="text-[10px] sm:text-xs text-[color:var(--fg-muted)] bg-[rgb(16_32_56_/_0.06)] px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-full flex-shrink-0">
+                        {state.chartControls.selectedPollutants.length}
+                      </span>
+                    </div>
                     <svg
-                      className="w-3 h-3 mr-1"
+                      className={`w-3.5 h-3.5 sm:w-4 sm:h-4 text-[color:var(--fg-muted)] transition-transform flex-shrink-0 ${
+                        showPollutantsList ? "rotate-180" : ""
+                      }`}
                       fill="none"
                       stroke="currentColor"
                       viewBox="0 0 24 24"
@@ -1143,35 +1198,188 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
                         strokeLinecap="round"
                         strokeLinejoin="round"
                         strokeWidth={2}
-                        d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"
+                        d="M19 9l-7 7-7-7"
                       />
                     </svg>
-                    {isComparisonMode
-                      ? t("panels.stationSidePanel.disableComparison")
-                      : t("panels.stationSidePanel.enableComparison")}
                   </button>
-                )}
-              </div>
-            </div>
 
-            {/* Graphique avec contrôles intégrés */}
-            <div className="flex-1 min-h-64 sm:min-h-72 md:min-h-80 lg:min-h-96">
-              <div className="mb-2 sm:mb-3">
-                <h3 className="text-sm font-medium text-gray-700">
-                  {t("panels.microSidePanel.temporalEvolutionAtmoMicro")}
-                </h3>
-              </div>
-              {isInitialChartLoading ? (
-                <div className="flex items-center justify-center h-64 sm:h-72 md:h-80 lg:h-96 bg-gray-50 rounded-lg">
-                  <div className="flex flex-col items-center space-y-2">
-                    <div className="animate-spin rounded-full h-6 w-6 sm:h-8 sm:w-8 border-b-2 border-[#4271B3]"></div>
-                    <span className="text-xs sm:text-sm text-gray-500">
-                      {t("panels.loadingData")}
-                    </span>
-                  </div>
+                  {showPollutantsList && (
+                    <div className="px-2.5 sm:px-3 pb-2.5 sm:pb-3 space-y-1">
+                      {Object.entries(pollutants).map(
+                        ([pollutantCode, pollutant]) => {
+                          // Vérifier si ce polluant est disponible dans la station
+                          const isEnabled =
+                            isPollutantAvailable(pollutantCode);
+                          const isSelected =
+                            state.chartControls.selectedPollutants.includes(
+                              pollutantCode
+                            );
+                          const isLastSelectedAndDisabled =
+                            isSelected &&
+                            state.chartControls.selectedPollutants
+                              .length === 1;
+
+                          return (
+                            <button
+                              key={pollutantCode}
+                              onClick={() =>
+                                isEnabled &&
+                                handlePollutantToggle(pollutantCode)
+                              }
+                              disabled={
+                                !isEnabled ||
+                                isLastSelectedAndDisabled ||
+                                chartControlsDisabled
+                              }
+                              title={
+                                isLastSelectedAndDisabled
+                                  ? t(
+                                      "panels.stationSidePanel.atLeastOnePollutant"
+                                    )
+                                  : !isEnabled
+                                  ? t(
+                                      "panels.stationSidePanel.pollutantNotAvailable"
+                                    )
+                                  : undefined
+                              }
+                              className={`w-full flex items-center px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-[var(--r-sm)] text-sm transition-all duration-200 ${
+                                !isEnabled
+                                  ? "text-[color:var(--fg-muted)] cursor-not-allowed"
+                                  : isLastSelectedAndDisabled
+                                  ? "text-[#1f3c6d] bg-[#e7eef8] border border-[#c1d3eb] opacity-70 cursor-not-allowed"
+                                  : isSelected
+                                  ? "text-[#1f3c6d] bg-[#e7eef8] border border-[#c1d3eb]"
+                                  : "text-[color:var(--fg-muted)] hover:bg-black/5"
+                              }`}
+                            >
+                              <div
+                                className={`w-3 h-3 rounded border mr-2 flex items-center justify-center transition-colors flex-shrink-0 ${
+                                  !isEnabled
+                                    ? "border-[rgb(16_32_56_/_0.14)] bg-[rgb(16_32_56_/_0.06)]"
+                                    : isLastSelectedAndDisabled
+                                    ? "bg-[#325a96] border-[#325a96] opacity-60"
+                                    : isSelected
+                                    ? "bg-[#325a96] border-[#325a96]"
+                                    : "border-[rgb(16_32_56_/_0.14)]"
+                                }`}
+                              >
+                                {isSelected && (
+                                  <svg
+                                    className={`w-2 h-2 ${
+                                      isLastSelectedAndDisabled
+                                        ? "text-white opacity-60"
+                                        : "text-white"
+                                    }`}
+                                    fill="currentColor"
+                                    viewBox="0 0 20 20"
+                                  >
+                                    <path
+                                      fillRule="evenodd"
+                                      d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z"
+                                      clipRule="evenodd"
+                                    />
+                                  </svg>
+                                )}
+                              </div>
+                              <span className="flex-1 text-left truncate">
+                                {t(`pollutants.${pollutantCode}`)}
+                              </span>
+                              {!isEnabled && (
+                                <span className="text-xs text-[color:var(--fg-muted)] flex-shrink-0">
+                                  {t(
+                                    "panels.stationSidePanel.notAvailable"
+                                  )}
+                                </span>
+                              )}
+                            </button>
+                          );
+                        }
+                      )}
+                    </div>
+                  )}
                 </div>
-              ) : state.error ? (
-                <div className="flex items-center justify-center h-64 sm:h-72 md:h-80 lg:h-96 bg-red-50 rounded-lg">
+
+                {/* Menu Expert - Options avancées (largeur naturelle, même hauteur que le bouton polluants) */}
+                <div className="flex-none flex flex-col [&_button]:h-11 [&_button]:shrink-0">
+                  <ExpertMenu
+                  showModeling={showModeling}
+                  onModelingChange={(checked) => {
+                    setShowModeling(checked);
+                    if (
+                      checked &&
+                      selectedStation &&
+                      stationCoordinates
+                    ) {
+                      // Charger les données de modélisation pour tous les polluants actuellement sélectionnés
+                      const pollutantsToLoad =
+                        state.chartControls.selectedPollutants;
+                      loadHistoricalData(
+                        selectedStation,
+                        pollutantsToLoad,
+                        state.chartControls.timeRange,
+                        state.chartControls.timeStep,
+                        true,
+                        stationCoordinates
+                      );
+                    } else if (!checked) {
+                      setModelingData({});
+                    }
+                  }}
+                  loadingModeling={loadingModeling}
+                  modelingDisabled={state.chartControls.timeStep !== "heure"}
+                  modelingDisabledReason={
+                    state.chartControls.timeStep !== "heure"
+                      ? t(
+                          "panels.stationSidePanel.modelingOnlyHourly"
+                        )
+                      : undefined
+                  }
+                  showRawData={showRawData}
+                  onRawDataChange={(checked) => setShowRawData(checked)}
+                  rawDataAvailable={hasCorrectedData}
+                  showCorrectionLevels={effectiveShowCorrectionLevels}
+                  onCorrectionLevelsChange={setShowCorrectionLevels}
+                  correctionLevelsAvailable={correctionLevelsAvailable}
+                  hideThresholdBackgroundForColorblind={
+                    hideThresholdBackgroundForColorblind
+                  }
+                  onHideThresholdBackgroundForColorblindChange={
+                    setHideThresholdBackgroundForColorblind
+                  }
+                  historicalLocked={isHistoricalLocked}
+                />
+                </div>
+              </div>
+
+              {state.infoMessage && (
+                <div className="flex shrink-0 items-start space-x-2 rounded-[var(--r-md)] border border-blue-100 bg-blue-50 p-3 text-xs text-blue-800 sm:text-sm">
+                  <svg
+                    className="w-4 h-4 sm:w-5 sm:h-5 text-blue-500 flex-shrink-0 mt-0.5"
+                    fill="none"
+                    stroke="currentColor"
+                    viewBox="0 0 24 24"
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={2}
+                      d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
+                    />
+                  </svg>
+                  <span className="leading-normal">
+                    {state.infoMessage}
+                  </span>
+                </div>
+              )}
+
+              {effectiveShowCorrectionLevels ? (
+                <CorrectionLevelsInfo className="shrink-0" />
+              ) : null}
+
+              {/* Une erreur remplace le graphique seulement : les choix de
+                  polluants et de période restent disponibles pour réessayer. */}
+              {state.error ? (
+                <div className="flex h-[clamp(16rem,40vh,26rem)] shrink-0 items-center justify-center sm:h-[clamp(18rem,42vh,28rem)] rounded-[var(--r-md)] bg-red-50 sm:min-h-[18rem]">
                   <div className="text-center">
                     <svg
                       className="w-6 h-6 sm:w-8 sm:h-8 text-red-400 mx-auto mb-2"
@@ -1192,514 +1400,214 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
                   </div>
                 </div>
               ) : (
-                <div className="bg-white rounded-lg border border-gray-200 p-3 sm:p-4">
-                  {/* Polluants et Options avancées sur la même ligne (responsive: empilés sur mobile) */}
-                  <div className="flex flex-col sm:flex-row items-start gap-2 sm:gap-3 md:gap-4 mb-3 sm:mb-4">
-                    {/* Sélection des polluants */}
-                    <div className="flex-1 min-w-0 sm:max-w-[260px] border border-gray-200 rounded-lg flex flex-col">
-                      <button
-                        onClick={() => {
-                          if (isHistoricalLocked) {
-                            return;
-                          }
-                          setShowPollutantsList(!showPollutantsList);
-                        }}
-                        disabled={isHistoricalLocked}
-                        className={`w-full h-11 flex items-center justify-between px-2 sm:px-3 text-left transition-colors rounded-lg shrink-0 ${
-                          isHistoricalLocked
-                            ? "opacity-50 cursor-not-allowed"
-                            : "hover:bg-gray-50"
-                        }`}
-                      >
-                        <div className="flex items-center space-x-1.5 sm:space-x-2 min-w-0 flex-1">
-                          <svg
-                            className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-gray-600 flex-shrink-0"
-                            fill="none"
-                            stroke="currentColor"
-                            viewBox="0 0 24 24"
-                          >
-                            <path
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              strokeWidth={2}
-                              d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"
-                            />
-                          </svg>
-                          <span className="text-xs sm:text-sm font-medium text-gray-700 truncate">
-                            {t("panels.microSidePanel.pollutantsLabel")}
-                          </span>
-                          <span className="text-[10px] sm:text-xs text-gray-500 bg-gray-100 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-full flex-shrink-0">
-                            {state.chartControls.selectedPollutants.length}
-                          </span>
-                        </div>
-                        <svg
-                          className={`w-3.5 h-3.5 sm:w-4 sm:h-4 text-gray-400 transition-transform flex-shrink-0 ${
-                            showPollutantsList ? "rotate-180" : ""
-                          }`}
-                          fill="none"
-                          stroke="currentColor"
-                          viewBox="0 0 24 24"
-                        >
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            strokeWidth={2}
-                            d="M19 9l-7 7-7-7"
-                          />
-                        </svg>
-                      </button>
-
-                      {showPollutantsList && (
-                        <div className="px-2.5 sm:px-3 pb-2.5 sm:pb-3 space-y-1">
-                          {Object.entries(pollutants).map(
-                            ([pollutantCode, pollutant]) => {
-                              // Vérifier si ce polluant est disponible dans la station
-                              const isEnabled =
-                                isPollutantAvailable(pollutantCode);
-                              const isSelected =
-                                state.chartControls.selectedPollutants.includes(
-                                  pollutantCode
-                                );
-                              const isLastSelectedAndDisabled =
-                                isSelected &&
-                                state.chartControls.selectedPollutants
-                                  .length === 1;
-
-                              return (
-                                <button
-                                  key={pollutantCode}
-                                  onClick={() =>
-                                    isEnabled &&
-                                    handlePollutantToggle(pollutantCode)
-                                  }
-                                  disabled={
-                                    !isEnabled ||
-                                    isLastSelectedAndDisabled ||
-                                    chartControlsDisabled
-                                  }
-                                  title={
-                                    isLastSelectedAndDisabled
-                                      ? t(
-                                          "panels.stationSidePanel.atLeastOnePollutant"
-                                        )
-                                      : !isEnabled
-                                      ? t(
-                                          "panels.stationSidePanel.pollutantNotAvailable"
-                                        )
-                                      : undefined
-                                  }
-                                  className={`w-full flex items-center px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-md text-sm transition-all duration-200 ${
-                                    !isEnabled
-                                      ? "text-gray-400 cursor-not-allowed"
-                                      : isLastSelectedAndDisabled
-                                      ? "text-[#1f3c6d] bg-[#e7eef8] border border-[#c1d3eb] opacity-70 cursor-not-allowed"
-                                      : isSelected
-                                      ? "text-[#1f3c6d] bg-[#e7eef8] border border-[#c1d3eb]"
-                                      : "text-gray-700 hover:bg-gray-50"
-                                  }`}
-                                >
-                                  <div
-                                    className={`w-3 h-3 rounded border mr-2 flex items-center justify-center transition-colors flex-shrink-0 ${
-                                      !isEnabled
-                                        ? "border-gray-300 bg-gray-100"
-                                        : isLastSelectedAndDisabled
-                                        ? "bg-[#325a96] border-[#325a96] opacity-60"
-                                        : isSelected
-                                        ? "bg-[#325a96] border-[#325a96]"
-                                        : "border-gray-300"
-                                    }`}
-                                  >
-                                    {isSelected && (
-                                      <svg
-                                        className={`w-2 h-2 ${
-                                          isLastSelectedAndDisabled
-                                            ? "text-white opacity-60"
-                                            : "text-white"
-                                        }`}
-                                        fill="currentColor"
-                                        viewBox="0 0 20 20"
-                                      >
-                                        <path
-                                          fillRule="evenodd"
-                                          d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z"
-                                          clipRule="evenodd"
-                                        />
-                                      </svg>
-                                    )}
-                                  </div>
-                                  <span className="flex-1 text-left truncate">
-                                    {t(`pollutants.${pollutantCode}`)}
-                                  </span>
-                                  {!isEnabled && (
-                                    <span className="text-xs text-gray-400 flex-shrink-0">
-                                      {t(
-                                        "panels.stationSidePanel.notAvailable"
-                                      )}
-                                    </span>
-                                  )}
-                                </button>
-                              );
-                            }
-                          )}
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Menu Expert - Options avancées (largeur naturelle, même hauteur que le bouton polluants) */}
-                    <div className="flex-none flex flex-col [&_button]:h-11 [&_button]:shrink-0">
-                      <ExpertMenu
-                      showModeling={showModeling}
-                      onModelingChange={(checked) => {
-                        setShowModeling(checked);
-                        if (
-                          checked &&
-                          selectedStation &&
-                          stationCoordinates
-                        ) {
-                          // Charger les données de modélisation pour tous les polluants actuellement sélectionnés
-                          const pollutantsToLoad =
-                            state.chartControls.selectedPollutants;
-                          loadHistoricalData(
-                            selectedStation,
-                            pollutantsToLoad,
-                            state.chartControls.timeRange,
-                            state.chartControls.timeStep,
-                            true,
-                            stationCoordinates
-                          );
-                        } else if (!checked) {
-                          setModelingData({});
-                        }
-                      }}
-                      loadingModeling={loadingModeling}
-                      modelingDisabled={state.chartControls.timeStep !== "heure"}
-                      modelingDisabledReason={
-                        state.chartControls.timeStep !== "heure"
-                          ? t(
-                              "panels.stationSidePanel.modelingOnlyHourly"
-                            )
-                          : undefined
-                      }
-                      showRawData={showRawData}
-                      onRawDataChange={(checked) => setShowRawData(checked)}
-                      rawDataAvailable={hasCorrectedData}
-                      hideThresholdBackgroundForColorblind={
-                        hideThresholdBackgroundForColorblind
-                      }
-                      onHideThresholdBackgroundForColorblindChange={
-                        setHideThresholdBackgroundForColorblind
-                      }
-                      historicalLocked={isHistoricalLocked}
-                    />
-                    </div>
-                  </div>
-
-                  {state.infoMessage && (
-                    <div className="mb-3 sm:mb-4 p-3 sm:p-4 bg-blue-50 border border-blue-100 rounded-lg text-xs sm:text-sm text-blue-800 flex items-start space-x-2">
-                      <svg
-                        className="w-4 h-4 sm:w-5 sm:h-5 text-blue-500 flex-shrink-0 mt-0.5"
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={2}
-                          d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-                        />
-                      </svg>
-                      <span className="leading-normal">
-                        {state.infoMessage}
-                      </span>
-                    </div>
-                  )}
-
-                  {/* Graphique */}
-                  <div className="relative h-80 sm:h-72 md:h-80 lg:h-96 mb-2 sm:mb-3 md:mb-4">
-                    <HistoricalChart
-                      data={state.historicalData}
-                      selectedPollutants={
-                        state.chartControls.selectedPollutants
-                      }
-                      source="atmoMicro"
-                      onHasCorrectedDataChange={handleHasCorrectedDataChange}
-                      showRawData={showRawData}
-                      stationInfo={selectedStation}
-                      timeStep={dataTimeStep}
-                      sensorTimeStep={sensorTimeStep}
-                      modelingData={
-                        showModeling && Object.keys(modelingData).length > 0
-                          ? modelingData
-                          : undefined
-                      }
-                      hideThresholdBackgroundForColorblind={
-                        hideThresholdBackgroundForColorblind
-                      }
-                      playbackMarkerDate={historicalMode?.currentDate}
-                      xAxisMin={historicalMode?.startDate}
-                      xAxisMax={historicalMode?.endDate}
-                    />
-                    {state.loading && <ChartLoadingOverlay />}
-                  </div>
-
-                  {/* Contrôles du graphique - en bas du graphique */}
-                  <div className="flex flex-col sm:flex-row gap-2 sm:gap-3 md:gap-4">
-                    {/* Contrôles de la période - Utilisation du composant réutilisable */}
-                    <div className="flex-1 border border-gray-200 rounded-lg p-2 sm:p-2.5 md:p-3">
-                      <HistoricalTimeRangeSelector
-                        timeRange={state.chartControls.timeRange}
-                        onTimeRangeChange={handleTimeRangeChange}
-                        timeStep={state.chartControls.timeStep}
-                        disabled={isHistoricalLocked || chartControlsDisabled}
-                      />
-                    </div>
-
-                    {/* Contrôles du pas de temps */}
-                    <div className="flex-1 border border-gray-200 rounded-lg p-2 sm:p-2.5 md:p-3 rtl-on-ar">
-                      <div className="flex items-center space-x-2 mb-2.5 sm:mb-3">
-                        <svg
-                          className="w-4 h-4 text-gray-600 flex-shrink-0"
-                          fill="none"
-                          stroke="currentColor"
-                          viewBox="0 0 24 24"
-                        >
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            strokeWidth={2}
-                            d="M13 10V3L4 14h7v7l9-11h-7z"
-                          />
-                        </svg>
-                        <span className="text-sm font-medium text-gray-700">
-                          {t("controls.timeStep")}
-                        </span>
-                      </div>
-                      <ToggleGroup
-                        type="single"
-                        value={state.chartControls.timeStep}
-                        onValueChange={(value) => {
-                          if (isHistoricalLocked || chartControlsDisabled) {
-                            return;
-                          }
-                          if (value && !isTimeStepValidForCurrentRange(value)) {
-                            return;
-                          }
-                          if (value) {
-                            handleTimeStepChange(value);
-                          }
-                        }}
-                        className="w-full"
-                      >
-                        {MICRO_TIME_STEP_OPTIONS.map(({ key, labelKey, shortLabelKey }) => {
-                          const isDisabledByRange =
-                            !isTimeStepValidForCurrentRange(key);
-                          const isDisabledBySupport =
-                            !isTimeStepSupportedByAtmoMicro(key);
-                          const isDisabled =
-                            isHistoricalLocked ||
-                            chartControlsDisabled ||
-                            isDisabledByRange ||
-                            isDisabledBySupport;
-                          const maxDays = getMaxHistoryDays(key);
-                          const label = t(`panels.stationSidePanel.${labelKey}`);
-                          const shortLabel = t(`panels.stationSidePanel.${shortLabelKey}`);
-                          const displayLabel =
-                            key === "instantane" && sensorTimeStep !== null
-                              ? formatTimeStep(sensorTimeStep)
-                              : label;
-                          const displayShort =
-                            key === "instantane" && sensorTimeStep !== null
-                              ? formatTimeStep(sensorTimeStep)
-                              : shortLabel;
-
-                          let tooltip = displayLabel;
-                          if (isDisabledByRange && maxDays) {
-                            tooltip = t(
-                              "panels.stationSidePanel.timeStepRangeLimit",
-                              { maxDays }
-                            );
-                          } else if (isDisabledBySupport) {
-                            tooltip = t("panels.stationSidePanel.timeStepNotSupported");
-                          }
-
-                          return (
-                            <ToggleGroupItem
-                              key={key}
-                              value={key}
-                              disabled={isDisabled}
-                              className={cn(
-                                "text-xs min-w-0",
-                                isDisabled && "opacity-50"
-                              )}
-                              title={tooltip}
-                            >
-                              <span className="time-step-button-full truncate">
-                                {displayLabel}
-                              </span>
-                              <span className="time-step-button-short truncate">
-                                {displayShort}
-                              </span>
-                            </ToggleGroupItem>
-                          );
-                        })}
-                      </ToggleGroup>
-
-                      {/* Message explicatif si des boutons sont désactivés à cause de la période */}
-                      {(() => {
-                        const disabledByRange = MICRO_TIME_STEP_OPTIONS.filter(
-                          ({ key }) => !isTimeStepValidForCurrentRange(key)
-                        );
-
-                        if (disabledByRange.length > 0) {
-                          const timeStepLabels = disabledByRange
-                            .map(({ key, labelKey }) => {
-                              const maxDays = getMaxHistoryDays(key);
-                              if (!maxDays) return null;
-                              const daysText =
-                                maxDays === 60
-                                  ? t("panels.comparisonSidePanel.twoMonths")
-                                  : maxDays === 180
-                                  ? t("panels.comparisonSidePanel.sixMonths")
-                                  : t("panels.comparisonSidePanel.daysUnit", { count: maxDays });
-                              return `${t(`panels.stationSidePanel.${labelKey}`)} (max: ${daysText})`;
-                            })
-                            .filter(Boolean);
-
-                          return (
-                            <div className="mt-2 p-2 bg-amber-50 border border-amber-200 rounded-md">
-                              <p className="text-[11px] sm:text-xs text-amber-700">
-                                {t(
-                                  "panels.stationSidePanel.timeStepsDisabledByRange",
-                                  {
-                                    labels: timeStepLabels.join(", "),
-                                  }
-                                )}
-                              </p>
-                            </div>
-                          );
-                        }
-                        return null;
-                      })()}
-                    </div>
-                  </div>
-                </div>
+                <PanelChartBlock
+                  loading={state.loading}
+                  data={state.historicalData}
+                  selectedPollutants={state.chartControls.selectedPollutants}
+                  source="atmoMicro"
+                  onHasCorrectedDataChange={handleHasCorrectedDataChange}
+                  showRawData={showRawData}
+                  showCorrectionLevels={effectiveShowCorrectionLevels}
+                  stationInfo={selectedStation}
+                  timeStep={dataTimeStep}
+                  sensorTimeStep={sensorTimeStep}
+                  modelingData={
+                    showModeling && Object.keys(modelingData).length > 0
+                      ? modelingData
+                      : undefined
+                  }
+                  hideThresholdBackgroundForColorblind={
+                    hideThresholdBackgroundForColorblind
+                  }
+                  playbackMarkerDate={historicalMode?.currentDate}
+                  xAxisMin={chartAxisRange.startDate}
+                  xAxisMax={chartAxisRange.endDate}
+                  locationStays={locationStays}
+                  highlightedLocationId={highlightedLocationId}
+                />
               )}
-            </div>
 
-            {/* Section Informations et Photo du capteur */}
-            {selectedStation && (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
-                {/* Photo du capteur */}
-                <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
-                  {getSensorModelImage(selectedStation.sensorModel) ? (
-                    <div className="relative w-full aspect-video">
-                      <img
-                        src={getSensorModelImage(selectedStation.sensorModel)!}
-                        alt={t("panels.microSidePanel.sensorAlt", {
-                          model:
-                            selectedStation.sensorModel || "AtmoMicro",
-                        })}
-                        className="w-full h-full object-cover"
-                        onError={(e) => {
-                          // Masquer l'image si elle ne se charge pas
-                          (e.target as HTMLImageElement).style.display = "none";
-                        }}
-                      />
-                      {selectedStation.sensorModel && (
-                        <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/70 to-transparent p-2">
-                          <p className="text-white text-xs sm:text-sm font-medium">
-                            {t("tooltip.model")} {selectedStation.sensorModel}
-                          </p>
-                        </div>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="w-full aspect-video bg-gradient-to-br from-blue-50 to-blue-100 flex items-center justify-center">
-                      <div className="text-center">
-                        <svg
-                          className="w-12 h-12 text-blue-400 mx-auto mb-2"
-                          fill="none"
-                          stroke="currentColor"
-                          viewBox="0 0 24 24"
-                        >
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            strokeWidth={1.5}
-                            d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z"
-                          />
-                        </svg>
-                        <p className="text-blue-600 text-xs font-medium">
-                          {selectedStation.sensorModel ||
-                            t("panels.microSidePanel.sensorFallback")}
-                        </p>
-                      </div>
-                    </div>
-                  )}
-                </div>
+              <ChartTimeControls
+                timeRange={state.chartControls.timeRange}
+                onTimeRangeChange={handleTimeRangeChange}
+                timeStep={state.chartControls.timeStep}
+                onTimeStepChange={handleTimeStepChange}
+                disabled={isHistoricalLocked || chartControlsDisabled}
+                timeStepOptions={MICRO_TIME_STEP_OPTIONS.map(
+                  ({ key, labelKey, shortLabelKey }) => {
+                    const isDisabledByRange =
+                      !isTimeStepValidForCurrentRange(key);
+                    const isDisabledBySupport =
+                      !isTimeStepSupportedByAtmoMicro(key);
+                    const maxDays = getMaxHistoryDays(key);
+                    const label = t(`panels.stationSidePanel.${labelKey}`);
+                    const shortLabel = t(
+                      `panels.stationSidePanel.${shortLabelKey}`
+                    );
+                    // Le pas « instantané » porte la cadence réelle du capteur
+                    // quand elle est connue (ex. « scan 2min »).
+                    const displayLabel =
+                      key === "instantane" && sensorTimeStep !== null
+                        ? formatTimeStep(sensorTimeStep)
+                        : label;
+                    const displayShort =
+                      key === "instantane" && sensorTimeStep !== null
+                        ? formatTimeStep(sensorTimeStep)
+                        : shortLabel;
 
-                {/* Encart Informations */}
-                <div className="bg-white rounded-lg border border-gray-200 p-3 sm:p-4">
-                  <h3 className="text-sm font-semibold text-gray-900 mb-3 flex items-center">
-                    <svg
-                      className="w-4 h-4 text-blue-600 mr-2"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-                      />
-                    </svg>
-                    {t("panels.microSidePanel.infoCardTitle")}
-                  </h3>
-                  <div className="space-y-2">
-                    <div className="flex items-start">
-                      <div className="flex-shrink-0 w-1.5 h-1.5 rounded-full bg-blue-500 mt-1.5 mr-2"></div>
-                      <div className="flex-1">
-                        <p className="text-xs text-gray-600">
-                          {t("panels.microSidePanel.infoCardComingSoon")}
-                        </p>
-                      </div>
+                    let tooltip = displayLabel;
+                    if (isDisabledByRange && maxDays) {
+                      tooltip = t(
+                        "panels.stationSidePanel.timeStepRangeLimit",
+                        { maxDays }
+                      );
+                    } else if (isDisabledBySupport) {
+                      tooltip = t(
+                        "historical.timeStepNotSupported"
+                      );
+                    }
+
+                    return {
+                      key,
+                      label: displayLabel,
+                      shortLabel: displayShort,
+                      disabled: isDisabledByRange || isDisabledBySupport,
+                      title: tooltip,
+                    };
+                  }
+                )}
+                timeStepHint={(() => {
+                  const disabledByRange = MICRO_TIME_STEP_OPTIONS.filter(
+                    ({ key }) => !isTimeStepValidForCurrentRange(key)
+                  );
+
+                  if (disabledByRange.length === 0) return null;
+
+                  const timeStepLabels = disabledByRange
+                    .map(({ key, labelKey }) => {
+                      const maxDays = getMaxHistoryDays(key);
+                      if (!maxDays) return null;
+                      const daysText =
+                        maxDays === 60
+                          ? t("panels.comparisonSidePanel.twoMonths")
+                          : maxDays === 180
+                          ? t("panels.comparisonSidePanel.sixMonths")
+                          : t("panels.comparisonSidePanel.daysUnit", {
+                              count: maxDays,
+                            });
+                      return `${t(`panels.stationSidePanel.${labelKey}`)} (max: ${daysText})`;
+                    })
+                    .filter(Boolean);
+
+                  return (
+                    <div className="rounded-[var(--r-sm)] border border-amber-200 bg-amber-50 p-2">
+                      <p className="text-[11px] text-amber-700 sm:text-xs">
+                        {t(
+                          "panels.stationSidePanel.timeStepsDisabledByRange",
+                          { labels: timeStepLabels.join(", ") }
+                        )}
+                      </p>
                     </div>
+                  );
+                })()}
+              />
+            </>
+          )}
+        </div>
+
+        {/* Photo du capteur */}
+        <CollapsiblePanelSection
+          title={t("panels.microSidePanel.sensorAlt", {
+            model:
+              selectedStation.sensorModel ||
+              t("panels.microSidePanel.sensorFallback"),
+          })}
+          defaultOpen={false}
+          storageKey="micro-photo"
+        >
+          <div className="overflow-hidden rounded-[var(--r-md)]">
+            {getSensorModelImage(selectedStation.sensorModel) ? (
+              <div className="relative w-full aspect-video">
+                <img
+                  src={getSensorModelImage(selectedStation.sensorModel)!}
+                  alt={t("panels.microSidePanel.sensorAlt", {
+                    model: selectedStation.sensorModel || "AtmoMicro",
+                  })}
+                  className="w-full h-full object-cover"
+                  onError={(e) => {
+                    // Masquer l'image si elle ne se charge pas
+                    (e.target as HTMLImageElement).style.display = "none";
+                  }}
+                />
+                {selectedStation.sensorModel && (
+                  <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/70 to-transparent p-2">
+                    <p className="text-white text-xs sm:text-sm font-medium">
+                      {t("tooltip.model")} {selectedStation.sensorModel}
+                    </p>
                   </div>
-                  <a
-                    href={ATMOMICRO_DISCOVER_URL}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="mt-3 w-full bg-[#4271B3] hover:bg-[#325a96] text-white font-medium py-2 px-3 rounded-md transition-colors flex items-center justify-center text-xs sm:text-sm"
+                )}
+              </div>
+            ) : (
+              <div className="w-full aspect-video bg-gradient-to-br from-blue-50 to-blue-100 flex items-center justify-center">
+                <div className="text-center">
+                  <svg
+                    className="w-12 h-12 text-blue-400 mx-auto mb-2"
+                    fill="none"
+                    stroke="currentColor"
+                    viewBox="0 0 24 24"
                   >
-                    {t("panels.microSidePanel.buttonDiscover")}
-                  </a>
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={1.5}
+                      d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z"
+                    />
+                  </svg>
+                  <p className="text-blue-600 text-xs font-medium">
+                    {selectedStation.sensorModel ||
+                      t("panels.microSidePanel.sensorFallback")}
+                  </p>
                 </div>
               </div>
             )}
           </div>
-        )}
-      </div>
+        </CollapsiblePanelSection>
+
+        {/* Encart Informations */}
+        <CollapsiblePanelSection
+          title={t("panels.microSidePanel.infoCardTitle")}
+          defaultOpen={false}
+          storageKey="micro-infos"
+        >
+          <div className="space-y-2">
+            <div className="flex items-start">
+              <div className="flex-shrink-0 w-1.5 h-1.5 rounded-full bg-blue-500 mt-1.5 mr-2"></div>
+              <div className="flex-1">
+                <p className="text-xs text-[color:var(--fg-muted)]">
+                  {t("panels.microSidePanel.infoCardComingSoon")}
+                </p>
+              </div>
+            </div>
+          </div>
+          <a
+            href={ATMOMICRO_DISCOVER_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-3 flex min-h-11 w-full items-center justify-center rounded-[var(--r-sm)] bg-[#4271B3] px-3 text-xs font-medium text-white transition-colors hover:bg-[#325a96] sm:text-sm"
+          >
+            {t("panels.microSidePanel.buttonDiscover")}
+          </a>
+        </CollapsiblePanelSection>
+      </SidePanelShell>
     );
   };
 
-  if (!isOpen || !selectedStation) {
+  if (!selectedStation) {
     return null;
   }
 
-  // Si on anime la sortie ET que panelSize est "hidden", rendre via portal
-  // Cela permet de sortir le panel du conteneur flex pour que la carte se redimensionne immédiatement
-  if (isAnimatingOut && currentPanelSize === "hidden") {
-    return createPortal(renderPanelContent(), document.body);
-  }
-
-  // Si le panel est "hidden" et qu'on n'anime pas, ne rien rendre
-  if (currentPanelSize === "hidden") {
-    return null;
-  }
-
-  // Sinon, rendre normalement dans le conteneur flex
+  // Le montage, l'animation de sortie et son portail appartiennent
+  // désormais à SidePanelShell : il ne reste que la garde sur les données.
   return renderPanelContent();
 };
 

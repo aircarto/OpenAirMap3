@@ -1,31 +1,7 @@
 import type { DriveStep } from "driver.js";
 import type { TFunction } from "i18next";
 import { TOUR_SELECTORS } from "./types";
-
-const getVisibleTourElement = (selector: string): Element | undefined => {
-  const elements = document.querySelectorAll(selector);
-  for (const element of elements) {
-    if (!(element instanceof HTMLElement)) {
-      continue;
-    }
-
-    const isDisabled =
-      element.hasAttribute("disabled") ||
-      element.getAttribute("aria-disabled") === "true" ||
-      element.closest("[disabled]") !== null;
-
-    if (isDisabled) {
-      continue;
-    }
-
-    const rect = element.getBoundingClientRect();
-    if (rect.width > 0 && rect.height > 0) {
-      return element;
-    }
-  }
-
-  return elements[0] ?? undefined;
-};
+import { getVisibleTourElement } from "./tourDom";
 
 const waitForTourElement = (
   selector: string,
@@ -56,77 +32,43 @@ const waitForTourElement = (
 
 export const buildHistoricalModeTourSteps = (t: TFunction): DriveStep[] => [
   {
-    element: () => getVisibleTourElement(TOUR_SELECTORS.historicalToggle),
-    popover: {
-      title: t("tour.historical.step1.title"),
-      description: t("tour.historical.step1.description"),
-      side: "bottom",
-      align: "start",
-      showButtons: ["close"],
-      popoverClass: "openairmap-tour-popover",
-    },
-    disableActiveInteraction: false,
-  },
-  {
-    element: () => getVisibleTourElement(TOUR_SELECTORS.historicalToggle),
-    popover: {
-      title: t("tour.historical.step2.title"),
-      description: t("tour.historical.step2.description"),
-      side: "bottom",
-      align: "start",
-      showButtons: ["close"],
-      popoverClass: "openairmap-tour-popover",
-    },
-    disableActiveInteraction: false,
-  },
-  {
-    element: TOUR_SELECTORS.historicalDatePanel,
+    element: () => getVisibleTourElement(TOUR_SELECTORS.mapTimebar),
     onHighlightStarted: (element, _step, { driver }) => {
       if (element) {
         return;
       }
 
-      waitForTourElement(TOUR_SELECTORS.historicalDatePanel)
+      waitForTourElement(TOUR_SELECTORS.mapTimebar)
         .then(() => driver.refresh())
         .catch(() => driver.destroy());
     },
     popover: {
-      title: t("tour.historical.step3.title"),
-      description: t("tour.historical.step3.description"),
-      side: "left",
-      align: "start",
+      title: t("tour.historical.step1.title"),
+      description: t("tour.historical.step1.description"),
+      side: "top",
+      align: "center",
       showButtons: ["next", "close"],
       popoverClass: "openairmap-tour-popover",
     },
   },
   {
-    element: TOUR_SELECTORS.historicalLoadData,
+    element: () => getVisibleTourElement(TOUR_SELECTORS.mapTimebarPlay),
     popover: {
-      title: t("tour.historical.step4.title"),
-      description: t("tour.historical.step4.description"),
+      title: t("tour.historical.step2.title"),
+      description: t("tour.historical.step2.description"),
       side: "top",
-      align: "center",
-      showButtons: ["close"],
+      align: "end",
+      showButtons: ["next", "close"],
       popoverClass: "openairmap-tour-popover",
     },
-    disableActiveInteraction: false,
   },
   {
-    element: TOUR_SELECTORS.historicalPlayback,
-    onHighlightStarted: (element, _step, { driver }) => {
-      if (element) {
-        return;
-      }
-
-      waitForTourElement(TOUR_SELECTORS.historicalPlayback)
-        .then(() => driver.refresh())
-        .catch(() => driver.destroy());
-    },
+    element: () => getVisibleTourElement(TOUR_SELECTORS.mapTimebarPeriod),
     popover: {
-      title: t("tour.historical.step5.title"),
-      description: t("tour.historical.step5.description"),
-      side: "left",
-      align: "start",
+      title: t("tour.historical.step3.title"),
+      description: t("tour.historical.step3.description"),
+      side: "top",
+      align: "end",
       showButtons: ["close"],
       doneBtnText: t("tour.common.done"),
       popoverClass: "openairmap-tour-popover",

@@ -35,7 +35,12 @@
     "so2": "SO₂",
     "o3": "O₃",
     "bruit": "الضجيج",
-    "noAvailable": "لا يوجد ملوث متاح"
+    "noAvailable": "لا يوجد ملوث متاح",
+    "categories": {
+      "polluant": "ملوث",
+      "bruit": "ضجيج",
+      "chaleur": "حرارة"
+    }
   },
   "quality": {
     "noData": "لا توجد بيانات",
@@ -52,7 +57,10 @@
     "concentrationLabel": "التركيز ({{unit}})",
     "modelingSuffix": "(نموذج)",
     "rawSuffix": "(خام)",
-    "correctedSuffix": "(مصحح)"
+    "correctedSuffix": "(مصحح)",
+    "n1Suffix": "(تصحيح المستوى 1)",
+    "n2Suffix": "(تصحيح المستوى 2)",
+    "thresholdLegendAria": "عتبات الجودة ({{unit}})"
   },
   "controls": {
     "pollutant": "الملوث",
@@ -62,9 +70,6 @@
     "modelingUnavailable": "النمذجة (غير متاحة)",
     "modelingVent": "الرياح",
     "modelingPollutant": "النمذجة",
-    "specialSources": "مصادر خاصة",
-    "specialSourcesAria": "مصادر خاصة (SignalAir، MobileAir)",
-    "specialSourcesMenuLabel": "الإبلاغات والجوال",
     "openSignalAir": "فتح SignalAir",
     "openMobileAir": "فتح MobileAir",
     "mode": "الوضع",
@@ -79,6 +84,10 @@
     "sourceAtmoRef": "محطات مرجعية AtmoSud",
     "sourceAtmoMicro": "مقاييس AtmoSud المؤهلة",
     "sourceCommunautaire": "مقاييس مجتمعية أخرى",
+    "sourceGroupCount": "{{selected}}/{{total}}",
+    "sourceSignalements": "تقارير المجتمع",
+    "disableSignalAir": "تعطيل SignalAir",
+    "disableMobileAir": "تعطيل MobileAir",
     "historicalMode": "الوضع التاريخي",
     "historicalModeUnavailable": "الوضع التاريخي (غير متاح)",
     "historicalModeActivate": "تفعيل الوضع التاريخي",
@@ -86,14 +95,23 @@
     "historicalModeUnavailableTooltip": "الوضع التاريخي متاح فقط لخطوات 15 دقيقة وساعة ويوم",
     "autoRefresh": "تحديث تلقائي",
     "period": "الفترة:",
+    "mobilityModePeriod": "قياس أثناء التنقل",
+    "mobilityModeHint": "وضع القياس أثناء التنقل: القياسات الأخرى مخفية لتجنب خلط الأزمنة. انقر على مصدر للخروج من هذا الوضع.",
     "advancedOptions": "خيارات متقدمة",
     "advancedOptionsShort": "خيارات",
     "modelingAzur": "نموذج AZUR",
     "modelingAzurDescription": "عرض توقعات النمذجة على الرسم البياني",
     "rawData": "البيانات الخام",
     "rawDataDescription": "عرض البيانات غير المصححة على الرسم البياني",
+    "correctionLevels": "تفاصيل مستويات التصحيح",
+    "correctionLevelsDescription": "عرض الخام وتصحيح المستوى 1 وتصحيح المستوى 2 على الرسم البياني",
     "thresholdBackgroundDisabled": "العتبات معطلة",
-    "thresholdBackgroundDisabledDescription": "إخفاء الخلفية الملونة حسب العتبة (موصى به للمصابين بعمى الألوان)"
+    "thresholdBackgroundDisabledDescription": "إخفاء الخلفية الملونة حسب العتبة (موصى به للمصابين بعمى الألوان)",
+    "specialSourcesActive": "مصدر واحد نشط على الأقل",
+    "visibleOnMap": "مرئي على الخريطة",
+    "hiddenOnMap": "مخفي على الخريطة",
+    "active": "نشط",
+    "inactive": "غير نشط"
   },
   "historical": {
     "periodLabel": "تاريخي",
@@ -198,15 +216,11 @@
     "showStats": "عرض إحصائيات مفصلة",
     "closeSignalAirMessage": "إغلاق رسالة SignalAir",
     "openSignalAirPanel": "إعادة فتح لوحة SignalAir",
-    "openSignalAirSelection": "إعادة فتح لوحة اختيار SignalAir",
     "openMobileAirPanel": "إعادة فتح لوحة MobileAir (التفاصيل)",
-    "openMobileAirSelection": "إعادة فتح لوحة اختيار MobileAir",
     "hideSignalAir": "إخفاء بيانات SignalAir",
     "showSignalAir": "عرض بيانات SignalAir",
     "hideMobileAir": "إخفاء بيانات MobileAir",
     "showMobileAir": "عرض بيانات MobileAir",
-    "hideSignalAirAria": "إخفاء SignalAir",
-    "showSignalAirAria": "عرض SignalAir",
     "hideMobileAirAria": "إخفاء MobileAir",
     "showMobileAirAria": "عرض MobileAir",
     "openComparisonPanel": "إعادة فتح لوحة المقارنة",
@@ -243,7 +257,26 @@
     "exporting": "جاري التصدير...",
     "exportPNG": "تصدير كـ PNG",
     "exportCSV": "تصدير كـ CSV",
+    "deviceLocations": {
+      "title": "مواقع المستشعر",
+      "addressSource": "العناوين: Base Adresse Nationale (IGN)",
+      "count": "{{count}} مواقع",
+      "currentBadge": "الحالي",
+      "influence": "التأثير: {{value}}",
+      "centerOnMap": "عرض على الخريطة",
+      "loadPeriod": "تحميل هذه الفترة",
+      "pastLocationMarker": "الموقع السابق · {{label}}"
+    },
     "microSidePanel": {
+      "correctionLevelsInfo": {
+        "label": "كيف تتم هذه التصحيحات؟",
+        "buttonAria": "معرفة المزيد عن مستويات التصحيح",
+        "title": "مستويات التصحيح",
+        "level1Title": "تصحيح المستوى 1",
+        "level1Body": "",
+        "level2Title": "تصحيح المستوى 2",
+        "level2Body": ""
+      },
       "sourceLabel": "مقياس مصغر مؤهل AtmoSud",
       "temporalEvolutionAtmoMicro": "التطور الزمني",
       "pollutantsLabel": "الملوثات المعروضة",
@@ -273,15 +306,8 @@
     "signalAirSelection": {
       "title": "اختيار SignalAir",
       "reopenButtonTooltip": "زر SignalAir لإعادة فتح اللوحة",
-      "typesTitle": "أنواع التقارير ({{selected}}/{{total}})",
-      "selectAll": "تحديد الكل",
-      "deselectAll": "إلغاء تحديد الكل",
-      "periodTitle": "فترة التحليل",
       "loadReports": "تحميل التقارير",
-      "selectAtLeastOne": "حدد نوع تقرير واحد على الأقل للتحميل.",
-      "reportsOnMap_one": "{{count}} تقرير معروض على الخريطة",
-      "reportsOnMap_other": "{{count}} تقارير معروضة على الخريطة",
-      "markerAlt": "علامة {{type}}",
+      "selectAtLeastOne": "حدد نوعًا واحدًا على الأقل من البلاغات.",
       "types": {
         "odeur": {
           "label": "الروائح",
@@ -310,7 +336,9 @@
         "quickRangeLast2Days": "آخر يومين",
         "quickRangeLastWeek": "آخر أسبوع",
         "quickRangeLastMonth": "آخر شهر"
-      }
+      },
+      "incompatibleTimeStep": "متاح فقط لـ 15 دقيقة أو ساعة أو يوم.",
+      "incompatibleTimeStepToast": "تم تعطيل SignalAir: اختر الخطوة 15 دقيقة أو ساعة أو يوم."
     },
     "signalAirDetail": {
       "defaultReportName": "تقرير SignalAir",
@@ -347,36 +375,66 @@
     "mobileAirSelection": {
       "title": "اختيار MobileAir",
       "reopenButtonTooltip": "الزر الأخضر لإعادة فتح اللوحة",
-      "selectionLimitTitle": "حد الاختيار",
-      "selectionLimitDescription": "لحماية واجهة Air Carto، يمكنك اختيار مقياس MobileAir واحد فقط في كل مرة.",
-      "selectionLimitTip": "نصيحة: اختر مقياساً، حلل بياناته، ثم غيّر المقياس عند الحاجة.",
-      "pollutantNotSupportedTitle": "الملوث غير مدعوم من MobileAir",
-      "pollutantNotSupportedDescription": "الملوث {{pollutant}} لا يمكن تحليله بمقاييس MobileAir.",
-      "supportedPollutantsLabel": "الملوثات المدعومة من MobileAir:",
-      "periodTitle": "فترة التحليل",
+      "selectionLimitDescription": "لحماية واجهة Air Carto، يمكنك اختيار حتى {{max}} مقاييس MobileAir في كل مرة.",
       "sensorsAvailable": "المقاييس المتاحة ({{count}})",
       "deselect": "إلغاء التحديد",
       "loadError": "خطأ في تحميل المقاييس",
-      "selectSensorRequired": "يرجى اختيار مقياس",
-      "lastActivity": "آخر نشاط: {{value}}",
-      "wifiSignal": "إشارة الواي فاي: {{value}} dBm",
-      "selectSensor": "اختر مقياساً",
+      "selectSensor": "حدد مقياسًا واحدًا على الأقل",
       "loadSensorRoute": "تحميل مسار المقياس {{sensorId}}",
-      "sensorSelected": "المقياس {{sensorId}} محدد",
       "statusConnected": "متصل",
-      "statusRecent": "حديث",
       "statusInactive": "غير نشط",
-      "lastSeenDays_one": "منذ {{count}} يوم",
-      "lastSeenDays_other": "منذ {{count}} أيام",
-      "lastSeenHours_one": "منذ {{count}} ساعة",
-      "lastSeenHours_other": "منذ {{count}} ساعة",
+      "lastActivity": "آخر نشاط: {{value}}",
+      "statusRecent": "حديث",
+      "lastSeenNow": "الآن",
       "lastSeenMinutes_one": "منذ {{count}} دقيقة",
       "lastSeenMinutes_other": "منذ {{count}} دقيقة",
-      "lastSeenNow": "الآن"
+      "lastSeenHours_one": "منذ {{count}} ساعة",
+      "lastSeenHours_other": "منذ {{count}} ساعة",
+      "lastSeenDays_one": "منذ {{count}} يوم",
+      "lastSeenDays_other": "منذ {{count}} أيام",
+      "searchPlaceholder": "البحث عن مستشعر…",
+      "noSearchResults": "لا يوجد مستشعر يطابق « {{query}} »",
+      "selectionCounter": "{{count}} / {{max}} محدد",
+      "loadedHint": "{{count}}/{{max}}",
+      "loadingSensors": "جاري تحميل المسارات…",
+      "loadSensorsRoutes": "تحميل {{count}} مسارات",
+      "liveToggle": "Live (Scan)",
+      "liveScanOnlyHint": "MobileAir live is only available on the Scan time step.",
+      "liveMobilityHint": "Live is disabled in mobility measurement mode.",
+      "liveLoading": "Looking for live MobileAir sensors…",
+      "liveEmpty": "No geolocated live MobileAir right now (15 min window).",
+      "liveReady": "{{count}} live MobileAir on the map."
+    },
+    "mobileAirManage": {
+      "panelTitle": "مسارات MobileAir",
+      "title": "المقاييس المحمّلة ({{count}})",
+      "expandSensor": "توسيع {{sensorId}}",
+      "hideSensor": "إخفاء {{sensorId}} على الخريطة",
+      "showSensor": "إظهار {{sensorId}} على الخريطة",
+      "removeSensor": "إزالة {{sensorId}}",
+      "periodLabel": "الفترة",
+      "applyPeriod": "تطبيق الفترة",
+      "sessionsOnMap": "الجلسات ({{count}})",
+      "noSessions": "لا توجد جلسات في هذه الفترة",
+      "sensorError": "فشل تحميل هذا المقياس",
+      "selectSessionHint": "حدد جلسة لعرض التفاصيل",
+      "status": {
+        "idle": "انتظار",
+        "loading": "تحميل",
+        "ready": "جاهز",
+        "error": "خطأ"
+      },
+      "selectAllSessions": "إظهار الكل",
+      "selectNoSessions": "إخفاء الكل",
+      "onMapCount": "{{count}}/{{total}} على الخريطة",
+      "showSessionOnMap": "إظهار الجلسة {{sessionId}} على الخريطة",
+      "hideSessionOnMap": "إخفاء الجلسة {{sessionId}} على الخريطة",
+      "showSessionInChart": "عرض الجلسة {{sessionId}} في الرسم البياني",
+      "sessionsHint": "انقر على جلسة لعرضها في الرسم البياني؛ العين تُظهرها أو تُخفيها على الخريطة.",
+      "inChartBadge": "في الرسم البياني",
+      "chartFocusAnnouncement": "الرسم البياني: الجلسة {{sessionId}}"
     },
     "mobileAirDetail": {
-      "sessionTitle": "الجلسة {{sessionId}}",
-      "sensorLabel": "المقياس {{sensorId}}",
       "pollutantsDisplayed": "الملوثات المعروضة ({{count}})",
       "sessionsAvailable": "الجلسات المتاحة ({{count}})",
       "sessionLabel": "الجلسة {{sessionId}}",
@@ -403,7 +461,12 @@
       "maximum": "الحد الأقصى",
       "minimum": "الحد الأدنى",
       "durationMin": "{{count}} د",
-      "durationHrMin": "{{hours}}س {{minutes}}د"
+      "durationHrMin": "{{hours}}س {{minutes}}د",
+      "reportsTitle": "Reports ({{count}})",
+      "showPhoto": "Show photo",
+      "hidePhoto": "Hide photo",
+      "photoAlt": "Report photo",
+      "modeLabel": "Mode:"
     },
     "purpleAirSidePanel": {
       "sensorLabel": "مقياس PurpleAir #{{id}}",
@@ -456,6 +519,9 @@
       "rawData": "البيانات الخام",
       "scanModeTitle": "وضع المسح – دقات زمنية متغيرة",
       "scanModeDescription": "كل مصدر يعرض دقته الفعلية: المحطات المرجعية كل 15 دقيقة، المقاييس المصغرة بين 1 و5 دقائق حسب المقياس. الاختلافات في كثافة النقاط طبيعية.",
+      "loadError": "تعذّر تحميل بيانات المقارنة. غيّر الفترة أو الملوّث لإعادة المحاولة.",
+      "partialLoadWarning": "البيانات غير متوفرة لـ: {{stations}}. يتم عرض المحطات الأخرى.",
+      "stationDataUnavailable": "البيانات غير متوفرة",
       "timeStepScan": "مسح",
       "timeStep15min": "15د",
       "timeStep1h": "1س",
@@ -575,6 +641,7 @@
       "intro": "معلومات قانونية تتعلق بتطبيق {{app}}.",
       "editorTitle": "الناشر",
       "editorText": "تطبيق {{app}} تصدره {{organization}}، المرصد الإقليمي لجودة الهواء في منطقة جنوب بروفانس-ألب-كوت دازور، المعتمد من وزارة التحول البيئي الفرنسية.",
+      "editorTextGeneric": "تطبيق {{app}} تصدره {{organization}}.",
       "legalFormLabel": "الشكل القانوني",
       "siretLabel": "SIRET",
       "vatLabel": "رقم ضريبة القيمة المضافة",
@@ -584,6 +651,7 @@
       "publicationTitle": "مدير النشر",
       "hostingTitle": "الاستضافة",
       "hostingText": "يُستضاف الموقع بواسطة {{organization}} على Cloud XPR من Free Pro.",
+      "hostingTextGeneric": "يُستضاف الموقع بواسطة {{hosting}}.",
       "rcsLabel": "مسجّل في RCS في",
       "shareCapitalLabel": "رأس المال",
       "phoneLabel": "الهاتف",
@@ -595,8 +663,18 @@
       "openSourceText": "OpenAirMap مشروع مفتوح المصدر من AirCarto وAtmoSud. يمكن الاطلاع على الشيفرة المصدرية وإعادة استخدامها وفق شروط ترخيصها. تبقى البيانات المعروضة على الخريطة ملكاً لمزوّديها وتخضع لشروط استخدامهم.",
       "personalDataTitle": "البيانات الشخصية",
       "personalDataText": "لا يوفّر OpenAirMap حسابات مستخدمين. قد تُستخدم ملفات تعريف ارتباط أو أدوات تتبع تقنية (لا سيما لقياس الجمهور عبر Matomo) لضمان حسن التشغيل وتحسين الخدمة.",
-      "privacyPolicyLink": "سياسة الخصوصية لدى AtmoSud"
-    }
+      "privacyPolicyLink": "سياسة الخصوصية لدى AtmoSud",
+      "roles": {
+        "president": "الرئيس",
+        "generalDirector": "المدير العام"
+      }
+    },
+    "tourTitle": "البدء",
+    "tourText": "أعد تشغيل الجولة الإرشادية لاكتشاف عناصر التحكم في الخريطة ومصادر البيانات والوضع التاريخي.",
+    "newsTitle": "ما الجديد؟",
+    "newsText": "اطّلع على آخر التحديثات في OpenAirMap.",
+    "newsButton": "عرض المستجدات",
+    "newsUnseen": "مستجدات غير مقروءة: {{count}}"
   },
   "tooltip": {
     "model": "النموذج:",
@@ -679,7 +757,8 @@
     "effisBurnedAreas_few": "{{count}} مناطق محروقة",
     "effisBurnedAreas_many": "{{count}} منطقة محروقة",
     "effisBurnedAreas_other": "{{count}} منطقة محروقة",
-    "effisBurnedTotal": "{{hectares}} هكتار"
+    "effisBurnedTotal": "{{hectares}} هكتار",
+    "periodAria": "الفترة: {{period}}"
   },
   "baseLayer": {
     "title": "الخريطة الأساسية",
@@ -714,7 +793,13 @@
     "fireLegendPowerUnit": "ميغاواط (مقياس لوغاريتمي)",
     "fireLegendMaskNote": "يتم استبعاد مصادر الحرارة الدائمة (الشعلات الصناعية، صناعة الصلب): {{count}} منطقة رُصدت في {{days}} أيام مختلفة على الأقل خلال 12 شهرًا.",
     "fireLegendBurnedArea": "المحيط المحروق",
-    "fireLegendBurnedNote": "محيطات مرسومة بواسطة MODIS. قد يستغرق ظهور حريق حديث عدة أيام."
+    "fireLegendBurnedNote": "محيطات مرسومة بواسطة MODIS. قد يستغرق ظهور حريق حديث عدة أيام.",
+    "groupModeling": "النمذجة",
+    "groupFire": "الحرائق",
+    "groupBaseMap": "خلفية الخريطة",
+    "boats": "القوارب",
+    "planes": "الطائرات",
+    "groupTraffic": "حركة المرور"
   },
   "toast": {
     "sourceUnavailable": "{{name}} غير متاح",
@@ -727,7 +812,9 @@
     "firstSourceAvailableOnlyIn": "{{name}} متاح فقط في: {{steps}}.",
     "disableIncompatibleSources": "تعطيل المصادر غير المتوافقة",
     "sourceUnavailableShort": "المصدر غير متاح",
-    "changeTimeStep": "تغيير الخطوة الزمنية"
+    "changeTimeStep": "تغيير الخطوة الزمنية",
+    "mobilityModeTitle": "وضع القياس أثناء التنقل",
+    "mobilityModeDescription": "القياسات الأخرى مخفية لتجنب خلط الأزمنة."
   },
   "tour": {
     "common": {
@@ -740,16 +827,16 @@
     },
     "historical": {
       "step1": {
-        "title": "اكتشاف الوضع التاريخي",
-        "description": "يتيح هذا الوضع إعادة عرض جودة الهواء لفترة سابقة. وهو متاح فقط لخطوات 15 دقيقة والساعة واليوم."
+        "title": "Time bar",
+        "description": "The bar at the bottom of the map lets you explore past measurements. It is available for 15-minute, hourly and daily time steps. “Now” returns to live data."
       },
       "step2": {
-        "title": "تفعيل الوضع التاريخي",
-        "description": "انقر على هذا الزر لتفعيل الوضع. سيتم استبدال العلامات الحالية ببيانات الفترة المحددة."
+        "title": "Browse time",
+        "description": "Drag the slider, use play/pause and speed, or the arrows, to change slots. Each tick reloads measurements for that instant."
       },
       "step3": {
-        "title": "اختيار فترة",
-        "description": "حدد تاريخ البداية والنهاية. المصادر AtmoRef وAtmoMicro وNebuleAir مدعومة. تعتمد المدة القصوى على الخطوة الزمنية (7 أيام لـ 15 دقيقة، 30 يومًا بالساعة)."
+        "title": "Go to a date",
+        "description": "Pick a date in the calendar (including pollution episodes) to jump there. Station charts open on this window, with a cursor on the current instant."
       },
       "step4": {
         "title": "تحميل البيانات",
@@ -785,6 +872,354 @@
         "title": "وسيلة الإيضاح",
         "description": "مرر الفأرة فوق مختلف المستويات للتعرف على التركيزات المرتبطة بها"
       }
+    }
+  },
+  "auth": {
+    "login": "تسجيل الدخول",
+    "loginCaption": "Auth",
+    "loginHint": "تسجيل الدخول عبر Keycloak AtmoSud — يفتح بيانات microspot الموسّعة",
+    "logout": "تسجيل الخروج",
+    "loading": "جارٍ التحقق من الجلسة…",
+    "signedIn": "متصل",
+    "signedInCaption": "OK",
+    "account": "الحساب {{name}}",
+    "privilegedHint": "بيانات microspot الموسّعة مفعّلة (حملات غير معروضة، قياسات غير صالحة)."
+  },
+  "rail": {
+    "regionLabel": "عناصر التحكم بالخريطة",
+    "toolbarLabel": "شريط أدوات الخريطة",
+    "groupData": "البيانات",
+    "groupLayers": "الطبقات",
+    "groupTime": "الزمن",
+    "groupPanels": "اللوحات",
+    "frozenDuringPlayback": "عناصر التحكم غير متاحة أثناء التشغيل التاريخي",
+    "caption": {
+      "sources_one": "{{count}} مصدر",
+      "sources_other": "{{count}} مصادر",
+      "modeling": "نمذجة",
+      "modelingOff": "—",
+      "baseLayer": "خلفية",
+      "historical": "تاريخ"
+    },
+    "groupUtilities": "أدوات",
+    "groupBaseLayer": "خلفية الخريطة",
+    "groupModes": "الأنماط",
+    "brandWebsite": "موقع {{organization}}",
+    "campaigns": "Campaigns",
+    "campaignsCaption": "Camp."
+  },
+  "timeBar": {
+    "now": "الآن",
+    "live": "مباشر",
+    "past": "الماضي",
+    "forecast": "توقّع",
+    "goTo": "الانتقال إلى…",
+    "goToTitle": "الانتقال إلى تاريخ",
+    "previous": "الفاصل السابق",
+    "next": "الفاصل التالي",
+    "slider": "الموضع الزمني",
+    "azurUnavailable": "نمذجة Azur متاحة فقط لآخر 24 ساعة، بالإضافة إلى 24 ساعة من التوقعات.",
+    "regionLabel": "التنقّل الزمني",
+    "date": "التاريخ",
+    "play": "تشغيل",
+    "pause": "إيقاف مؤقت",
+    "speed": "{{value}}×",
+    "speedLabel": "سرعة التشغيل",
+    "speedMenu": "سرعة التشغيل: {{value}}×",
+    "reducedMotionPlay": "تم تقليل التشغيل التلقائي: هذا الزر يتقدم خطوة واحدة.",
+    "period": "Period",
+    "periodTitle": "Choose a period",
+    "periodStart": "From",
+    "periodEnd": "To",
+    "periodApply": "Apply",
+    "periodClear": "Clear",
+    "periodInvalidOrder": "Start date must be before end date.",
+    "periodLimitDays": "Maximum {{count}} days for this time step.",
+    "periodLimitMonths": "Maximum {{count}} months for this time step.",
+    "expandConfirm": "Extend the period until {{range}}?"
+  },
+  "pages": {
+    "about": {
+      "metaTitle": "حول",
+      "metaDescription": "اكتشف OpenAirMap، خريطة مفتوحة المصدر لجودة الهواء من AirCarto و AtmoSud.",
+      "backToMap": "العودة إلى الخريطة",
+      "ctaMap": "فتح الخريطة",
+      "ctaLegal": "إشعار قانوني"
+    },
+    "legal": {
+      "metaTitle": "إشعار قانوني",
+      "metaDescription": "الإشعار القانوني لهذه النسخة من OpenAirMap.",
+      "backToMap": "العودة إلى الخريطة",
+      "ctaMap": "فتح الخريطة",
+      "ctaAbout": "حول"
+    },
+    "campaigns": {
+      "metaTitle": "Microsensor campaigns",
+      "metaDescription": "Hourly data extraction for microsensor campaigns (restricted access)."
+    }
+  },
+  "mobileAir": {
+    "moving": {
+      "walk": "Walking",
+      "bike": "Bike",
+      "car": "Car",
+      "transit": "Public transport",
+      "fixed": "Fixed measurement",
+      "unknown": "Unknown mode"
+    },
+    "contextType": {
+      "fire": "Fire",
+      "industrial": "Industrial",
+      "traffic": "Traffic",
+      "neighbourhood": "Neighbourhood",
+      "works": "Works",
+      "cleaning": "Cleaning",
+      "cooking": "Cooking",
+      "meeting": "Gathering",
+      "fault": "Fault",
+      "other": "Other"
+    }
+  },
+  "campaigns": {
+    "title": "Microsensor campaigns",
+    "backToMap": "Back to map",
+    "loginRequired": "This page is for signed-in users. It extracts the full hourly data of a microsensor campaign.",
+    "authDisabled": "Sign-in is not configured on this instance: the Campaigns page is unavailable.",
+    "listError": "Unable to load campaigns",
+    "study": "Study",
+    "allStudies": "All studies",
+    "campaign": "Campaign",
+    "searchPlaceholder": "Search a campaign…",
+    "loadingList": "Loading campaigns…",
+    "noCampaign": "No campaign",
+    "deviceCount_one": "{{count}} sensor",
+    "deviceCount_other": "{{count}} sensors",
+    "pollutants": "Pollutants",
+    "period": "Period",
+    "hourly": "hourly",
+    "from": "From",
+    "to": "To (inclusive)",
+    "periodSource": {
+      "campaign": "Campaign date",
+      "oldestDevice": "Oldest sensor",
+      "lastDevice": "Last sensor end",
+      "today": "Today",
+      "none": "Not set: enter a date"
+    },
+    "earlierDevices": "Some sensors of this campaign have been measuring since {{date}}.",
+    "extendPeriod": "Extend the period",
+    "load": "Load data",
+    "cancel": "Cancel",
+    "plannedRequests_one": "{{count}} request planned",
+    "plannedRequests_other": "{{count}} requests planned",
+    "progress": "{{done}} / {{total}} requests · {{rows}} rows",
+    "aborted": "Loading cancelled: data already received remains available.",
+    "error": "Error while loading",
+    "sessionExpired": "Session expired: sign in again, then reload.",
+    "failures_one": "{{count}} chunk could not be loaded:",
+    "failures_other": "{{count}} chunks could not be loaded:",
+    "retryFailures": "Retry failed chunks",
+    "exportCsv": "Export CSV ({{rows}} rows)",
+    "exporting": "Preparing CSV… {{pct}}%",
+    "selectAll": "All",
+    "selectNone": "None",
+    "ongoing": "ongoing",
+    "rows_one": "{{count}} row",
+    "rows_other": "{{count}} rows",
+    "noData": "no data",
+    "mapLabel": "Map of campaign sites",
+    "chartLabel": "Hourly measurements chart",
+    "chartTitle": "Hourly measurements",
+    "chartPollutant": "Chart pollutant",
+    "chartHint": "Click or tick a location; hovering shows its curves temporarily.",
+    "chartLoading": "Loading…",
+    "chartEmpty": "Choose a campaign and load its data.",
+    "chartEmptySelection": "Select locations on the map or in the list.",
+    "sites": {
+      "title_one": "{{count}} location",
+      "title_other": "{{count}} locations",
+      "toExtract_one": "{{count}} to extract",
+      "toExtract_other": "{{count}} to extract",
+      "hintExtract": "Tick the locations to extract (you can also click them on the map).",
+      "hintShow": "Tick the locations to display; expand them to hide a sensor.",
+      "extract": "Extract {{name}}",
+      "show": "Show {{name}}",
+      "showDevice": "Show sensor {{name}}",
+      "undeclared": "undeclared position",
+      "discovered": "seen in measurements",
+      "resolving": "looking up address…"
+    }
+  },
+  "whatsNew": {
+    "title": "ما الجديد؟",
+    "intro": "آخر التحديثات في OpenAirMap.",
+    "version": "الإصدار {{version}}",
+    "upcoming": "الإصدار القادم",
+    "upcomingNote": "يظهر فقط في بيئة ما قبل الإنتاج، قبل النشر.",
+    "newBadge": "جديد",
+    "empty": "لا توجد مستجدات حاليًا.",
+    "close": "إغلاق المستجدات",
+    "gotIt": "فهمت",
+    "categories": {
+      "feature": "ميزة جديدة",
+      "improvement": "تحسين",
+      "fix": "تصحيح"
+    },
+    "entries": {
+      "nouvelle-interface": {
+        "title": "واجهة أُعيد تصميمها بالكامل",
+        "body": "أصبحت الإعدادات مجمّعة في الشريط الجانبي، ويتيح شريط زمني أسفل الخريطة العودة بالزمن أو اختيار فترة. يقدّمها لك الدليل التعليمي، ويمكنك إعادة تشغيله من «حول OpenAirMap»."
+      },
+      "mobileair-sessions": {
+        "title": "استكشاف أسهل لجلسات MobileAir",
+        "body": "لكل جلسة من جلسات المستشعر المتنقل، تُظهر أيقونة العين الجلسة على الخريطة أو تخفيها، وبالنقر على السطر تظهر في الرسم البياني."
+      },
+      "adresses-emplacements": {
+        "title": "مواقع المستشعرات مسمّاة باسم شارعها",
+        "body": "تُسمّى المواقع المتعاقبة للمستشعر الدقيق باسم أقرب شارع وبلدية، بدلًا من «الموقع A» و«الموقع B»."
+      },
+      "graphique-periodes-sans-mesure": {
+        "title": "الفترات بلا قياس ظاهرة في الرسوم البيانية",
+        "body": "عندما لا يقيس المستشعر الدقيق، ينقطع المنحنى بدلًا من الهبوط إلى الصفر."
+      },
+      "atmomicro-moyenne-journaliere": {
+        "title": "المتوسطات اليومية لأجهزة الاستشعار الدقيقة AtmoSud",
+        "body": "اختر الخطوة الزمنية «يوم» لعرض متوسط اليوم السابق الذي قاسته أجهزة الاستشعار الدقيقة AtmoSud."
+      },
+      "ancien-emplacement-capteur": {
+        "title": "المواقع السابقة على الخريطة",
+        "body": "في سجل مستشعر دقيق تم نقله، يضع زر «عرض على الخريطة» الآن علامة في الموقع الدقيق للموقع السابق، مع اسمه وتواريخه."
+      },
+      "capteurs-deplaces": {
+        "title": "سجل أجهزة الاستشعار التي نُقلت",
+        "body": "عندما يغيّر جهاز استشعار دقيق موقعه خلال الفترة، تُعرض مواقعه المختلفة في لوحة التفاصيل وتُحدَّد على الرسم البياني."
+      },
+      "signalair-durees": {
+        "title": "بلاغات SignalAir في توقيت أدق",
+        "body": "يبقى الإزعاج المُبلَّغ عنه ظاهرًا طوال مدته المصرَّح بها (أقل من ساعة، بضع ساعات، عدة أيام)."
+      }
+    }
+  },
+  "boats": {
+    "panel": {
+      "photoLoading": "البحث عن صورة…",
+      "photoCredit": "الصورة: ويكيميديا كومنز",
+      "navigationSection": "الملاحة",
+      "trailSection": "الرحلة المرصودة",
+      "identitySection": "الهوية",
+      "characteristicsSection": "الخصائص",
+      "externalLinks": "سجلات خارجية",
+      "externalLinksHint": "الصور والسجل الكامل للسفينة على المواقع المتخصصة:",
+      "centerOnMap": "توسيط الخريطة",
+      "navStatus": "الحالة",
+      "destination": "الوجهة",
+      "position": "الموقع",
+      "trailDistance": "المسافة المقطوعة",
+      "trailDuration": "مدة الرحلة",
+      "trailPoints": "النقاط المسجلة",
+      "imo": "رقم IMO",
+      "callsign": "نداء الراديو",
+      "flag": "العلم",
+      "aisClass": "فئة AIS",
+      "aisClassValue": "فئة",
+      "dimensions": "الأبعاد (ط × ع)",
+      "draught": "الغاطس"
+    },
+    "navStatus": {
+      "0": "في الطريق (محرك)",
+      "1": "راسية",
+      "2": "خارجة عن السيطرة",
+      "3": "مناورة محدودة",
+      "4": "مقيدة بالغاطس",
+      "5": "مربوطة بالرصيف",
+      "6": "جانحة",
+      "7": "تصطاد",
+      "8": "في الطريق (شراع)"
+    },
+    "loadingTracks": "جارٍ تحميل مواقع القوارب…",
+    "trackedCount_one": "قارب واحد متتبَّع",
+    "trackedCount_other": "{{count}} قوارب متتبَّعة",
+    "popup": {
+      "mmsi": "MMSI",
+      "type": "النوع",
+      "speed": "السرعة",
+      "course": "الاتجاه",
+      "lastUpdate": "آخر موقع",
+      "knots": "عقدة"
+    },
+    "types": {
+      "fishing": "صيد",
+      "special": "سفينة خدمات",
+      "pleasure": "نزهة / شراعي",
+      "highspeed": "مركبة عالية السرعة",
+      "passenger": "ركاب",
+      "cargo": "شحن",
+      "tanker": "ناقلة",
+      "other": "أخرى"
+    }
+  },
+  "zones": {
+    "panel": {
+      "activity": "النشاط",
+      "companySection": "الشركة",
+      "sector": "القطاع",
+      "since": "منذ",
+      "category": "الفئة",
+      "workforce": "عدد الموظفين",
+      "activities": "الأنشطة المصنّفة",
+      "aerialCredit": "منظر جوي © IGN",
+      "photoLoading": "البحث عن صورة…",
+      "photoCredit": "الصورة: ويكيبيديا",
+      "type": "النوع",
+      "codes": "الرموز (IATA/ICAO)",
+      "seuil": "التصنيف",
+      "regime": "النظام",
+      "commune": "البلدية",
+      "address": "العنوان",
+      "operator": "المشغّل",
+      "website": "الموقع",
+      "centerOnMap": "توسيط الخريطة"
+    },
+    "title": "المناطق",
+    "types": {
+      "airport": "المطارات",
+      "port": "الموانئ",
+      "seveso": "مواقع سيفيزو"
+    },
+    "kind": {
+      "airport": "مطار",
+      "port": "ميناء",
+      "seveso": "موقع سيفيزو"
+    }
+  },
+  "planes": {
+    "types": {
+      "airliner": "خطوط",
+      "jet": "طائرة أعمال",
+      "helicopter": "مروحية",
+      "light": "خفيفة / شراعية",
+      "other": "أخرى"
+    },
+    "panel": {
+      "photoCredit": "الصورة: airport-data.com",
+      "routeSection": "المسار",
+      "from": "المغادرة",
+      "to": "الوصول",
+      "owner": "المشغّل",
+      "photoLoading": "البحث عن صورة…",
+      "flightSection": "الرحلة الحالية",
+      "altitude": "الارتفاع",
+      "speed": "السرعة",
+      "heading": "الاتجاه",
+      "verticalRate": "معدل عمودي",
+      "squawk": "سكوّك",
+      "onGround": "على الأرض",
+      "identitySection": "الطائرة",
+      "callsign": "النداء",
+      "registration": "التسجيل",
+      "aircraft": "النوع",
+      "icao": "عنوان ICAO",
+      "centerOnMap": "توسيط الخريطة"
     }
   }
 }

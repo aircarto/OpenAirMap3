@@ -2,10 +2,8 @@ import { BaseDataService } from "./BaseDataService";
 import {
   MeasurementDevice,
   SensorCommunityDataPoint,
-  SensorCommunityResponse,
   SENSORCOMMUNITY_POLLUTANT_MAPPING,
   SENSORCOMMUNITY_POLLUTANT_REVERSE_MAPPING,
-  SENSORCOMMUNITY_TIMESTEP_MAPPING,
 } from "../types";
 import { getAirQualityLevel } from "../utils";
 import { pollutants } from "../constants/pollutants";

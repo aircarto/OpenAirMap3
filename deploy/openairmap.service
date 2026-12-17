@@ -1,0 +1,30 @@
+# OpenAirMap – unité systemd (standalone Next.js)
+# Copier vers /etc/systemd/system/openairmap.service puis :
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now openairmap
+
+[Unit]
+Description=OpenAirMap (Next.js standalone)
+After=network.target
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/webapps/openairmap
+EnvironmentFile=-/webapps/openairmap/.env
+Environment=NODE_ENV=production
+Environment=PORT=3000
+# localhost : n'écoute que sur la boucle locale (vérifier l'adresse avec ss -ltnp,
+# souvent [::1]). Ne PAS mettre 127.0.0.1 : pages FR en 307 vers localhost
+# (ou 500 derrière HTTPS), voir docs/DEPLOIEMENT_NEXT.md.
+Environment=HOSTNAME=localhost
+# Après `next build`, le serveur standalone est dans .next/standalone
+ExecStart=/usr/bin/node .next/standalone/server.js
+Restart=on-failure
+RestartSec=5
+# Limites raisonnables
+LimitNOFILE=65535
+
+[Install]
+WantedBy=multi-user.target

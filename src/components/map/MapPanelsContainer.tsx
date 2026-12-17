@@ -1,9 +1,10 @@
-import React from "react";
+import React, { Suspense, lazy } from "react";
 import {
   StationInfo,
   SignalAirReport,
   MobileAirRoute,
   MobileAirDataPoint,
+  CenterLocationRequest,
 } from "../../types";
 import StationSidePanel from "../panels/StationSidePanel";
 import MicroSidePanel from "../panels/MicroSidePanel";
@@ -11,24 +12,28 @@ import NebuleAirSidePanel from "../panels/NebuleAirSidePanel";
 import SensorCommunitySidePanel from "../panels/SensorCommunitySidePanel";
 import PurpleAirSidePanel from "../panels/PurpleAirSidePanel";
 import ComparisonSidePanel from "../panels/ComparisonSidePanel";
-import MobileAirSelectionPanel from "../panels/MobileAirSelectionPanel";
 import MobileAirDetailPanel from "../panels/MobileAirDetailPanel";
-import SignalAirSelectionPanel from "../panels/SignalAirSelectionPanel";
 import SignalAirDetailPanel from "../panels/SignalAirDetailPanel";
 import type { TimeRange } from "../../utils/historicalTimeRange";
+import { slotDataIsoFromLocalIso } from "../../utils/mapInstant";
+
+// Chargés à la demande : absents du téléchargement initial sur les déploiements
+// qui n'activent pas ces fonctionnalités.
+const BoatSidePanel = lazy(() => import("../panels/BoatSidePanel"));
+const PlaneSidePanel = lazy(() => import("../panels/PlaneSidePanel"));
+const ZoneDetailPanel = lazy(() => import("../panels/ZoneDetailPanel"));
 
 interface MapPanelsContainerProps {
   sidePanels: any;
   signalAir: any;
   mobileAir: any;
+  boats?: any;
+  planes?: any;
+  zones?: any;
+  onCenterOnBoat?: (boat: any) => void;
+  onCenterOnPlane?: (plane: any) => void;
+  onCenterOnZone?: (selection: any) => void;
   selectedPollutant: string;
-  signalAirSelectedTypes: string[];
-  signalAirPeriod: { startDate: string; endDate: string };
-  onSignalAirTypesChange: (types: string[]) => void;
-  onSignalAirPeriodChange: (startDate: string, endDate: string) => void;
-  isSignalAirLoading: boolean;
-  signalAirHasLoaded: boolean;
-  signalAirReportsCount: number;
   isComparisonPanelVisible: boolean;
   handleRemoveStationFromComparison: (stationId: string) => void;
   handleLoadComparisonData: (
@@ -55,20 +60,32 @@ interface MapPanelsContainerProps {
   historicalEndDate?: string;
   historicalTimeStep?: string;
   historicalPlaybackDate?: string;
+  selectedMobileAirSensors?: string[];
+  mobileAirSensorVisibility?: Record<string, boolean>;
+  mobileAirSensorStatus?: Record<string, string>;
+  mobileAirSensorPeriods?: Record<string, { startDate: string; endDate: string }>;
+  mobileAirDefaultPeriod?: { startDate: string; endDate: string };
+  onMobileAirSensorRemove?: (sensorId: string) => void;
+  onMobileAirSensorPeriodChange?: (
+    sensorId: string,
+    period: { startDate: string; endDate: string }
+  ) => void;
+  onMobileAirSensorVisibilityChange?: (sensorId: string, visible: boolean) => void;
+  /** Centre la carte sur lat/lon (localisations historiques AtmoMicro). */
+  onCenterLocation?: (request: CenterLocationRequest) => void;
 }
 
 const MapPanelsContainer: React.FC<MapPanelsContainerProps> = ({
   sidePanels,
   signalAir,
   mobileAir,
+  boats,
+  planes,
+  zones,
+  onCenterOnBoat,
+  onCenterOnPlane,
+  onCenterOnZone,
   selectedPollutant,
-  signalAirSelectedTypes,
-  signalAirPeriod,
-  onSignalAirTypesChange,
-  onSignalAirPeriodChange,
-  isSignalAirLoading,
-  signalAirHasLoaded,
-  signalAirReportsCount,
   isComparisonPanelVisible,
   handleRemoveStationFromComparison,
   handleLoadComparisonData,
@@ -78,6 +95,15 @@ const MapPanelsContainer: React.FC<MapPanelsContainerProps> = ({
   historicalEndDate,
   historicalTimeStep,
   historicalPlaybackDate,
+  selectedMobileAirSensors = [],
+  mobileAirSensorVisibility = {},
+  mobileAirSensorStatus = {},
+  mobileAirSensorPeriods = {},
+  mobileAirDefaultPeriod = { startDate: "", endDate: "" },
+  onMobileAirSensorRemove,
+  onMobileAirSensorPeriodChange,
+  onMobileAirSensorVisibilityChange,
+  onCenterLocation,
 }) => {
   const historicalMode =
     isHistoricalModeActive &&
@@ -88,7 +114,10 @@ const MapPanelsContainer: React.FC<MapPanelsContainerProps> = ({
           startDate: historicalStartDate,
           endDate: historicalEndDate,
           timeStep: historicalTimeStep,
-          currentDate: historicalPlaybackDate,
+          // Ligne de lecture sur la valeur du créneau (sa fin en 15 min / heure).
+          currentDate: historicalPlaybackDate
+            ? slotDataIsoFromLocalIso(historicalPlaybackDate, historicalTimeStep)
+            : undefined,
         }
       : null;
 
@@ -107,6 +136,8 @@ const MapPanelsContainer: React.FC<MapPanelsContainerProps> = ({
             onRemoveStation={handleRemoveStationFromComparison}
             onComparisonModeToggle={sidePanels.handleComparisonModeToggle}
             onLoadComparisonData={handleLoadComparisonData}
+            onCenterLocation={onCenterLocation}
+            historicalMode={historicalMode}
           />
         )}
 
@@ -141,6 +172,7 @@ const MapPanelsContainer: React.FC<MapPanelsContainerProps> = ({
             onComparisonModeToggle={sidePanels.handleComparisonModeToggle}
             isComparisonMode={sidePanels.comparisonState.isComparisonMode}
             historicalMode={historicalMode}
+            onCenterLocation={onCenterLocation}
           />
         )}
 
@@ -203,32 +235,38 @@ const MapPanelsContainer: React.FC<MapPanelsContainerProps> = ({
         onCenterMap={signalAir.handleCenterOnSignalAirReport}
       />
 
-      <SignalAirSelectionPanel
-        isOpen={signalAir.isSignalAirPanelOpen}
-        selectedPollutant={selectedPollutant}
-        selectedTypes={signalAirSelectedTypes}
-        period={signalAirPeriod}
-        onClose={signalAir.handleCloseSignalAirPanel}
-        onTypesChange={onSignalAirTypesChange}
-        onPeriodChange={onSignalAirPeriodChange}
-        onLoadReports={signalAir.handleSignalAirLoad}
-        onSizeChange={signalAir.handleSignalAirPanelSizeChange}
-        onHidden={signalAir.handleSignalAirPanelHidden}
-        panelSize={signalAir.signalAirPanelSize}
-        isLoading={isSignalAirLoading}
-        hasLoaded={signalAirHasLoaded}
-        reportsCount={signalAirReportsCount}
-      />
-
-      <MobileAirSelectionPanel
-        isOpen={mobileAir.isMobileAirSelectionPanelOpen}
-        initialPollutant={selectedPollutant}
-        onClose={mobileAir.handleCloseMobileAirSelectionPanel}
-        onHidden={() => mobileAir.handleMobileAirSelectionPanelSizeChange("hidden")}
-        onSizeChange={mobileAir.handleMobileAirSelectionPanelSizeChange}
-        panelSize={mobileAir.mobileAirSelectionPanelSize}
-        onSensorSelected={mobileAir.handleMobileAirSensorsSelected}
-      />
+      <Suspense fallback={null}>
+        {boats?.isBoatLayerEnabled && boats.selectedBoat && (
+          <BoatSidePanel
+            isOpen
+            boat={boats.selectedBoat}
+            onClose={boats.handleCloseBoatPanel}
+            onSizeChange={boats.setBoatPanelSize}
+            panelSize={boats.boatPanelSize}
+            onCenterMap={onCenterOnBoat}
+          />
+        )}
+        {planes?.isPlaneLayerEnabled && planes.selectedPlane && (
+          <PlaneSidePanel
+            isOpen
+            plane={planes.selectedPlane}
+            onClose={planes.handleClosePlanePanel}
+            onSizeChange={planes.setPlanePanelSize}
+            panelSize={planes.planePanelSize}
+            onCenterMap={onCenterOnPlane}
+          />
+        )}
+        {zones?.enabled && zones.selectedZone && (
+          <ZoneDetailPanel
+            isOpen
+            selection={zones.selectedZone}
+            onClose={zones.closePanel}
+            onSizeChange={zones.setPanelSize}
+            panelSize={zones.panelSize}
+            onCenterMap={onCenterOnZone}
+          />
+        )}
+      </Suspense>
 
       <MobileAirDetailPanel
         isOpen={mobileAir.isMobileAirDetailPanelOpen}
@@ -243,7 +281,25 @@ const MapPanelsContainer: React.FC<MapPanelsContainerProps> = ({
         panelSize={mobileAir.mobileAirDetailPanelSize}
         onPointHover={mobileAir.handleMobileAirPointHover}
         onPointHighlight={mobileAir.handleMobileAirPointHighlight}
-        onRouteSelect={mobileAir.openMobileAirDetailPanelForRoute}
+        onRouteSelect={mobileAir.showRouteInChart}
+        onRoutePreview={mobileAir.handleMobileAirRoutePreview}
+        loadedSensorIds={selectedMobileAirSensors}
+        sensorVisibility={mobileAirSensorVisibility}
+        sensorStatus={
+          mobileAirSensorStatus as Record<
+            string,
+            import("../../constants/mobileAir").MobileAirSensorStatus
+          >
+        }
+        sensorPeriods={mobileAirSensorPeriods}
+        defaultPeriod={mobileAirDefaultPeriod}
+        isSessionOnMap={mobileAir.isSessionOnMap}
+        onSensorVisibilityChange={onMobileAirSensorVisibilityChange}
+        onSensorRemove={onMobileAirSensorRemove}
+        onSensorPeriodChange={onMobileAirSensorPeriodChange}
+        onToggleSessionOnMap={mobileAir.toggleSessionOnMap}
+        onSetSensorSessionsVisible={mobileAir.setSensorSessionsVisible}
+        matchedReports={mobileAir.matchedReports ?? []}
       />
     </>
   );

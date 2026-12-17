@@ -1,10 +1,12 @@
 import React, { useRef, useEffect, useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { DomainConfig } from '../../config/domainConfig';
+import { DomainConfig, LegalRole } from '../../config/domainConfig';
+import { Link } from '../../i18n/navigation';
+import { getMarkerPath } from '../../utils';
+import TourReplayButton from '../tour/TourReplayButton';
 
 const FOCUSABLE_SELECTOR =
   'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
-import { getMarkerPath } from '../../utils';
 
 type TimeStepStatus = 'available' | 'limited' | 'unavailable';
 
@@ -121,19 +123,34 @@ interface InformationModalProps {
   isOpen: boolean;
   onClose: () => void;
   domainConfig: DomainConfig;
+  /** Ouvre la modale « Quoi de neuf » (section masquée si absent). */
+  onOpenWhatsNew?: () => void;
+  /** Nouveautés non vues, signalées sur le bouton. */
+  unseenNewsCount?: number;
 }
 
 const InformationModal: React.FC<InformationModalProps> = ({
   isOpen,
   onClose,
   domainConfig,
+  onOpenWhatsNew,
+  unseenNewsCount = 0,
 }) => {
   const { t } = useTranslation();
   const [view, setView] = useState<ModalView>('info');
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const previousActiveRef = useRef<HTMLElement | null>(null);
+  // `onClose` est souvent une fonction fléchée recréée à chaque rendu du
+  // parent : lue via une ref, elle ne relance pas l'effet clavier, dont le
+  // nettoyage rendait le focus à la page à chaque rafraîchissement des données.
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   const legal = domainConfig.legal;
+  const withRole = (name: string, role?: LegalRole) =>
+    role ? `${name}, ${t(`infoModal.legal.roles.${role}`)}` : name;
+  // Les formulations « observatoire agréé » et « Cloud XPR » ne valent que pour AtmoSud.
+  const isAtmoSudInstance = domainConfig.organization === 'AtmoSud';
 
   const getFocusables = useCallback(() => {
     if (!dialogRef.current) return [];
@@ -159,7 +176,7 @@ const InformationModal: React.FC<InformationModalProps> = ({
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (e.key !== 'Tab' || !dialogRef.current) return;
@@ -186,7 +203,7 @@ const InformationModal: React.FC<InformationModalProps> = ({
         previousActiveRef.current.focus({ preventScroll: true });
       }
     };
-  }, [isOpen, onClose, getFocusables]);
+  }, [isOpen, getFocusables]);
 
   if (!isOpen) {
     return null;
@@ -235,6 +252,70 @@ const InformationModal: React.FC<InformationModalProps> = ({
           />
         </div>
       </header>
+
+      <section className="rounded-xl border border-slate-200 bg-white px-6 py-5 text-sm text-slate-600 shadow-sm">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
+            <h3 className="text-base font-semibold text-slate-800">
+              {t('infoModal.tourTitle')}
+            </h3>
+            <p className="mt-1 leading-relaxed">
+              {t('infoModal.tourText')}
+            </p>
+          </div>
+          <TourReplayButton
+            tourId="app_overview"
+            renderTrigger={({ label, disabled, onReplay }) => (
+              <button
+                type="button"
+                data-testid="info-modal-tour-replay"
+                disabled={disabled}
+                onClick={() => {
+                  onClose();
+                  // Laisser la modale se démonter avant d'afficher le tour.
+                  requestAnimationFrame(() => onReplay());
+                }}
+                className="inline-flex shrink-0 items-center justify-center rounded-md border border-[#4271B3]/40 bg-white px-3 py-2 text-sm font-semibold text-[#325A96] shadow-sm transition hover:bg-[#4271B3]/10 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {label}
+              </button>
+            )}
+          />
+        </div>
+      </section>
+
+      {onOpenWhatsNew && (
+        <section className="rounded-xl border border-slate-200 bg-white px-6 py-5 text-sm text-slate-600 shadow-sm">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <h3 className="text-base font-semibold text-slate-800">
+                {t('infoModal.newsTitle')}
+              </h3>
+              <p className="mt-1 leading-relaxed">{t('infoModal.newsText')}</p>
+            </div>
+            <button
+              type="button"
+              data-testid="info-modal-whats-new"
+              onClick={() => {
+                onClose();
+                // Laisser la modale se démonter avant d'ouvrir la suivante.
+                requestAnimationFrame(() => onOpenWhatsNew());
+              }}
+              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-md border border-[#4271B3]/40 bg-white px-3 py-2 text-sm font-semibold text-[#325A96] shadow-sm transition hover:bg-[#4271B3]/10"
+            >
+              {t('infoModal.newsButton')}
+              {unseenNewsCount > 0 && (
+                <span
+                  className="inline-flex min-w-5 items-center justify-center rounded-full bg-[#4271B3] px-1.5 text-xs font-semibold text-white"
+                  aria-label={t('infoModal.newsUnseen', { count: unseenNewsCount })}
+                >
+                  {unseenNewsCount}
+                </span>
+              )}
+            </button>
+          </div>
+        </section>
+      )}
 
       <section className="rounded-xl border border-slate-200 bg-white shadow-sm">
         <div className="px-6 pb-3 pt-5 sm:px-10">
@@ -400,12 +481,17 @@ const InformationModal: React.FC<InformationModalProps> = ({
           {t('infoModal.legal.editorTitle')}
         </h3>
         <p className="mt-2 leading-relaxed">
-          {t('infoModal.legal.editorText', {
-            organization: domainConfig.organization,
-            app: domainConfig.title,
-          })}
+          {t(
+            isAtmoSudInstance
+              ? 'infoModal.legal.editorText'
+              : 'infoModal.legal.editorTextGeneric',
+            {
+              organization: domainConfig.organization,
+              app: domainConfig.title,
+            }
+          )}
         </p>
-        {legal && (
+        {legal?.siret && (
           <ul className="mt-3 list-disc space-y-1 pl-5">
             <li>
               {t('infoModal.legal.legalFormLabel')}: {legal.legalForm}
@@ -422,7 +508,8 @@ const InformationModal: React.FC<InformationModalProps> = ({
               {t('infoModal.legal.addressLabel')}: {legal.address}
             </li>
             <li>
-              {t('infoModal.legal.representativeLabel')}: {legal.legalRepresentative}
+              {t('infoModal.legal.representativeLabel')}:{' '}
+              {withRole(legal.legalRepresentative, legal.legalRepresentativeRole)}
             </li>
             <li>
               {t('infoModal.legal.contactLabel')}:{' '}
@@ -444,7 +531,9 @@ const InformationModal: React.FC<InformationModalProps> = ({
           {t('infoModal.legal.publicationTitle')}
         </h3>
         <p className="mt-2 leading-relaxed">
-          {legal?.publicationDirector ?? domainConfig.organization}
+          {legal?.publicationDirector
+            ? withRole(legal.publicationDirector, legal.publicationDirectorRole)
+            : domainConfig.organization}
         </p>
       </section>
 
@@ -453,12 +542,17 @@ const InformationModal: React.FC<InformationModalProps> = ({
           {t('infoModal.legal.hostingTitle')}
         </h3>
         <p className="mt-2 leading-relaxed">
-          {t('infoModal.legal.hostingText', {
-            organization: domainConfig.organization,
-            hosting: legal?.hosting ?? domainConfig.organization,
-          })}
+          {t(
+            isAtmoSudInstance
+              ? 'infoModal.legal.hostingText'
+              : 'infoModal.legal.hostingTextGeneric',
+            {
+              organization: domainConfig.organization,
+              hosting: legal?.hosting || domainConfig.organization,
+            }
+          )}
         </p>
-        {legal?.hostingProvider && (
+        {legal?.hostingProvider?.name && (
           <ul className="mt-3 list-disc space-y-1 pl-5">
             <li>
               {t('infoModal.legal.legalFormLabel')} : {legal.hostingProvider.legalForm}
@@ -480,7 +574,10 @@ const InformationModal: React.FC<InformationModalProps> = ({
             </li>
             <li>
               {t('infoModal.legal.representativeLabel')} :{' '}
-              {legal.hostingProvider.legalRepresentative}
+              {withRole(
+                legal.hostingProvider.legalRepresentative,
+                legal.hostingProvider.legalRepresentativeRole
+              )}
             </li>
             <li>
               {t('infoModal.legal.phoneLabel')} : {legal.hostingProvider.phone}
@@ -509,25 +606,23 @@ const InformationModal: React.FC<InformationModalProps> = ({
         )}
       </section>
 
-      <section className="rounded-xl border border-slate-200 bg-white px-6 py-6 text-sm text-slate-600 shadow-sm">
-        <h3 className="text-base font-semibold text-slate-800">
-          {t('infoModal.legal.dpoTitle')}
-        </h3>
-        <p className="mt-2 leading-relaxed">
-          {t('infoModal.legal.dpoTextBefore')}{' '}
-          {legal?.dpo ? (
+      {legal?.dpo && (
+        <section className="rounded-xl border border-slate-200 bg-white px-6 py-6 text-sm text-slate-600 shadow-sm">
+          <h3 className="text-base font-semibold text-slate-800">
+            {t('infoModal.legal.dpoTitle')}
+          </h3>
+          <p className="mt-2 leading-relaxed">
+            {t('infoModal.legal.dpoTextBefore')}{' '}
             <a
               className="text-[#4271B3] hover:underline"
               href={`mailto:${legal.dpo}`}
             >
               {legal.dpo}
             </a>
-          ) : (
-            '[À compléter]'
-          )}
-          .
-        </p>
-      </section>
+            .
+          </p>
+        </section>
+      )}
 
       <section className="rounded-xl border border-slate-200 bg-white px-6 py-6 text-sm text-slate-600 shadow-sm">
         <h3 className="text-base font-semibold text-slate-800">
@@ -563,7 +658,7 @@ const InformationModal: React.FC<InformationModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[4000] flex items-center justify-center overflow-y-auto bg-slate-900/40 backdrop-blur-sm px-3 py-4 sm:py-6"
+      className="fixed inset-0 z-modal flex items-center justify-center overflow-y-auto bg-slate-900/40 backdrop-blur-sm px-3 py-4 sm:py-6"
       role="dialog"
       aria-modal="true"
       aria-labelledby="info-modal-title"
@@ -624,15 +719,36 @@ const InformationModal: React.FC<InformationModalProps> = ({
                   >
                     {t('infoModal.legal.link')}
                   </button>
+                  <Link
+                    href="/a-propos"
+                    className="text-left text-[#4271B3] hover:underline sm:border-l sm:border-slate-200 sm:pl-3"
+                    onClick={onClose}
+                  >
+                    {t('pages.about.metaTitle')}
+                  </Link>
+                  {process.env.NEXT_PUBLIC_APP_VERSION && (
+                    <span className="sm:border-l sm:border-slate-200 sm:pl-3">
+                      v{process.env.NEXT_PUBLIC_APP_VERSION}
+                    </span>
+                  )}
                 </>
               ) : (
-                <button
-                  type="button"
-                  onClick={() => setView('info')}
-                  className="text-left text-[#4271B3] hover:underline"
-                >
-                  {t('infoModal.legal.back')}
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setView('info')}
+                    className="text-left text-[#4271B3] hover:underline"
+                  >
+                    {t('infoModal.legal.back')}
+                  </button>
+                  <Link
+                    href="/mentions-legales"
+                    className="text-left text-[#4271B3] hover:underline sm:border-l sm:border-slate-200 sm:pl-3"
+                    onClick={onClose}
+                  >
+                    {t('pages.legal.metaTitle')}
+                  </Link>
+                </>
               )}
             </div>
             <button

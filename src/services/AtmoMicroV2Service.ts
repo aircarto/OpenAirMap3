@@ -3,6 +3,7 @@ import {
   AtmoMicroLikeService,
   DeviceLocationInterval,
   DeviceLocationStay,
+  HistoricalDataPoint,
   MeasurementDevice,
   MicrospotDevice,
   MicrospotLocation,
@@ -12,6 +13,15 @@ import {
 } from "../types";
 import { getAirQualityLevel } from "../utils";
 import { pollutants } from "../constants/pollutants";
+import { featureFlags } from "../config/featureFlags";
+import {
+  getCachedQaqcLocationIdSet,
+  getCachedQaqcRefStations,
+  resetQaqcStationsCache,
+} from "../utils/atmoMicroStationQaqc";
+import { getMicrospotApiBaseUrl } from "../auth/keycloakConfig";
+import { getAccessToken } from "../auth/tokenStore";
+import { isInLiveSlot } from "../utils/mapInstant";
 
 /**
  * Service microcapteurs AtmoSud adossé à la nouvelle API « microspot ».
@@ -20,6 +30,8 @@ import { pollutants } from "../constants/pollutants";
  * par une base intermédiaire. Deux différences de fond, pas un simple renommage :
  *
  * 1. Le modèle est le CAPTEUR, pas le site. Un marqueur = un capteur (`device.id`).
+ *    Les sites de co-location de calibration peuvent porter plusieurs marqueurs ;
+ *    la diffusion carte publique les masque via `hideAtmoMicroStationQaqc`.
  * 2. Les identifiants n'ont aucune correspondance avec les anciens `id_site`,
  *    qui n'étaient qu'un auto-incrément de la base intermédiaire. Aucune
  *    jointure entre les deux APIs n'est possible.
@@ -28,7 +40,7 @@ import { pollutants } from "../constants/pollutants";
  */
 
 /** Codes ISO des variables attendus par l'API, par code polluant interne. */
-const VARIABLE_ISO_CODES: Record<string, string> = {
+export const VARIABLE_ISO_CODES: Record<string, string> = {
   pm25: "39",
   pm10: "24",
   pm1: "68",
@@ -48,22 +60,43 @@ const POLLUTANT_BY_ISO_CODE: Record<string, string> = Object.fromEntries(
 interface TimeStepConfig {
   /** Libellé d'agrégation attendu par l'API (anglais). */
   aggregation: "scan" | "quarter-hourly" | "hourly" | "daily";
-  /** Fenêtre de fraîcheur en minutes, pour /observations/latest. */
+  /**
+   * Fenêtre de fraîcheur en minutes, pour /observations/latest.
+   * Ignorée en `daily` : voir getDailyLatestDelayMinutes.
+   */
   delay: number;
 }
 
 /**
  * Pas de temps de l'application vers l'agrégation de l'API.
- *
- * `daily` existe désormais côté API mais n'est pas exposé ici : ajouter `jour`
- * aux pas de temps supportés touche sources.ts, HISTORICAL_MODE_ALLOWED_TIME_STEPS
- * et le sélecteur, et sort du périmètre de la migration.
  */
 const TIME_STEP_CONFIGS: Record<string, TimeStepConfig> = {
   instantane: { aggregation: "scan", delay: 181 },
   deuxMin: { aggregation: "scan", delay: 3 },
   quartHeure: { aggregation: "quarter-hourly", delay: 19 },
   heure: { aggregation: "hourly", delay: 64 },
+  jour: { aggregation: "daily", delay: 2880 },
+};
+
+/**
+ * Fenêtre de fraîcheur, en minutes, pour la moyenne journalière de la veille.
+ *
+ * L'API horodate une moyenne journalière au début du jour UTC (J-1 → J-1T00:00Z).
+ * Son âge varie donc de 24 h à 48 h au fil de la journée : aucune constante ne
+ * convient. Trop courte, la carte se vide en fin de journée ; trop longue, J-2
+ * entre dans la fenêtre juste après minuit UTC et s'affiche comme la veille pour
+ * les capteurs dont J-1 manque (ou n'est pas encore publiée).
+ *
+ * On calcule donc la fenêtre pour qu'elle s'arrête pile à J-1 00:00 UTC
+ * (+1 min pour inclure la borne) : J-1 toujours incluse, J-2 jamais.
+ */
+export const getDailyLatestDelayMinutes = (now: Date = new Date()): number => {
+  const startOfYesterdayUtc = Date.UTC(
+    now.getUTCFullYear(),
+    now.getUTCMonth(),
+    now.getUTCDate() - 1
+  );
+  return Math.ceil((now.getTime() - startOfYesterdayUtc) / 60000) + 1;
 };
 
 /** Plafond dur de l'API. Toujours le demander : le défaut est 500 et tronque en silence. */
@@ -113,10 +146,91 @@ export class AtmoMicroV2Service
   extends BaseDataService
   implements AtmoMicroLikeService
 {
-  private readonly BASE_URL =
-    "https://api-export-prod.uspot.probesys.net/microspot";
+  private readonly BASE_URL = getMicrospotApiBaseUrl();
 
   private lastMeasuresUnavailable = false;
+
+  /** Auth Keycloak / params privilégiés : uniquement l'API microspot. */
+  private isMicrospotUrl(url: string): boolean {
+    if (url.startsWith(this.BASE_URL)) {
+      return true;
+    }
+    // BASE relative `/microspot` vs URL absolue same-origin
+    try {
+      const parsed = new URL(
+        url,
+        typeof window !== 'undefined' ? window.location.origin : 'http://localhost'
+      );
+      return parsed.pathname === '/microspot' || parsed.pathname.startsWith('/microspot/');
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Injecte le Bearer Keycloak + params privilégiés sur les appels microspot.
+   * Les autres URLs (ex. AtmoRef pour le QAQC) restent intactes — pas d'auth.
+   * Si l'API refuse le Bearer (401), repli sur l'appel public.
+   *
+   * @see uspot-api-export docs/auth-keycloak-front.md
+   */
+  protected async makeRequest(
+    url: string,
+    options?: RequestInit
+  ): Promise<unknown> {
+    const token = getAccessToken();
+    if (!token || !this.isMicrospotUrl(url)) {
+      return super.makeRequest(url, options);
+    }
+
+    const enrichedUrl = this.withPrivilegedParams(url);
+    // Plain object : BaseDataService fusionne via spread (Headers ne s'étale pas).
+    const headers: Record<string, string> = {
+      Authorization: `Bearer ${token}`,
+    };
+    if (options?.headers) {
+      new Headers(options.headers).forEach((value, key) => {
+        headers[key] = value;
+      });
+      headers.Authorization = `Bearer ${token}`;
+    }
+
+    try {
+      return await super.makeRequest(enrichedUrl, { ...options, headers });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      // Bearer absent côté API / expiré / azp refusé → ne pas casser la carte.
+      if (/\bstatus: 401\b/.test(message)) {
+        console.warn(
+          '[AtmoMicro] appel privilégié refusé (401), repli public:',
+          enrichedUrl
+        );
+        return super.makeRequest(url, options);
+      }
+      throw error;
+    }
+  }
+
+  /** `invalid` / `include_non_exposed` selon la route microspot. */
+  private withPrivilegedParams(url: string): string {
+    const base =
+      typeof window !== 'undefined' ? window.location.origin : 'http://localhost';
+    const parsed = new URL(url, base);
+    const path = parsed.pathname;
+
+    if (path.includes('/observations')) {
+      parsed.searchParams.set('invalid', 'true');
+      parsed.searchParams.set('include_non_exposed', 'true');
+    } else if (path.includes('/lists/')) {
+      parsed.searchParams.set('include_non_exposed', 'true');
+    }
+
+    // Conserver une URL relative si l'appel l'était (proxy `/microspot`).
+    if (url.startsWith('/')) {
+      return `${parsed.pathname}${parsed.search}`;
+    }
+    return parsed.toString();
+  }
 
   // Caches STATIQUES partagés entre instances, pour éviter les requêtes
   // redondantes : plusieurs composants instancient le service.
@@ -145,15 +259,31 @@ export class AtmoMicroV2Service
     AtmoMicroV2Service.locationsCache = null;
     AtmoMicroV2Service.locationsFetchedAt = 0;
     AtmoMicroV2Service.locationsFetchPromise = null;
+    resetQaqcStationsCache();
   }
 
   /**
-   * QAQC co-location non porté sur prod dans ce lot : aucun masquage.
+   * Set des `location_id` microspot en co-location station (QAQC), ou vide
+   * si le flag est off. Construit une fois depuis /lists/locations × AtmoRef.
    */
   private async getQaqcLocationIdsIfEnabled(
-    _locations?: Map<string, MicrospotLocation>
+    locations?: Map<string, MicrospotLocation>
   ): Promise<Set<string>> {
-    return new Set();
+    if (!featureFlags.hideAtmoMicroStationQaqc) {
+      return new Set();
+    }
+    const locs =
+      locations ??
+      (await this.getCachedLocations().catch(() => {
+        console.warn(
+          "[AtmoMicro] lists/locations indisponible pour le filtre QAQC"
+        );
+        return new Map<string, MicrospotLocation>();
+      }));
+    const stations = await getCachedQaqcRefStations((url) =>
+      this.makeRequest(url)
+    );
+    return getCachedQaqcLocationIdSet(locs, stations);
   }
 
   /**
@@ -241,7 +371,8 @@ export class AtmoMicroV2Service
     excluded: Array<{ id: string; name: string; reason: string }>,
     context: { pollutant: string; variableIsoCode: string }
   ): void {
-    if (excluded.length === 0) return;
+    // Diagnostic seulement : NEXT_PUBLIC_HISTORICAL_MODE_LOGS=true (au build).
+    if (!featureFlags.historicalModeLogs || excluded.length === 0) return;
 
     console.groupCollapsed(
       `[AtmoMicro][DEBUG] ${excluded.length} capteur(s) exclus de l'affichage (source lists/devices) - polluant=${context.pollutant}, variable=${context.variableIsoCode}`
@@ -258,7 +389,8 @@ export class AtmoMicroV2Service
     excluded: Array<{ id: string; name: string; reason: string }>,
     context: { pollutant: string; variableIsoCode: string }
   ): void {
-    if (excluded.length === 0) return;
+    // Diagnostic seulement : NEXT_PUBLIC_HISTORICAL_MODE_LOGS=true (au build).
+    if (!featureFlags.historicalModeLogs || excluded.length === 0) return;
 
     console.groupCollapsed(
       `[AtmoMicro][DEBUG] ${excluded.length} capteur(s) exclus apres filtrage (non affiches sur carte) - polluant=${context.pollutant}, variable=${context.variableIsoCode}`
@@ -296,9 +428,12 @@ export class AtmoMicroV2Service
       try {
         const url = `${this.BASE_URL}/lists/devices`;
         const response = await this.makeRequest(url);
-        const devices: MicrospotDevice[] = Array.isArray(response)
-          ? response
-          : [];
+        // Réponse inattendue (page HTML, 204, objet d'erreur) : on lève pour ne
+        // pas mettre en cache une liste vide pendant CACHE_DURATION_MS.
+        if (!Array.isArray(response)) {
+          throw new Error("lists/devices : réponse inattendue (tableau attendu)");
+        }
+        const devices: MicrospotDevice[] = response;
 
         AtmoMicroV2Service.devicesCache = devices;
         AtmoMicroV2Service.devicesFetchedAt = Date.now();
@@ -337,9 +472,10 @@ export class AtmoMicroV2Service
       try {
         const url = `${this.BASE_URL}/lists/locations`;
         const response = await this.makeRequest(url);
-        const locations: MicrospotLocation[] = Array.isArray(response)
-          ? response
-          : [];
+        if (!Array.isArray(response)) {
+          throw new Error("lists/locations : réponse inattendue (tableau attendu)");
+        }
+        const locations: MicrospotLocation[] = response;
 
         const byId = new Map<string, MicrospotLocation>(
           locations.map((location) => [location.id, location])
@@ -394,7 +530,9 @@ export class AtmoMicroV2Service
         this.fetchLatestObservations(
           variableIsoCode,
           timeStepConfig.aggregation,
-          timeStepConfig.delay
+          timeStepConfig.aggregation === "daily"
+            ? getDailyLatestDelayMinutes()
+            : timeStepConfig.delay
         ).catch((error: unknown) => {
           // Panne réelle : on garde les capteurs grisés issus de /lists/devices.
           this.lastMeasuresUnavailable = true;
@@ -442,6 +580,8 @@ export class AtmoMicroV2Service
         reason: string;
       }> = [];
       const seenDeviceIds = new Set<string>();
+      // Une même horloge pour toutes les observations de la réponse.
+      const now = new Date();
 
       // 1. Les capteurs ayant une mesure récente : coordonnées et métadonnées
       //    proviennent de l'observation, donc à jour.
@@ -480,7 +620,20 @@ export class AtmoMicroV2Service
         // `value_ref` est la meilleure valeur disponible (corrigée sinon brute)
         // et n'est jamais nulle quand une mesure existe : plus besoin de la
         // cascade ni du cas particulier quart-horaire de l'ancien service.
-        const displayValue = observation.value_ref ?? 0;
+        // Nulle, il n'y a pas de mesure (pas de temps « R » reconstruit, toujours
+        // vide) : le capteur n'est pas marqué vu et passe à l'étape 2, en gris,
+        // au lieu d'afficher un faux 0 « actif ».
+        if (observation.value_ref === null || observation.value_ref === undefined) {
+          continue;
+        }
+        // Même traitement pour une mesure d'un autre créneau que celui de la
+        // TimeBar : `delay` laisse passer le créneau précédent tant que le
+        // suivant n'est pas publié, et la fenêtre journalière s'arrête au
+        // jour UTC, en retard d'un jour entre minuit à Paris et minuit UTC.
+        if (!isInLiveSlot(observation.time, params.timeStep, now)) {
+          continue;
+        }
+        const displayValue = observation.value_ref;
 
         // Détection de correction : `value_raw` est renseigné sur 100 % des
         // lignes dès lors qu'on demande include=raw_value, donc `value` non nul
@@ -1026,12 +1179,14 @@ export class AtmoMicroV2Service
           !catalogName || this.isAutoLocationName(catalogName);
         const obsFallback = this.isAutoLocationName(entry.rawName);
 
-        const label =
+        const namedLabel =
           !useFallback && catalogName
             ? catalogName
             : !obsFallback && entry.rawName
               ? entry.rawName
-              : AtmoMicroV2Service.siteFallbackLabel(index);
+              : null;
+        const label =
+          namedLabel ?? AtmoMicroV2Service.siteFallbackLabel(index);
 
         return {
           locationId,
@@ -1044,6 +1199,7 @@ export class AtmoMicroV2Service
           typology: meta?.typology ?? null,
           fromCatalog,
           rawName: entry.rawName,
+          labelIsFallback: namedLabel === null,
         };
       }
     );
@@ -1183,7 +1339,7 @@ export class AtmoMicroV2Service
     timeStep: string;
     startDate: string;
     endDate: string;
-  }): Promise<Array<{ timestamp: string; value: number; unit: string }>> {
+  }): Promise<HistoricalDataPoint[]> {
     try {
       const variableIsoCode = this.getVariableIsoCode(params.pollutant);
       if (!variableIsoCode) {
@@ -1202,6 +1358,10 @@ export class AtmoMicroV2Service
       const from = this.formatDateForHistoricalMode(params.startDate, false);
       const to = this.formatDateForHistoricalMode(params.endDate, true);
 
+      // corrections_detail (value_n1, is_n1/n2_applied) : exposé par l'API
+      // microspot même sans jeton, demandé pour tous les visiteurs.
+      const includeFields = 'raw_value,corrections_detail';
+
       const url =
         `${this.BASE_URL}/observations` +
         `?aggregation=${timeStepConfig.aggregation}` +
@@ -1210,7 +1370,7 @@ export class AtmoMicroV2Service
         `&from_date_time=${from}` +
         `&date_time=${to}` +
         `&decimals=1` +
-        `&include=raw_value` +
+        `&include=${includeFields}` +
         // gapfill : renvoie tous les pas de temps de la période, pour que le
         // graphique montre les trous au lieu de relier deux points distants.
         // Attention : une grille par location_id → doublons si le capteur a
@@ -1237,16 +1397,25 @@ export class AtmoMicroV2Service
 
       return observations.map((observation) => {
         const hasCorrection = observation.value !== null;
+        const isN1Applied = observation.is_n1_applied === true;
 
         return {
           timestamp: observation.time,
-          value: observation.value_ref ?? 0,
+          // null conservé : un créneau gapfill vide (panne, heure à venir) doit
+          // rester un trou dans le graphique, pas un 0 µg/m³.
+          value: observation.value_ref ?? null,
           unit: observation.unit,
           corrected_value: hasCorrection
             ? observation.value ?? undefined
             : undefined,
           raw_value: observation.value_raw ?? undefined,
           has_correction: hasCorrection,
+          n1_value:
+            isN1Applied && observation.value_n1 != null
+              ? observation.value_n1
+              : undefined,
+          is_n1_applied: observation.is_n1_applied,
+          is_n2_applied: observation.is_n2_applied,
         };
       });
     } catch (error) {

@@ -1,10 +1,14 @@
 import React, { useEffect, useRef, useCallback } from "react";
-import { Marker, Polyline, CircleMarker } from "react-leaflet";
+import { Polyline, CircleMarker } from "react-leaflet";
 import L from "leaflet";
 import { MeasurementDevice } from "../../types";
 import { useCustomSpiderfier } from "../../hooks/useCustomSpiderfier";
 import MarkerWithTooltip from "./MarkerWithTooltip";
-import { calculateZIndexOffset } from "./utils/mapIconUtils";
+import {
+  calculateZIndexOffset,
+  isValidLatLng,
+  isValidLatLngPosition,
+} from "./utils/mapIconUtils";
 
 interface CustomSpiderfiedMarkersProps {
   devices: MeasurementDevice[];
@@ -53,20 +57,21 @@ const CustomSpiderfiedMarkers: React.FC<CustomSpiderfiedMarkersProps> = ({
       if (!marker) return;
 
       const device = devices.find((d) => d.id === deviceId);
-      if (!device) return;
+      if (!device || !isValidLatLng(device.latitude, device.longitude)) return;
 
       const newPosition = getMarkerPosition(device);
+      if (!isValidLatLngPosition(newPosition)) return;
+
       const leafletMarker = (marker as any).leafletElement || marker;
 
       if (!leafletMarker || typeof leafletMarker.setLatLng !== "function")
         return;
 
-      const currentLatLng = leafletMarker.getLatLng();
+      const currentLatLng = leafletMarker.getLatLng?.();
       const newLatLng = L.latLng(newPosition[0], newPosition[1]);
 
       // Mettre à jour la position seulement si elle a changé
-      if (!currentLatLng || !currentLatLng.equals(newLatLng)) {
-        // Mettre à jour la position
+      if (!currentLatLng || !currentLatLng.equals?.(newLatLng)) {
         leafletMarker.setLatLng(newLatLng);
       }
     });
@@ -90,7 +95,15 @@ const CustomSpiderfiedMarkers: React.FC<CustomSpiderfiedMarkersProps> = ({
     <>
       {/* Marqueurs normaux ou éclatés */}
       {devices.map((device) => {
+        if (!isValidLatLng(device.latitude, device.longitude)) {
+          return null;
+        }
+
         const position = getMarkerPosition(device);
+        if (!isValidLatLngPosition(position)) {
+          return null;
+        }
+
         const isSpiderfied = isMarkerSpiderfied(device);
         const spiderfiedData = getSpiderfiedData(device);
         const markerKey = getMarkerKey ? getMarkerKey(device) : device.id;
@@ -124,10 +137,8 @@ const CustomSpiderfiedMarkers: React.FC<CustomSpiderfiedMarkersProps> = ({
                       click: clickHandler(device),
                     }
               }
-              // La gestion interne de la ref (marker Leaflet et tooltips) est faite par MarkerWithTooltip.
-              // On garde une ref locale uniquement pour pouvoir ajuster la position via Leaflet.
-              // @ts-expect-error MarkerWithTooltip ne déclare pas explicitement la prop ref dans ses props,
-              // mais React.forwardRef/l'implémentation interne la supporte au runtime.
+              // MarkerWithTooltip relaie cette ref au marqueur Leaflet ; on la garde pour
+              // repositionner les marqueurs éclatés (setLatLng dans l'effet ci-dessus).
               ref={(marker) => {
                 if (marker) {
                   markerRefs.current.set(device.id, marker);

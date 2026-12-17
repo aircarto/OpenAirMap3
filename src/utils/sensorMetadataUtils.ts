@@ -1,5 +1,6 @@
-import { AtmoMicroLikeService, MeasurementDevice } from '../types';
+import { MeasurementDevice } from '../types';
 import { AtmoRefService } from '../services/AtmoRefService';
+import type { AtmoMicroLikeService } from '../types';
 import { NebuleAirService } from '../services/NebuleAirService';
 import { DataServiceFactory } from '../services/DataServiceFactory';
 
@@ -23,7 +24,6 @@ export const getSensorMetadata = async (
   device: MeasurementDevice
 ): Promise<SensorMetadata> => {
   const cacheKey = `${device.source}-${device.id}`;
-
 
   // Vérifier le cache
   if (metadataCache.has(cacheKey)) {
@@ -123,12 +123,5 @@ export const getSensorMetadata = async (
   }, 30 * 60 * 1000); // 30 minutes - métadonnées changent rarement
 
   return metadata;
-};
-
-/**
- * Nettoie le cache des métadonnées
- */
-export const clearMetadataCache = (): void => {
-  metadataCache.clear();
 };
 

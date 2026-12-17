@@ -1,27 +1,39 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { createPortal } from "react-dom";
 import {
   StationInfo,
-  ChartControls,
-  HistoricalDataPoint,
   ComparisonState,
+  DeviceLocationStay,
+  AtmoMicroLikeService,
+  CenterLocationRequest,
 } from "../../types";
 import { pollutants } from "../../constants/pollutants";
 import { MAX_COMPARISON_STATIONS } from "../../constants/comparison";
-import { AtmoRefService } from "../../services/AtmoRefService";
-import HistoricalChart from "../charts/HistoricalChart";
-import ChartLoadingOverlay from "../charts/ChartLoadingOverlay";
-import HistoricalTimeRangeSelector from "../controls/HistoricalTimeRangeSelector";
-import { getMaxHistoryDays, type TimeRange } from "../../utils/historicalTimeRange";
+import { DataServiceFactory } from "../../services/DataServiceFactory";
+import PanelChartBlock from "../charts/PanelChartBlock";
+import ChartTimeControls from "../controls/ChartTimeControls";
+import {
+  getMaxHistoryDays,
+  isoRangeToCustomTimeRange,
+  type TimeRange,
+} from "../../utils/historicalTimeRange";
 import { sources } from "../../constants/sources";
+import SidePanelShell, {
+  CHART_PANEL_BODY_CLASS,
+  type PanelSize,
+} from "./SidePanelShell";
+import CollapsiblePanelSection from "./CollapsiblePanelSection";
+import DeviceLocationsList from "./DeviceLocationsList";
+import { labelStaysWithAddresses } from "../../services/geocoding/stayAddresses";
+import { fallbackColors } from "../charts/utils/historicalChartUtils";
+import PanelReopenBadge from "./PanelReopenBadge";
 
 interface ComparisonSidePanelProps {
   isOpen: boolean;
   comparisonState: ComparisonState;
   onClose: () => void;
   onHidden?: () => void;
-  onSizeChange?: (size: "normal" | "fullscreen" | "hidden") => void;
+  onSizeChange: (size: PanelSize) => void;
   onRemoveStation: (stationId: string) => void;
   onComparisonModeToggle: (pollutantToPreserve?: string) => void;
   onLoadComparisonData: (
@@ -30,10 +42,17 @@ interface ComparisonSidePanelProps {
     timeRange: TimeRange,
     timeStep: string
   ) => Promise<void>;
-  panelSize?: "normal" | "fullscreen" | "hidden";
+  panelSize: PanelSize;
+  onCenterLocation?: (request: CenterLocationRequest) => void;
+  /** Mode historique actif : période et pas de temps imposés, comme pour les panneaux capteur. */
+  historicalMode?: {
+    startDate: string;
+    endDate: string;
+    timeStep: string;
+    currentDate?: string;
+  } | null;
 }
 
-type PanelSize = "normal" | "fullscreen" | "hidden";
 const COMPARISON_TIME_STEP_PRIORITY = ["heure", "quartHeure", "instantane", "jour"] as const;
 const COMPARISON_TIME_STEP_OPTIONS = [
   { key: "instantane", labelKey: "timeStepScan" },
@@ -51,20 +70,53 @@ const ComparisonSidePanel: React.FC<ComparisonSidePanelProps> = ({
   onRemoveStation,
   onComparisonModeToggle,
   onLoadComparisonData,
-  panelSize: externalPanelSize,
+  panelSize,
+  onCenterLocation,
+  historicalMode = null,
 }) => {
   const { t } = useTranslation();
-  const [internalPanelSize, setInternalPanelSize] =
-    useState<PanelSize>("normal");
+  const isHistoricalLocked = Boolean(historicalMode);
+  const failedStationIds = useMemo(
+    () => new Set(comparisonState.failedStationIds ?? []),
+    [comparisonState.failedStationIds]
+  );
+  const failedStations = comparisonState.comparedStations.filter((station) =>
+    failedStationIds.has(station.id)
+  );
+  // Période et pas de temps à charger. En mode historique, ceux de la barre de
+  // temps, sans attendre que l'état de la comparaison les ait enregistrés
+  // (il ne le fait qu'à l'arrivée des données) : une station ajoutée ou un
+  // polluant changé pendant ce chargement repartirait sinon sur « 24 h ».
+  const effectiveTimeRange: TimeRange = historicalMode
+    ? isoRangeToCustomTimeRange(historicalMode.startDate, historicalMode.endDate)
+    : comparisonState.timeRange;
+  const effectiveTimeStep = historicalMode
+    ? historicalMode.timeStep
+    : comparisonState.timeStep;
   const [showPollutantsList, setShowPollutantsList] = useState(false);
   const [hasCorrectedData, setHasCorrectedData] = useState(false);
   const [showRawData, setShowRawData] = useState(false);
-  const [isAnimatingOut, setIsAnimatingOut] = useState(false);
-  const animationTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const hasInitializedPollutant = useRef(false);
-
-  // Utiliser la taille externe si fournie, sinon la taille interne
-  const currentPanelSize = externalPanelSize || internalPanelSize;
+  const atmoMicroService = useRef(
+    DataServiceFactory.getService('atmoMicro') as AtmoMicroLikeService
+  ).current;
+  const [staysByStation, setStaysByStation] = useState<
+    Record<string, DeviceLocationStay[]>
+  >({});
+  const [expandedStationIds, setExpandedStationIds] = useState<Set<string>>(
+    () => new Set()
+  );
+  const toggleStationLocations = useCallback((stationId: string) => {
+    setExpandedStationIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(stationId)) next.delete(stationId);
+      else next.add(stationId);
+      return next;
+    });
+  }, []);
+  const [highlightedLocationId, setHighlightedLocationId] = useState<
+    string | null
+  >(null);
 
   // Fonction utilitaire pour vérifier si un polluant est disponible dans toutes les stations
   const isPollutantAvailableInAllStations = (
@@ -223,18 +275,16 @@ const ComparisonSidePanel: React.FC<ComparisonSidePanelProps> = ({
         onLoadComparisonData(
           comparisonState.comparedStations,
           selectedPollutant,
-          comparisonState.timeRange,
-          comparisonState.timeStep
+          effectiveTimeRange,
+          effectiveTimeStep
         );
       }
 
       // Réinitialiser la taille du panel
-      setInternalPanelSize("normal");
       // Réinitialiser l'état des données brutes
       setHasCorrectedData(false);
       setShowRawData(false);
     } else {
-      setInternalPanelSize("hidden");
       // Réinitialiser le flag quand le panel se ferme
       if (!isOpen) {
         hasInitializedPollutant.current = false;
@@ -248,13 +298,65 @@ const ComparisonSidePanel: React.FC<ComparisonSidePanelProps> = ({
     comparisonState.selectedPollutant,
   ]);
 
+  // Mode historique : la comparaison suit la période et le pas de temps de la
+  // barre de temps, comme les panneaux capteur. À la sortie, retour à la
+  // période par défaut (24 h, pas horaire).
+  const historicalKey = historicalMode
+    ? `${historicalMode.startDate}|${historicalMode.endDate}|${historicalMode.timeStep}`
+    : null;
+  // undefined : l'effet n'a pas encore tourné depuis le montage.
+  const lastHistoricalKeyRef = useRef<string | null | undefined>(undefined);
+
+  useEffect(() => {
+    if (!isOpen || comparisonState.comparedStations.length === 0) return;
+    if (historicalKey === lastHistoricalKeyRef.current) return;
+
+    const isFirstRun = lastHistoricalKeyRef.current === undefined;
+    const wasHistorical = Boolean(lastHistoricalKeyRef.current);
+    lastHistoricalKeyRef.current = historicalKey;
+
+    if (historicalMode) {
+      if (isFirstRun) {
+        // Au montage, rien à faire si l'effet d'ouverture charge déjà (données
+        // manquantes, chargées sur la période effective) ou si les données
+        // affichées couvrent déjà cette fenêtre (panneau masqué puis rouvert).
+        const loaded =
+          comparisonState.comparisonData[comparisonState.selectedPollutant] ?? {};
+        const willLoadOnOpen = comparisonState.comparedStations.some(
+          (station) => !(station.id in loaded)
+        );
+        const alreadyOnWindow =
+          comparisonState.timeStep === effectiveTimeStep &&
+          JSON.stringify(comparisonState.timeRange) ===
+            JSON.stringify(effectiveTimeRange);
+        if (willLoadOnOpen || alreadyOnWindow) return;
+      }
+      onLoadComparisonData(
+        comparisonState.comparedStations,
+        comparisonState.selectedPollutant,
+        effectiveTimeRange,
+        effectiveTimeStep
+      );
+    } else if (wasHistorical) {
+      onLoadComparisonData(
+        comparisonState.comparedStations,
+        comparisonState.selectedPollutant,
+        { type: "preset", preset: "24h" },
+        "heure"
+      );
+    }
+    // Ne réagit qu'aux changements de mode historique : les changements de
+    // stations ou de polluant ont leur propre chargement, sur la période en cours.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [historicalKey, isOpen]);
+
   const handlePollutantChange = (pollutant: string) => {
     // Charger les données pour le nouveau polluant
     onLoadComparisonData(
       comparisonState.comparedStations,
       pollutant,
-      comparisonState.timeRange,
-      comparisonState.timeStep
+      effectiveTimeRange,
+      effectiveTimeStep
     );
   };
 
@@ -345,6 +447,10 @@ const ComparisonSidePanel: React.FC<ComparisonSidePanelProps> = ({
   };
 
   const handleTimeRangeChange = (timeRange: TimeRange) => {
+    if (isHistoricalLocked) {
+      return;
+    }
+
     // Vérifier et ajuster la période si nécessaire selon le pas de temps actuel
     const { adjustedRange: validatedTimeRange } = adjustTimeRangeIfNeeded(
       timeRange,
@@ -360,7 +466,96 @@ const ComparisonSidePanel: React.FC<ComparisonSidePanelProps> = ({
     );
   };
 
+  // Historique multi-sites pour chaque station AtmoMicro comparée
+  useEffect(() => {
+    const microStations = comparisonState.comparedStations.filter(
+      (s) => s.source === 'atmoMicro'
+    );
+    if (
+      microStations.length === 0 ||
+      typeof atmoMicroService.fetchDeviceLocationHistory !== 'function'
+    ) {
+      setStaysByStation({});
+      return;
+    }
+
+    let cancelled = false;
+    Promise.all(
+      microStations.map(async (station) => {
+        const stays = await atmoMicroService.fetchDeviceLocationHistory!({
+          deviceId: station.id,
+        });
+        return [station.id, stays] as const;
+      })
+    )
+      .then(async (entries) => {
+        if (cancelled) return;
+        setStaysByStation(Object.fromEntries(entries));
+        // « Site A » d'abord, puis l'adresse BAN quand elle arrive.
+        const labelled = await Promise.all(
+          entries.map(
+            async ([id, stays]) => [id, await labelStaysWithAddresses(stays)] as const
+          )
+        );
+        if (!cancelled) setStaysByStation(Object.fromEntries(labelled));
+      })
+      .catch((error) => {
+        console.error(
+          'Erreur historique localisations (comparaison):',
+          error
+        );
+        if (!cancelled) setStaysByStation({});
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [comparisonState.comparedStations, atmoMicroService]);
+
+  const chartLocationStays = useMemo(() => {
+    const flattened: DeviceLocationStay[] = [];
+    for (const station of comparisonState.comparedStations) {
+      const stays = staysByStation[station.id];
+      if (!stays || stays.length < 2) continue;
+      for (const stay of stays) {
+        flattened.push({
+          ...stay,
+          label: `${station.name} — ${stay.label}`,
+        });
+      }
+    }
+    return flattened;
+  }, [comparisonState.comparedStations, staysByStation]);
+
+  const handleCenterDeviceLocation = useCallback(
+    (stay: DeviceLocationStay) => {
+      onCenterLocation?.({ latitude: stay.lat, longitude: stay.lon, stay });
+    },
+    [onCenterLocation]
+  );
+
+  const handleLoadDeviceLocationPeriod = (stay: DeviceLocationStay) => {
+    const starts = stay.intervals.map((i) => new Date(i.start).getTime());
+    const ends = stay.intervals.map((i) => new Date(i.end).getTime());
+    const startMs = Math.min(...starts);
+    const endMs = Math.max(...ends);
+    const toDateOnly = (ms: number) =>
+      new Date(ms).toISOString().split('T')[0];
+    handleTimeRangeChange({
+      type: 'custom',
+      custom: {
+        startDate: toDateOnly(startMs),
+        endDate: toDateOnly(endMs),
+        startTime: '00:00',
+        endTime: '23:59',
+      },
+    });
+  };
+
   const handleTimeStepChange = (timeStep: string) => {
+    if (isHistoricalLocked) {
+      return;
+    }
     if (!isTimeStepSupportedByComparedStations(timeStep)) {
       return;
     }
@@ -415,191 +610,39 @@ const ComparisonSidePanel: React.FC<ComparisonSidePanelProps> = ({
     onLoadComparisonData,
   ]);
 
-  const handlePanelSizeChange = (newSize: PanelSize) => {
-    // Si on passe à "hidden", déclencher l'animation de sortie
-    if (newSize === "hidden" && currentPanelSize !== "hidden") {
-      // IMPORTANT: Mettre à jour immédiatement la taille pour retirer le panel du flux flex
-      // Cela permet à la carte de se redimensionner immédiatement
-      if (onSizeChange) {
-        onSizeChange(newSize);
-      } else {
-        setInternalPanelSize(newSize);
-      }
-      
-      // Ensuite, déclencher l'animation de sortie
-      setIsAnimatingOut(true);
-      
-      // Nettoyer le timeout précédent s'il existe
-      if (animationTimeoutRef.current) {
-        clearTimeout(animationTimeoutRef.current);
-      }
-      
-      // Après l'animation, nettoyer l'état et appeler le callback
-      animationTimeoutRef.current = setTimeout(() => {
-        setIsAnimatingOut(false);
-        if (onHidden) {
-          onHidden();
-        }
-      }, 300); // Durée de l'animation
-    } else {
-      // Pour les autres changements, réinitialiser l'animation et mettre à jour immédiatement
-      setIsAnimatingOut(false);
-      if (animationTimeoutRef.current) {
-        clearTimeout(animationTimeoutRef.current);
-      }
-      if (onSizeChange) {
-        onSizeChange(newSize);
-      } else {
-        setInternalPanelSize(newSize);
-      }
-    }
-  };
-
-  // Réinitialiser l'animation quand le panel s'ouvre
-  useEffect(() => {
-    if (isOpen && currentPanelSize !== "hidden") {
-      setIsAnimatingOut(false);
-    }
-  }, [isOpen, currentPanelSize]);
-
-  // Nettoyer le timeout au démontage
-  useEffect(() => {
-    return () => {
-      if (animationTimeoutRef.current) {
-        clearTimeout(animationTimeoutRef.current);
-      }
-    };
-  }, []);
-
-  const getPanelClasses = () => {
-    const baseClasses =
-      "bg-white shadow-xl flex flex-col border-r border-gray-200 h-full md:h-[calc(100vh-64px)] relative z-[1500]";
-
-    // Si on est en train d'animer la sortie, utiliser fixed pour rester visible pendant l'animation
-    // mais le panelSize est déjà "hidden" donc le panel est retiré du flux flex
-    if (isAnimatingOut) {
-      // Calculer la largeur actuelle pour l'animation
-      const widthClass = "w-full sm:w-[320px] md:w-[400px] lg:w-[600px] xl:w-[650px]";
-      // Utiliser fixed pour positionner le panel pendant l'animation
-      // will-change optimise les performances de l'animation
-      return `${baseClasses} fixed left-0 top-0 ${widthClass} animate-slide-out-left will-change-transform`;
-    }
-
-    // Classes d'animation d'entrée
-    const animationClasses = currentPanelSize !== "hidden" && !isAnimatingOut
-      ? "animate-slide-in-left"
-      : "";
-
-    switch (currentPanelSize) {
-      case "fullscreen":
-        // En fullscreen, utiliser absolute pour ne pas affecter le layout de la carte
-        return `${baseClasses} absolute inset-0 w-full transition-all duration-300 ${animationClasses}`;
-      case "hidden":
-        // Retirer complètement du flux pour éviter l'espace réservé
-        // Mais si on anime, on ne doit pas être ici car isAnimatingOut gère ce cas
-        return `${baseClasses} hidden`;
-      case "normal":
-      default:
-        // Responsive: plein écran sur mobile, largeur réduite pour les petits écrans en paysage
-        return `${baseClasses} w-full sm:w-[320px] md:w-[400px] lg:w-[600px] xl:w-[650px] transition-all duration-300 ${animationClasses}`;
-    }
-  };
-
   // Fonction pour rendre le contenu du panel
   const renderPanelContent = () => {
     if (comparisonState.comparedStations.length === 0) return null;
     
     return (
-      <div className={getPanelClasses()}>
-      {/* Header */}
-      <div className="flex items-center justify-between p-3 sm:p-4 border-b border-gray-200 bg-gray-50">
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 mb-1">
-            <h2 className="text-base sm:text-lg font-semibold text-gray-900 truncate">
-              {t("panels.comparisonSidePanel.title")}
-            </h2>
-            {/* Rappel visuel du bouton de réouverture */}
-            <div className="p-1 rounded bg-blue-600 border border-blue-600" title={t("panels.stationSidePanel.reopenButtonTooltip")}>
-              <svg
-                className="w-3 h-3 text-white"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"
-                />
-              </svg>
-            </div>
-          </div>
-          <p className="text-xs sm:text-sm text-gray-600 truncate">
-            {t("panels.comparisonSidePanel.stationsSelected", {
-              count: comparisonState.comparedStations.length,
-              max: MAX_COMPARISON_STATIONS,
-            })}
-          </p>
-          <p className="text-[11px] sm:text-xs text-gray-500 mt-0.5 flex items-center gap-1" role="status">
-            <svg className="w-3.5 h-3.5 flex-shrink-0 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-            </svg>
-            <span>{t("panels.comparisonSidePanel.limitMessage", { max: MAX_COMPARISON_STATIONS })}</span>
-          </p>
-        </div>
-
-        {/* Contrôles unifiés du panel */}
-        <div className="flex items-center space-x-1 sm:space-x-2">
-          {/* Bouton agrandir/rétrécir */}
+      <SidePanelShell
+        isOpen={isOpen}
+        panelSize={panelSize}
+        onSizeChange={onSizeChange}
+        onHidden={onHidden}
+        bodyClassName={CHART_PANEL_BODY_CLASS}
+        title={t("panels.comparisonSidePanel.title")}
+        subtitle={t("panels.comparisonSidePanel.stationsSelected", {
+          count: comparisonState.comparedStations.length,
+          max: MAX_COMPARISON_STATIONS,
+        })}
+        badge={
+          <PanelReopenBadge
+            label={t("panels.stationSidePanel.reopenButtonTooltip")}
+          />
+        }
+        headerExtra={
           <button
-            onClick={() => 
-              handlePanelSizeChange(
-                currentPanelSize === "fullscreen" ? "normal" : "fullscreen"
-              )
-            }
-            className="p-1.5 sm:p-2 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
-            title={
-              currentPanelSize === "fullscreen"
-                ? t("panels.shrinkPanel")
-                : t("panels.expandPanel")
-            }
+            type="button"
+            onClick={() => onComparisonModeToggle()}
+            className="flex min-h-11 shrink-0 items-center rounded-[var(--r-sm)] border border-red-200 px-2.5 text-xs text-red-700 transition-all duration-200 hover:bg-red-50 motion-reduce:transition-none"
           >
             <svg
-              className="w-3.5 h-3.5 sm:w-4 sm:h-4"
+              className="mr-1 h-3 w-3"
               fill="none"
               stroke="currentColor"
               viewBox="0 0 24 24"
-            >
-              {currentPanelSize === "fullscreen" ? (
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M15 19l-7-7 7-7"
-                />
-              ) : (
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M9 5l7 7-7 7"
-                />
-              )}
-            </svg>
-          </button>
-
-          {/* Bouton rabattre */}
-          <button
-            onClick={() => handlePanelSizeChange("hidden")}
-            className="p-1.5 sm:p-2 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
-            title={t("panels.collapsePanel")}
-          >
-            <svg
-              className="w-3.5 h-3.5 sm:w-4 sm:h-4"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
+              aria-hidden="true"
             >
               <path
                 strokeLinecap="round"
@@ -608,204 +651,234 @@ const ComparisonSidePanel: React.FC<ComparisonSidePanelProps> = ({
                 d="M6 18L18 6M6 6l12 12"
               />
             </svg>
+            {t("panels.comparisonSidePanel.disableComparison")}
           </button>
-        </div>
-      </div>
-
-      {/* Contenu - masqué quand currentPanelSize === 'hidden' */}
-      {currentPanelSize !== "hidden" && (
-        <div className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-4 sm:space-y-6">
-          {/* Stations sélectionnées */}
-          <div className="border border-gray-200 rounded-lg p-3 sm:p-4">
-            <div className="mb-3 flex items-center justify-between">
-              <h3 className="text-sm font-medium text-gray-700">
-                {t("panels.comparisonSidePanel.stationsSelectedTitle")}
-              </h3>
-              
-              {/* Bouton désactiver comparaison - repositionné au-dessus de l'encart station */}
-              <button
-                onClick={() => onComparisonModeToggle()}
-                className="px-3 py-1.5 rounded-md text-xs transition-all duration-200 flex items-center text-red-700 hover:bg-red-50 border border-red-200"
-              >
-                <svg
-                  className="w-3 h-3 mr-1"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M6 18L18 6M6 6l12 12"
-                  />
-                </svg>
-                {t("panels.comparisonSidePanel.disableComparison")}
-              </button>
-            </div>
-            <div className="space-y-2">
-              {comparisonState.comparedStations.map((station, index) => (
+        }
+      >
+        {/* Stations sélectionnées */}
+        <CollapsiblePanelSection
+          title={t("panels.comparisonSidePanel.stationsSelectedTitle")}
+          defaultOpen={false}
+          storageKey="comparison-stations"
+        >
+          <div className="space-y-2">
+            {comparisonState.comparedStations.map((station, index) => {
+              const stays = staysByStation[station.id];
+              const hasLocations = !!stays && stays.length >= 2;
+              const expanded =
+                hasLocations && expandedStationIds.has(station.id);
+              const locationsListId = `comparison-locs-${station.id}`;
+              return (
                 <div
                   key={station.id}
-                  className="flex items-center justify-between p-2 bg-gray-50 rounded-md"
+                  className="rounded-[var(--r-sm)] bg-[rgb(16_32_56_/_0.03)] p-2"
                 >
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium text-gray-900 truncate">
-                      {station.name}
-                    </p>
-                    <p className="text-xs text-gray-500 truncate">
-                      {station.source === "atmoRef"
-                        ? t("panels.comparisonSidePanel.sourceAtmoRef")
-                        : station.source === "atmoMicro"
-                        ? t("panels.comparisonSidePanel.sourceAtmoMicro")
-                        : station.source === "nebuleair"
-                        ? t("panels.comparisonSidePanel.sourceNebuleAir")
-                        : t("panels.comparisonSidePanel.sourceOther")}{" "}
-                      - {station.address}
-                    </p>
-                  </div>
-                  <button
-                    onClick={() => onRemoveStation(station.id)}
-                    className="ml-2 p-1 text-gray-400 hover:text-red-600 transition-colors"
-                    title={t("panels.removeFromComparison")}
-                  >
-                    <svg
-                      className="w-4 h-4"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M6 18L18 6M6 6l12 12"
-                      />
-                    </svg>
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Graphique avec contrôles intégrés */}
-          <div className="flex-1 min-h-80 sm:min-h-96">
-            <div className="mb-2 sm:mb-3">
-              <h3 className="text-sm font-medium text-gray-700">
-                {t("panels.comparisonSidePanel.dataComparisonTitle")}
-              </h3>
-            </div>
-            {isInitialChartLoading ? (
-              <div className="flex items-center justify-center h-80 sm:h-96 md:h-[28rem] bg-gray-50 rounded-lg">
-                <div className="flex flex-col items-center space-y-2">
-                  <div className="animate-spin rounded-full h-6 w-6 sm:h-8 sm:w-8 border-b-2 border-blue-600"></div>
-                  <span className="text-xs sm:text-sm text-gray-500">
-                    {t("panels.loadingData")}
-                  </span>
-                </div>
-              </div>
-            ) : comparisonState.error ? (
-              <div className="flex items-center justify-center h-80 sm:h-96 md:h-[28rem] bg-red-50 rounded-lg">
-                <div className="text-center">
-                  <svg
-                    className="w-6 h-6 sm:w-8 sm:h-8 text-red-400 mx-auto mb-2"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      aria-hidden="true"
+                      className="h-2.5 w-2.5 shrink-0 rounded-full"
+                      style={{
+                        backgroundColor:
+                          fallbackColors[index % fallbackColors.length],
+                      }}
                     />
-                  </svg>
-                  <p className="text-xs sm:text-sm text-red-600">
-                    {comparisonState.error}
-                  </p>
-                </div>
-              </div>
-            ) : (
-              <div className="bg-white rounded-lg border border-gray-200 p-3 sm:p-4">
-                {/* Sélection du polluant et contrôle d'affichage des données brutes */}
-                <div className="flex flex-row items-start gap-2 sm:gap-4 mb-3 sm:mb-4">
-                  {/* Sélection du polluant */}
-                  <div className="flex-1 border border-gray-200 rounded-lg">
-                    <button
-                      onClick={() => setShowPollutantsList(!showPollutantsList)}
-                      className="w-full flex items-center justify-between p-2.5 sm:p-3 text-left hover:bg-gray-50 transition-colors rounded-lg"
-                    >
-                      <div className="flex items-center space-x-2 min-w-0 flex-1">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium text-[color:var(--fg)]">
+                        {station.name}
+                      </p>
+                      {failedStationIds.has(station.id) && (
+                        <p className="truncate text-xs font-medium text-amber-700">
+                          {t("panels.comparisonSidePanel.stationDataUnavailable")}
+                        </p>
+                      )}
+                      <p className="truncate text-xs text-[color:var(--fg-muted)]">
+                        {station.source === "atmoRef"
+                          ? t("panels.comparisonSidePanel.sourceAtmoRef")
+                          : station.source === "atmoMicro"
+                          ? t("panels.comparisonSidePanel.sourceAtmoMicro")
+                          : station.source === "nebuleair"
+                          ? t("panels.comparisonSidePanel.sourceNebuleAir")
+                          : t("panels.comparisonSidePanel.sourceOther")}{" "}
+                        - {station.address}
+                      </p>
+                    </div>
+                    {hasLocations ? (
+                      <button
+                        type="button"
+                        onClick={() => toggleStationLocations(station.id)}
+                        aria-expanded={expanded}
+                        aria-controls={locationsListId}
+                        aria-label={t(
+                          "panels.comparisonSidePanel.toggleLocations",
+                          {
+                            name: station.name,
+                            defaultValue:
+                              "Afficher les localisations de {{name}}",
+                          }
+                        )}
+                        className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--ring)] ${
+                          expanded
+                            ? "border-blue-200 bg-blue-50 text-blue-700"
+                            : "border-[rgb(16_32_56_/_0.12)] bg-white text-[color:var(--fg-muted)] hover:bg-slate-50"
+                        }`}
+                      >
+                        {t("panels.deviceLocations.count", {
+                          count: stays.length,
+                        })}
                         <svg
-                          className="w-4 h-4 text-gray-600 flex-shrink-0"
+                          className={`h-3 w-3 transition-transform motion-reduce:transition-none ${
+                            expanded ? "rotate-180" : ""
+                          }`}
                           fill="none"
                           stroke="currentColor"
                           viewBox="0 0 24 24"
+                          aria-hidden="true"
                         >
                           <path
                             strokeLinecap="round"
                             strokeLinejoin="round"
                             strokeWidth={2}
-                            d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"
+                            d="M19 9l-7 7-7-7"
                           />
                         </svg>
-                        <span className="text-sm font-medium text-gray-700 truncate">
-                          {t("panels.comparisonSidePanel.pollutantCompared")}
-                        </span>
-                        <span className="text-xs text-gray-500 bg-gray-100 px-2 py-1 rounded-full flex-shrink-0">
-                          {t(`pollutants.${comparisonState.selectedPollutant}`, {
-                            defaultValue: comparisonState.selectedPollutant,
-                          })}
-                        </span>
-                      </div>
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      onClick={() => onRemoveStation(station.id)}
+                      className="p-1 text-[color:var(--fg-muted)] transition-colors hover:text-red-600"
+                      title={t("panels.removeFromComparison")}
+                    >
                       <svg
-                        className={`w-4 h-4 text-gray-400 transition-transform flex-shrink-0 ${
-                          showPollutantsList ? "rotate-180" : ""
-                        }`}
+                        className="h-4 w-4"
                         fill="none"
                         stroke="currentColor"
                         viewBox="0 0 24 24"
+                        aria-hidden="true"
                       >
                         <path
                           strokeLinecap="round"
                           strokeLinejoin="round"
                           strokeWidth={2}
-                          d="M19 9l-7 7-7-7"
+                          d="M6 18L18 6M6 6l12 12"
                         />
                       </svg>
                     </button>
+                  </div>
+                  {expanded ? (
+                    <div id={locationsListId}>
+                      <DeviceLocationsList
+                        variant="compact"
+                        className="mt-2 border-t border-[rgb(16_32_56_/_0.08)] pt-2"
+                        stays={stays}
+                        highlightedLocationId={highlightedLocationId}
+                        onHighlightLocation={setHighlightedLocationId}
+                        onCenterLocation={handleCenterDeviceLocation}
+                        onLoadPeriod={handleLoadDeviceLocationPeriod}
+                      />
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        </CollapsiblePanelSection>
+
+        {/* Graphique avec contrôles intégrés */}
+        <div className="flex shrink-0 flex-col gap-2">
+          {isInitialChartLoading ? (
+            <div className="flex h-[clamp(16rem,40vh,26rem)] shrink-0 items-center justify-center sm:h-[clamp(18rem,42vh,28rem)] rounded-[var(--r-md)] bg-[rgb(16_32_56_/_0.03)] sm:min-h-[18rem]">
+              <div className="flex flex-col items-center space-y-2">
+                <div className="h-6 w-6 animate-spin rounded-full border-b-2 border-blue-600 sm:h-8 sm:w-8"></div>
+                <span className="text-xs text-[color:var(--fg-muted)] sm:text-sm">
+                  {t("panels.loadingData")}
+                </span>
+              </div>
+            </div>
+          ) : (
+            <>
+              {/* Polluant comparé et données brutes — ligne compacte */}
+              <div className="flex shrink-0 flex-col items-stretch gap-2 sm:flex-row sm:items-start">
+                <div className="flex min-w-0 flex-1 flex-col rounded-[var(--r-md)] border border-[rgb(16_32_56_/_0.09)] sm:max-w-[280px]">
+                  <button
+                    type="button"
+                    onClick={() => setShowPollutantsList(!showPollutantsList)}
+                    aria-expanded={showPollutantsList}
+                    className="flex h-11 w-full shrink-0 items-center justify-between rounded-[var(--r-md)] px-2.5 text-left transition-colors hover:bg-black/5 sm:px-3"
+                  >
+                    <div className="flex min-w-0 flex-1 items-center space-x-2">
+                      <svg
+                        className="h-4 w-4 flex-shrink-0 text-[color:var(--fg-muted)]"
+                        fill="none"
+                        stroke="currentColor"
+                        viewBox="0 0 24 24"
+                        aria-hidden="true"
+                      >
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth={2}
+                          d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"
+                        />
+                      </svg>
+                      <span className="truncate text-sm font-medium text-[color:var(--fg-muted)]">
+                        {t("panels.comparisonSidePanel.pollutantCompared")}
+                      </span>
+                      <span className="flex-shrink-0 rounded-full bg-[rgb(16_32_56_/_0.06)] px-2 py-0.5 text-xs text-[color:var(--fg-muted)]">
+                        {t(`pollutants.${comparisonState.selectedPollutant}`, {
+                          defaultValue: comparisonState.selectedPollutant,
+                        })}
+                      </span>
+                    </div>
+                    <svg
+                      className={`h-4 w-4 flex-shrink-0 text-[color:var(--fg-muted)] transition-transform motion-reduce:transition-none ${
+                        showPollutantsList ? "rotate-180" : ""
+                      }`}
+                      fill="none"
+                      stroke="currentColor"
+                      viewBox="0 0 24 24"
+                      aria-hidden="true"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth={2}
+                        d="M19 9l-7 7-7-7"
+                      />
+                    </svg>
+                  </button>
 
                   {showPollutantsList && (
-                    <div className="px-2.5 sm:px-3 pb-2.5 sm:pb-3 space-y-1">
+                    <div className="space-y-1 px-2.5 pb-2.5 sm:px-3 sm:pb-3">
                       {getAvailablePollutants().map((pollutantCode) => {
-                        const pollutant = pollutants[pollutantCode];
                         const isSelected =
                           comparisonState.selectedPollutant === pollutantCode;
 
                         return (
                           <button
                             key={pollutantCode}
+                            type="button"
                             onClick={() =>
                               !chartControlsDisabled &&
                               handlePollutantChange(pollutantCode)
                             }
                             disabled={chartControlsDisabled}
-                            className={`w-full flex items-center px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-md text-sm transition-all duration-200 ${
+                            className={`flex w-full items-center rounded-[var(--r-sm)] px-2.5 py-1.5 text-sm transition-all duration-200 sm:px-3 sm:py-2 ${
                               isSelected
-                                ? "text-blue-700 bg-blue-50 border border-blue-200"
-                                : "text-gray-700 hover:bg-gray-50"
+                                ? "border border-blue-200 bg-blue-50 text-blue-700"
+                                : "text-[color:var(--fg-muted)] hover:bg-black/5"
                             }`}
                           >
                             <div
-                              className={`w-3 h-3 rounded border mr-2 flex items-center justify-center transition-colors flex-shrink-0 ${
+                              className={`mr-2 flex h-3 w-3 flex-shrink-0 items-center justify-center rounded border transition-colors ${
                                 isSelected
-                                  ? "bg-blue-600 border-blue-600"
-                                  : "border-gray-300"
+                                  ? "border-blue-600 bg-blue-600"
+                                  : "border-[rgb(16_32_56_/_0.14)]"
                               }`}
                             >
                               {isSelected && (
                                 <svg
-                                  className="w-2 h-2 text-white"
+                                  className="h-2 w-2 text-white"
                                   fill="currentColor"
                                   viewBox="0 0 20 20"
                                 >
@@ -817,7 +890,7 @@ const ComparisonSidePanel: React.FC<ComparisonSidePanelProps> = ({
                                 </svg>
                               )}
                             </div>
-                            <span className="flex-1 text-left truncate">
+                            <span className="flex-1 truncate text-left">
                               {t(`pollutants.${pollutantCode}`, {
                                 defaultValue: pollutantCode,
                               })}
@@ -827,64 +900,108 @@ const ComparisonSidePanel: React.FC<ComparisonSidePanelProps> = ({
                       })}
                     </div>
                   )}
-                  </div>
-
-                  {/* Contrôle d'affichage des données brutes - seulement si conditions remplies */}
-                  {canShowRawDataButton() && hasCorrectedData && (
-                    <div className="flex-1 border border-gray-200 rounded-lg">
-                      <div className="p-2.5 sm:p-3">
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center space-x-2 min-w-0">
-                            <svg
-                              className="w-4 h-4 text-gray-600 flex-shrink-0"
-                              fill="none"
-                              stroke="currentColor"
-                              viewBox="0 0 24 24"
-                            >
-                              <path
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                strokeWidth={2}
-                                d="M9 5H7a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"
-                              />
-                            </svg>
-                            <span className="text-xs sm:text-sm font-medium text-gray-700 truncate">
-                              {t("panels.comparisonSidePanel.rawData")}
-                            </span>
-                          </div>
-                          <button
-                            onClick={() => setShowRawData(!showRawData)}
-                            className={`relative inline-flex h-4 w-8 sm:h-5 sm:w-9 items-center rounded-full transition-colors flex-shrink-0 ${
-                              showRawData ? "bg-blue-600" : "bg-gray-200"
-                            }`}
-                          >
-                            <span
-                              className={`inline-block h-2.5 w-2.5 sm:h-3 sm:w-3 transform rounded-full bg-white transition-transform ${
-                                showRawData ? "translate-x-4 sm:translate-x-5" : "translate-x-0.5 sm:translate-x-1"
-                              }`}
-                            />
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  )}
                 </div>
 
-                {/* Graphique */}
-                <div className="mb-3 sm:mb-4">
-                  {/* Message au niveau du graphique (mode Scan) */}
-                  {comparisonState.timeStep === "instantane" && (
-                    <div className="mb-2 p-2.5 sm:p-3 bg-blue-50 border border-blue-200 rounded-lg">
-                      <p className="text-xs sm:text-sm text-blue-800 font-medium">
-                        {t("panels.comparisonSidePanel.scanModeTitle")}
-                      </p>
-                      <p className="text-xs text-blue-700 mt-1">
-                        {t("panels.comparisonSidePanel.scanModeDescription")}
+                {/* Contrôle d'affichage des données brutes - seulement si conditions remplies */}
+                {canShowRawDataButton() && hasCorrectedData && (
+                  <div className="flex h-11 flex-none items-center justify-between gap-2 rounded-[var(--r-md)] border border-[rgb(16_32_56_/_0.09)] px-2.5">
+                    <div className="flex min-w-0 items-center space-x-2">
+                      <svg
+                        className="h-4 w-4 flex-shrink-0 text-[color:var(--fg-muted)]"
+                        fill="none"
+                        stroke="currentColor"
+                        viewBox="0 0 24 24"
+                        aria-hidden="true"
+                      >
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth={2}
+                          d="M9 5H7a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"
+                        />
+                      </svg>
+                      <span className="truncate text-xs font-medium text-[color:var(--fg-muted)] sm:text-sm">
+                        {t("panels.comparisonSidePanel.rawData")}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowRawData(!showRawData)}
+                      role="switch"
+                      aria-checked={showRawData}
+                      aria-label={t("panels.comparisonSidePanel.rawData")}
+                      className={`relative inline-flex h-5 w-9 flex-shrink-0 items-center rounded-full transition-colors ${
+                        showRawData
+                          ? "bg-blue-600"
+                          : "bg-[rgb(16_32_56_/_0.10)]"
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-3 w-3 transform rounded-full bg-white transition-transform ${
+                          showRawData ? "translate-x-5" : "translate-x-1"
+                        }`}
+                      />
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* Message au niveau du graphique (mode Scan) */}
+              {comparisonState.timeStep === "instantane" && (
+                <div className="shrink-0 rounded-[var(--r-md)] border border-blue-200 bg-blue-50 p-2.5 sm:p-3">
+                  <p className="text-xs font-medium text-blue-800 sm:text-sm">
+                    {t("panels.comparisonSidePanel.scanModeTitle")}
+                  </p>
+                  <p className="mt-1 text-xs text-blue-700">
+                    {t("panels.comparisonSidePanel.scanModeDescription")}
+                  </p>
+                </div>
+              )}
+
+              {comparisonState.error ? (
+                <div
+                  role="alert"
+                  className="flex h-[clamp(16rem,40vh,26rem)] shrink-0 items-center justify-center sm:h-[clamp(18rem,42vh,28rem)] rounded-[var(--r-md)] bg-red-50 sm:min-h-[18rem]"
+                >
+                  <div className="text-center">
+                    <svg
+                      className="mx-auto mb-2 h-6 w-6 text-red-400 sm:h-8 sm:w-8"
+                      aria-hidden="true"
+                      fill="none"
+                      stroke="currentColor"
+                      viewBox="0 0 24 24"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth={2}
+                        d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
+                      />
+                    </svg>
+                    <p className="text-xs text-red-600 sm:text-sm">
+                      {t("panels.comparisonSidePanel.loadError")}
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  {/* Échec partiel : les stations chargées sont affichées */}
+                  {failedStations.length > 0 && (
+                    <div
+                      role="status"
+                      className="shrink-0 rounded-[var(--r-md)] border border-amber-200 bg-amber-50 p-2.5 sm:p-3"
+                    >
+                      <p className="text-xs text-amber-800 sm:text-sm">
+                        {t("panels.comparisonSidePanel.partialLoadWarning", {
+                          stations: failedStations
+                            .map((station) => station.name)
+                            .join(", "),
+                        })}
                       </p>
                     </div>
                   )}
-                  <div className="relative h-80 sm:h-96 md:h-[28rem]">
-                  <HistoricalChart
+                  <PanelChartBlock
+                    loading={comparisonState.loading}
                     data={
                       comparisonState.comparisonData[
                         comparisonState.selectedPollutant
@@ -896,147 +1013,109 @@ const ComparisonSidePanel: React.FC<ComparisonSidePanelProps> = ({
                     timeStep={comparisonState.timeStep}
                     onHasCorrectedDataChange={handleHasCorrectedDataChange}
                     showRawData={showRawData}
+                    locationStays={chartLocationStays}
+                    highlightedLocationId={highlightedLocationId}
+                    playbackMarkerDate={historicalMode?.currentDate}
+                    xAxisMin={historicalMode?.startDate}
+                    xAxisMax={historicalMode?.endDate}
                   />
-                  {comparisonState.loading && <ChartLoadingOverlay />}
-                  </div>
-                </div>
+                </>
+              )}
 
-                {/* Contrôles du graphique */}
-                <div className="flex flex-col sm:flex-row gap-3 sm:gap-4">
-                  {/* Contrôles de la période */}
-                  <div className="flex-1 border border-gray-200 rounded-lg p-2.5 sm:p-3">
-                    <HistoricalTimeRangeSelector
-                      timeRange={comparisonState.timeRange}
-                      onTimeRangeChange={handleTimeRangeChange}
-                      timeStep={comparisonState.timeStep}
-                      disabled={chartControlsDisabled}
-                    />
-                  </div>
+              <ChartTimeControls
+                timeRange={comparisonState.timeRange}
+                onTimeRangeChange={handleTimeRangeChange}
+                timeStep={comparisonState.timeStep}
+                onTimeStepChange={handleTimeStepChange}
+                disabled={isHistoricalLocked || chartControlsDisabled}
+                timeStepOptions={COMPARISON_TIME_STEP_OPTIONS.map(
+                  ({ key, labelKey }) => {
+                    const isDisabledByRange =
+                      !isTimeStepValidForCurrentRange(key);
+                    const isDisabledBySupport =
+                      !isTimeStepSupportedByComparedStations(key);
+                    const maxDays = getMaxHistoryDays(key);
+                    const label = t(`panels.comparisonSidePanel.${labelKey}`);
 
-                  {/* Contrôles du pas de temps */}
-                  <div className="flex-1 border border-gray-200 rounded-lg p-2.5 sm:p-3 rtl-on-ar">
-                    <div className="flex items-center space-x-2 mb-2.5 sm:mb-3">
-                      <svg
-                        className="w-4 h-4 text-gray-600 flex-shrink-0"
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={2}
-                          d="M13 10V3L4 14h7v7l9-11h-7z"
-                        />
-                      </svg>
-                      <span className="text-sm font-medium text-gray-700">
-                        {t("controls.timeStep")}
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-4 gap-1">
-                      {COMPARISON_TIME_STEP_OPTIONS.map(({ key, labelKey }) => {
-                        const isDisabledByRange = !isTimeStepValidForCurrentRange(key);
-                        const isDisabledBySupport =
-                          !isTimeStepSupportedByComparedStations(key);
-                        const isDisabled = isDisabledByRange || isDisabledBySupport;
-                        // Bloquer aussi le clic pendant un chargement, sans
-                        // changer l'apparence (le pas de temps sélectionné doit
-                        // rester visible).
-                        const isBlocked = isDisabled || chartControlsDisabled;
-                        const isSelected = comparisonState.timeStep === key;
-                        const maxDays = getMaxHistoryDays(key);
-                        const label = t(`panels.comparisonSidePanel.${labelKey}`);
-
-                        let tooltip = label;
-                        if (isDisabledByRange && maxDays) {
-                          tooltip = t("panels.stationSidePanel.timeStepRangeLimit", {
-                            maxDays,
-                          });
-                        } else if (isDisabledBySupport) {
-                          tooltip = t("panels.stationSidePanel.timeStepNotSupported");
-                        }
-
-                        return (
-                          <button
-                            key={key}
-                            onClick={() => !isBlocked && handleTimeStepChange(key)}
-                            disabled={isBlocked}
-                            title={tooltip}
-                            className={`px-1.5 py-1 text-xs rounded-md transition-all duration-200 ${
-                              isDisabled
-                                ? "bg-gray-100 text-gray-400 cursor-not-allowed opacity-60"
-                                : isSelected
-                                ? "bg-blue-600 text-white shadow-sm"
-                                : "bg-gray-100 text-gray-700 hover:bg-gray-200"
-                            }`}
-                          >
-                            {label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                    
-                    {/* Message explicatif si des boutons sont désactivés à cause de la période */}
-                    {(() => {
-                      const disabledByRange = COMPARISON_TIME_STEP_OPTIONS.filter(
-                        ({ key }) => !isTimeStepValidForCurrentRange(key)
+                    let title = label;
+                    if (isDisabledByRange && maxDays) {
+                      title = t(
+                        "panels.stationSidePanel.timeStepRangeLimit",
+                        { maxDays }
                       );
+                    } else if (isDisabledBySupport) {
+                      title = t(
+                        "historical.timeStepNotSupported"
+                      );
+                    }
 
-                      if (disabledByRange.length > 0) {
-                        const timeStepLabels = disabledByRange
-                          .map(({ key, labelKey }) => {
-                            const maxDays = getMaxHistoryDays(key);
-                            if (!maxDays) return null;
-                            const daysText =
-                              maxDays === 60
-                                ? t("panels.comparisonSidePanel.twoMonths")
-                                : maxDays === 180
-                                ? t("panels.comparisonSidePanel.sixMonths")
-                                : t("panels.comparisonSidePanel.daysUnit", { count: maxDays });
-                            return `${t(`panels.comparisonSidePanel.${labelKey}`)} (max ${daysText})`;
-                          })
-                          .filter(Boolean);
+                    return {
+                      key,
+                      label,
+                      disabled: isDisabledByRange || isDisabledBySupport,
+                      title,
+                    };
+                  }
+                )}
+                timeStepHint={(() => {
+                  const disabledByRange = COMPARISON_TIME_STEP_OPTIONS.filter(
+                    ({ key }) => !isTimeStepValidForCurrentRange(key)
+                  );
 
-                        return (
-                          <div className="mt-2 p-2 bg-amber-50 border border-amber-200 rounded-md">
-                            <p className="text-[11px] sm:text-xs text-amber-700">
-                              <span className="font-medium">{t("panels.comparisonSidePanel.limitationLabel")}</span>{" "}
-                              {t("panels.stationSidePanel.timeStepsDisabledByRange", {
-                                labels: timeStepLabels.join(t("panels.comparisonSidePanel.timeStepLabelsSeparator")),
-                              })}
-                            </p>
-                          </div>
-                        );
-                      }
-                      return null;
-                    })()}
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
+                  if (disabledByRange.length === 0) return null;
+
+                  const timeStepLabels = disabledByRange
+                    .map(({ key, labelKey }) => {
+                      const maxDays = getMaxHistoryDays(key);
+                      if (!maxDays) return null;
+                      const daysText =
+                        maxDays === 60
+                          ? t("panels.comparisonSidePanel.twoMonths")
+                          : maxDays === 180
+                          ? t("panels.comparisonSidePanel.sixMonths")
+                          : t("panels.comparisonSidePanel.daysUnit", {
+                              count: maxDays,
+                            });
+                      return `${t(
+                        `panels.comparisonSidePanel.${labelKey}`
+                      )} (max ${daysText})`;
+                    })
+                    .filter(Boolean);
+
+                  return (
+                    <div className="rounded-[var(--r-sm)] border border-amber-200 bg-amber-50 p-2">
+                      <p className="text-[11px] text-amber-700 sm:text-xs">
+                        <span className="font-medium">
+                          {t("panels.comparisonSidePanel.limitationLabel")}
+                        </span>{" "}
+                        {t(
+                          "panels.stationSidePanel.timeStepsDisabledByRange",
+                          {
+                            labels: timeStepLabels.join(
+                              t(
+                                "panels.comparisonSidePanel.timeStepLabelsSeparator"
+                              )
+                            ),
+                          }
+                        )}
+                      </p>
+                    </div>
+                  );
+                })()}
+              />
+            </>
+          )}
         </div>
-      )}
-    </div>
+      </SidePanelShell>
     );
   };
 
-  if (!isOpen || comparisonState.comparedStations.length === 0) {
+  if (comparisonState.comparedStations.length === 0) {
     return null;
   }
   
-  // Si on anime la sortie ET que panelSize est "hidden", rendre via portal
-  // Cela permet de sortir le panel du conteneur flex pour que la carte se redimensionne immédiatement
-  if (isAnimatingOut && currentPanelSize === "hidden") {
-    return createPortal(renderPanelContent(), document.body);
-  }
-  
-  // Si le panel est "hidden" et qu'on n'anime pas, ne rien rendre
-  if (currentPanelSize === "hidden") {
-    return null;
-  }
-  
-  // Sinon, rendre normalement dans le conteneur flex
+  // Le montage, l'animation de sortie et son portail appartiennent
+  // désormais à SidePanelShell : il ne reste que la garde sur les données.
   return renderPanelContent();
 };
 

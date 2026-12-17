@@ -1,6 +1,5 @@
 import { BaseDataService } from "./BaseDataService";
 import {
-  AtmoMicroLikeService,
   MeasurementDevice,
   AtmoMicroSite,
   AtmoMicroMeasure,
@@ -10,7 +9,14 @@ import {
   ATMOMICRO_POLLUTANT_MAPPING,
 } from "../types";
 import { getAirQualityLevel } from "../utils";
+import { dedupeTemporalPoints } from "../utils/temporalPoints";
 import { pollutants } from "../constants/pollutants";
+import { featureFlags } from "../config/featureFlags";
+import {
+  getCachedQaqcRefStations,
+  getLegacySiteQaqcExclusionReason,
+  QaqcRefStation,
+} from "../utils/atmoMicroStationQaqc";
 
 export class AtmoMicroMeasuresUnavailableError extends Error {
   constructor(message: string = "ATMOMICRO_MEASURES_UNAVAILABLE") {
@@ -19,10 +25,7 @@ export class AtmoMicroMeasuresUnavailableError extends Error {
   }
 }
 
-export class AtmoMicroService
-  extends BaseDataService
-  implements AtmoMicroLikeService
-{
+export class AtmoMicroService extends BaseDataService {
   private readonly BASE_URL = "https://api.atmosud.org/observations/capteurs";
   private lastMeasuresUnavailable = false;
   
@@ -40,7 +43,8 @@ export class AtmoMicroService
     excludedSites: Array<{ id_site: number; nom_site: string; reason: string }>,
     context: { pollutant: string; atmoMicroVariable: string }
   ): void {
-    if (excludedSites.length === 0) return;
+    // Diagnostic seulement : NEXT_PUBLIC_HISTORICAL_MODE_LOGS=true (au build).
+    if (!featureFlags.historicalModeLogs || excludedSites.length === 0) return;
 
     // DEBUG ETAPE 1:
     // Ces logs listent uniquement les capteurs presents dans capteurs/sites
@@ -75,7 +79,8 @@ export class AtmoMicroService
     excludedSites: Array<{ id_site: number; nom_site: string; reason: string }>,
     context: { pollutant: string; atmoMicroVariable: string }
   ): void {
-    if (excludedSites.length === 0) return;
+    // Diagnostic seulement : NEXT_PUBLIC_HISTORICAL_MODE_LOGS=true (au build).
+    if (!featureFlags.historicalModeLogs || excludedSites.length === 0) return;
 
     // DEBUG ETAPE 2:
     // Ces logs listent les capteurs qui ont passe le filtre capteurs/sites,
@@ -94,6 +99,16 @@ export class AtmoMicroService
 
   constructor() {
     super("atmoMicro");
+  }
+
+  /**
+   * Stations AtmoRef pour le filtre QAQC, ou [] si le flag est off / échec réseau.
+   */
+  private async getQaqcRefStationsIfEnabled(): Promise<QaqcRefStation[]> {
+    if (!featureFlags.hideAtmoMicroStationQaqc) {
+      return [];
+    }
+    return getCachedQaqcRefStations((url) => this.makeRequest(url));
   }
 
   // Expose l'état incident pour permettre à l'UI d'afficher un bandeau,
@@ -129,10 +144,11 @@ export class AtmoMicroService
       }
 
       this.lastMeasuresUnavailable = false;
-      // Faire les deux appels API en parallèle.
+      // Faire les appels API en parallèle.
       // En cas d'incident mesures/dernieres (204/vide), on continue avec [] pour
       // garder les capteurs grisés (inactifs) issus de capteurs/sites.
-      const [sitesResult, measuresResponse] = await Promise.all([
+      // Les stations AtmoRef ne sont chargées que si le flag QAQC est actif.
+      const [sitesResult, measuresResponse, qaqcStations] = await Promise.all([
         this.fetchSites(atmoMicroVariable),
         this.fetchMeasures(
           atmoMicroVariable,
@@ -150,8 +166,10 @@ export class AtmoMicroService
           }
           return [];
         }),
+        this.getQaqcRefStationsIfEnabled(),
       ]);
       const { filteredSites: sitesResponse, excludedSites } = sitesResult;
+      const filterQaqc = featureFlags.hideAtmoMicroStationQaqc;
 
 
       // Log des sites exclus de l'affichage et la raison d'exclusion
@@ -165,9 +183,15 @@ export class AtmoMicroService
         return [];
       }
 
-      const measuresList: AtmoMicroMeasure[] = Array.isArray(measuresResponse)
-        ? measuresResponse
-        : [];
+      // Une mesure sans aucune valeur exploitable vaut « pas de mesure » : le
+      // site passe à l'étape 2 (marqueur gris) au lieu d'afficher un faux 0.
+      const measuresList: AtmoMicroMeasure[] = (
+        Array.isArray(measuresResponse) ? measuresResponse : []
+      ).filter(
+        (measure) =>
+          this.resolveMeasureValues(measure, timeStepConfig.aggregation)
+            .displayValue !== undefined
+      );
       if (!Array.isArray(measuresResponse)) {
         this.lastMeasuresUnavailable = true;
         console.warn(
@@ -204,44 +228,16 @@ export class AtmoMicroService
           const pollutant = pollutants[params.pollutant];
 
           // Déterminer quelle valeur utiliser
-          let displayValue: number;
-          let correctedValue: number | undefined;
-          let rawValue: number | undefined;
-          let hasCorrection = false;
-
-          if (timeStepConfig.aggregation === "quart-horaire") {
-            // Pour l'agrégation quart-horaire, utiliser valeur_ref (meilleure valeur)
-            displayValue =
-              (measure as any).valeur_ref ??
-              measure.valeur_brute ??
-              measure.valeur ??
-              0;
-            // Détecter si c'est une valeur corrigée
-            // Si valeur et valeur_brute existent toutes les deux, une correction a été appliquée
-            // même si les valeurs sont égales (correction appliquée mais résultat identique)
-            hasCorrection =
-              measure.valeur !== null && measure.valeur_brute !== null;
-            correctedValue =
-              hasCorrection && measure.valeur !== null
-                ? measure.valeur
-                : undefined;
-            rawValue =
-              measure.valeur_brute !== null ? measure.valeur_brute : undefined;
-          } else {
-            // Pour horaire et autres : utiliser valeur comme avant
-            // Si valeur et valeur_brute existent toutes les deux, une correction a été appliquée
-            // même si les valeurs sont égales (correction appliquée mais résultat identique)
-            hasCorrection =
-              measure.valeur !== null && measure.valeur_brute !== null;
-            displayValue =
-              measure.valeur !== null ? measure.valeur : measure.valeur_brute;
-            correctedValue =
-              hasCorrection && measure.valeur !== null
-                ? measure.valeur
-                : undefined;
-            rawValue =
-              measure.valeur_brute !== null ? measure.valeur_brute : undefined;
-          }
+          const {
+            displayValue: resolvedValue,
+            correctedValue,
+            rawValue,
+            hasCorrection,
+          } = this.resolveMeasureValues(
+            measure,
+            timeStepConfig.aggregation
+          );
+          const displayValue = resolvedValue ?? 0;
 
           const qualityLevel = getAirQualityLevel(
             displayValue,
@@ -258,6 +254,24 @@ export class AtmoMicroService
               reason: `coordonnees invalides dans mesures/dernieres (lat=${measure.lat}, lon=${measure.lon})`,
             });
             continue;
+          }
+
+          if (filterQaqc) {
+            const qaqcReason = getLegacySiteQaqcExclusionReason({
+              lat: measure.lat,
+              lon: measure.lon,
+              locationName: site.nom_site,
+              codeStationCommun: site.code_station_commun,
+              stations: qaqcStations,
+            });
+            if (qaqcReason) {
+              postFilterExcludedSites.push({
+                id_site: measure.id_site,
+                nom_site: site.nom_site,
+                reason: `colocation station ref QAQC (${qaqcReason})`,
+              });
+              continue;
+            }
           }
 
           devices.push({
@@ -308,6 +322,24 @@ export class AtmoMicroService
               reason: `coordonnees invalides dans capteurs/sites (lat=${site.lat}, lon=${site.lon})`,
             });
             continue;
+          }
+
+          if (filterQaqc) {
+            const qaqcReason = getLegacySiteQaqcExclusionReason({
+              lat: site.lat,
+              lon: site.lon,
+              locationName: site.nom_site,
+              codeStationCommun: site.code_station_commun,
+              stations: qaqcStations,
+            });
+            if (qaqcReason) {
+              postFilterExcludedSites.push({
+                id_site: site.id_site,
+                nom_site: site.nom_site,
+                reason: `colocation station ref QAQC (${qaqcReason})`,
+              });
+              continue;
+            }
           }
 
           devices.push({
@@ -397,6 +429,45 @@ export class AtmoMicroService
     return { filteredSites, excludedSites };
   }
 
+  // `valeur` porte la valeur corrigée, `valeur_brute` la mesure du capteur.
+  // Deux pièges côté API : la correction n'est calculée qu'à l'agrégation
+  // `horaire` (`valeur` vaut toujours `null` en `brute` et `quart-horaire`), et
+  // `valeur_brute` n'est renvoyé que si la requête a passé `valeur_brute=true`.
+  // On se fie donc à la seule présence d'une valeur corrigée exploitable : tester
+  // `valeur_brute !== null` faisait passer un champ absent (`undefined`) pour une
+  // valeur brute et annonçait une correction inexistante.
+  private resolveMeasureValues(
+    measure: {
+      valeur?: number | null;
+      valeur_ref?: number | null;
+      valeur_brute?: number | null;
+    },
+    aggregation: string
+  ): {
+    displayValue: number | undefined;
+    correctedValue: number | undefined;
+    rawValue: number | undefined;
+    hasCorrection: boolean;
+  } {
+    const toFinite = (value: unknown): number | undefined =>
+      typeof value === "number" && Number.isFinite(value) ? value : undefined;
+
+    const correctedValue = toFinite(measure.valeur);
+    const rawValue = toFinite(measure.valeur_brute);
+    const refValue = toFinite(measure.valeur_ref);
+
+    return {
+      // En quart-horaire, `valeur_ref` porte la meilleure valeur disponible.
+      displayValue:
+        aggregation === "quart-horaire"
+          ? refValue ?? rawValue ?? correctedValue
+          : correctedValue ?? rawValue,
+      correctedValue,
+      rawValue,
+      hasCorrection: correctedValue !== undefined,
+    };
+  }
+
   private async fetchMeasures(
     variable: string,
     aggregation: string,
@@ -458,8 +529,6 @@ export class AtmoMicroService
   // Méthode pour récupérer tous les sites avec cache STATIQUE partagé et verrou
   private async getCachedAllSites(): Promise<AtmoMicroSite[]> {
     const now = Date.now();
-    const cacheAge = AtmoMicroService.lastSitesFetch ? 
-      Math.round((now - AtmoMicroService.lastSitesFetch) / 1000) : null;
     const cacheValid = AtmoMicroService.sitesCache &&
       now - AtmoMicroService.lastSitesFetch < AtmoMicroService.SITES_CACHE_DURATION;
 
@@ -682,44 +751,29 @@ export class AtmoMicroService
         return [];
       }
 
-      // Transformer les données historiques
-      const historicalData = response.map((measure: any) => {
-        let value: number;
-        let correctedValue: number | undefined;
-        let rawValue: number | undefined;
-        let hasCorrection = false;
+      // Transformer les données historiques. Un pas de temps sans aucune
+      // valeur est un trou dans la courbe, pas un point à 0.
+      const historicalData = response.flatMap((measure: any) => {
+        const {
+          displayValue,
+          correctedValue,
+          rawValue,
+          hasCorrection,
+        } = this.resolveMeasureValues(measure, timeStepConfig.aggregation);
+        if (displayValue === undefined) return [];
+        const value = displayValue;
 
-        if (timeStepConfig.aggregation === "quart-horaire") {
-          // Pour l'agrégation quart-horaire, utiliser valeur_ref (meilleure valeur)
-          value =
-            measure.valeur_ref ?? measure.valeur_brute ?? measure.valeur ?? 0;
-          // Détecter si c'est une valeur corrigée
-          // Si valeur et valeur_brute existent toutes les deux, une correction a été appliquée
-          // même si les valeurs sont égales (correction appliquée mais résultat identique)
-          hasCorrection =
-            measure.valeur !== null && measure.valeur_brute !== null;
-          correctedValue = hasCorrection ? measure.valeur : undefined;
-          rawValue = measure.valeur_brute;
-        } else {
-          // Pour horaire et autres : utiliser valeur comme avant
-          // Si valeur et valeur_brute existent toutes les deux, une correction a été appliquée
-          // même si les valeurs sont égales (correction appliquée mais résultat identique)
-          hasCorrection =
-            measure.valeur !== null && measure.valeur_brute !== null;
-          correctedValue = hasCorrection ? measure.valeur : undefined;
-          rawValue = measure.valeur_brute;
-          value = hasCorrection ? measure.valeur! : measure.valeur_brute;
-        }
-
-        return {
-          timestamp: measure.time,
-          value,
-          unit: measure.unite,
-          // Propriétés pour les données corrigées
-          corrected_value: correctedValue,
-          raw_value: rawValue,
-          has_correction: hasCorrection,
-        };
+        return [
+          {
+            timestamp: measure.time,
+            value,
+            unit: measure.unite,
+            // Propriétés pour les données corrigées
+            corrected_value: correctedValue,
+            raw_value: rawValue,
+            has_correction: hasCorrection,
+          },
+        ];
       });
 
       return historicalData;
@@ -825,6 +879,8 @@ export class AtmoMicroService
     // Diviser la période en tranches pour éviter les timeouts
     const temporalDataPoints: TemporalDataPoint[] = [];
     const chunkSize = 30; // 30 jours par tranche (plus efficace que 7 jours)
+    const filterQaqc = featureFlags.hideAtmoMicroStationQaqc;
+    const qaqcStations = await this.getQaqcRefStationsIfEnabled();
 
     // CORRECTION : Convertir les dates locales en UTC correctement
     const startDateISO = this.formatDateForHistoricalMode(startDate, false);
@@ -848,8 +904,11 @@ export class AtmoMicroService
         start.getTime() + i * chunkSize * 24 * 60 * 60 * 1000
       );
 
+      // La tranche finit là où commence la suivante : avec `chunkSize - 1`, il
+      // manquait 24 h à chaque jonction. Le point de jonction, s'il revient
+      // dans les deux tranches, est dédoublonné après la boucle.
       const chunkEnd = new Date(
-        chunkStart.getTime() + (chunkSize - 1) * 24 * 60 * 60 * 1000
+        chunkStart.getTime() + chunkSize * 24 * 60 * 60 * 1000
       );
 
       // S'assurer qu'on ne dépasse pas la date de fin
@@ -910,85 +969,79 @@ export class AtmoMicroService
           const qualityLevels: Record<string, number> = {};
 
           measures.forEach((measure: any) => {
-            // Pour l'agrégation quart-horaire, utiliser valeur_ref (meilleure valeur : corrigée ou brute)
-            // Pour les autres agrégations, utiliser valeur comme avant
-            let displayValue: number;
-            let correctedValue: number | undefined;
-            let rawValue: number | undefined;
-            let hasCorrection = false;
-
-            if (aggregation === "quart-horaire") {
-              // valeur_ref contient la meilleure valeur (corrigée si existe, sinon brute)
-              displayValue =
-                measure.valeur_ref ?? measure.valeur_brute ?? measure.valeur;
-              // Détecter si c'est une valeur corrigée
-              // Si valeur et valeur_brute existent toutes les deux, une correction a été appliquée
-              // même si les valeurs sont égales (correction appliquée mais résultat identique)
-              hasCorrection =
-                measure.valeur !== null && measure.valeur_brute !== null;
-              correctedValue = hasCorrection ? measure.valeur : undefined;
-              rawValue = measure.valeur_brute;
-            } else {
-              // Pour horaire et autres : utiliser valeur comme avant
-              // Si valeur et valeur_brute existent toutes les deux, une correction a été appliquée
-              // même si les valeurs sont égales (correction appliquée mais résultat identique)
-              displayValue = measure.valeur;
-              hasCorrection =
-                measure.valeur !== null && measure.valeur_brute !== null;
-              correctedValue = hasCorrection ? measure.valeur : undefined;
-              rawValue = measure.valeur_brute;
-            }
+            const { displayValue, correctedValue, rawValue, hasCorrection } =
+              this.resolveMeasureValues(measure, aggregation);
 
             // Ne créer le device que si la valeur est valide
             if (
-              displayValue !== null &&
-              displayValue !== undefined &&
-              !isNaN(displayValue) &&
-              typeof displayValue === "number"
+              displayValue === null ||
+              displayValue === undefined ||
+              isNaN(displayValue) ||
+              typeof displayValue !== "number"
             ) {
-              totalValue += displayValue;
-              validValues++;
-
-              const pollutantConfig = pollutants[pollutant];
-              if (!pollutantConfig) {
-                return; // Ignorer si le polluant n'est pas configuré
-              }
-
-              const qualityLevel = getAirQualityLevel(
-                displayValue,
-                pollutantConfig.thresholds
-              );
-
-              // Compter les niveaux de qualité
-              qualityLevels[qualityLevel] =
-                (qualityLevels[qualityLevel] || 0) + 1;
-
-              devices.push({
-                id: measure.id_site.toString(),
-                name: measure.nom_site, // Nom du site directement dans la réponse
-                latitude: measure.lat, // Coordonnées directement dans la réponse
-                longitude: measure.lon, // Coordonnées directement dans la réponse
-                source: this.sourceCode,
-                pollutant: pollutant,
-                value: displayValue,
-                unit: measure.unite,
-                timestamp: measure.time,
-                status: "active",
-                qualityLevel,
-                address: `${measure.nom_site}`, // Adresse simplifiée
-                departmentId: "", // Pas disponible dans cette API
-                corrected_value: correctedValue,
-                raw_value: rawValue,
-                has_correction: hasCorrection,
-              } as MeasurementDevice & {
-                qualityLevel: string;
-                address: string;
-                departmentId: string;
-                corrected_value?: number;
-                raw_value?: number;
-                has_correction?: boolean;
-              });
+              return;
             }
+
+            // Même garde que le chemin live (mesures/dernieres) : sans lat/lon
+            // valides Leaflet plante (`latlng is null`) au seek TimeBar.
+            if (!this.isValidCoordinate(measure.lat, measure.lon)) {
+              return;
+            }
+
+            if (filterQaqc) {
+              const qaqcReason = getLegacySiteQaqcExclusionReason({
+                lat: measure.lat,
+                lon: measure.lon,
+                locationName: measure.nom_site,
+                stations: qaqcStations,
+              });
+              if (qaqcReason) {
+                return;
+              }
+            }
+
+            totalValue += displayValue;
+            validValues++;
+
+            const pollutantConfig = pollutants[pollutant];
+            if (!pollutantConfig) {
+              return; // Ignorer si le polluant n'est pas configuré
+            }
+
+            const qualityLevel = getAirQualityLevel(
+              displayValue,
+              pollutantConfig.thresholds
+            );
+
+            // Compter les niveaux de qualité
+            qualityLevels[qualityLevel] =
+              (qualityLevels[qualityLevel] || 0) + 1;
+
+            devices.push({
+              id: measure.id_site.toString(),
+              name: measure.nom_site, // Nom du site directement dans la réponse
+              latitude: measure.lat, // Coordonnées directement dans la réponse
+              longitude: measure.lon, // Coordonnées directement dans la réponse
+              source: this.sourceCode,
+              pollutant: pollutant,
+              value: displayValue,
+              unit: measure.unite,
+              timestamp: measure.time,
+              status: "active",
+              qualityLevel,
+              address: `${measure.nom_site}`, // Adresse simplifiée
+              departmentId: "", // Pas disponible dans cette API
+              corrected_value: correctedValue,
+              raw_value: rawValue,
+              has_correction: hasCorrection,
+            } as MeasurementDevice & {
+              qualityLevel: string;
+              address: string;
+              departmentId: string;
+              corrected_value?: number;
+              raw_value?: number;
+              has_correction?: boolean;
+            });
           });
 
           const averageValue = validValues > 0 ? totalValue / validValues : 0;
@@ -1009,11 +1062,12 @@ export class AtmoMicroService
     }
 
     // Trier les points temporels par timestamp
-    temporalDataPoints.sort(
+    const uniquePoints = dedupeTemporalPoints(temporalDataPoints);
+    uniquePoints.sort(
       (a, b) =>
         new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime()
     );
 
-    return temporalDataPoints;
+    return uniquePoints;
   }
 }

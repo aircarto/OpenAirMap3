@@ -1,11 +1,12 @@
 import React, { useState, useCallback, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { Marker, MarkerProps, Tooltip, useMap } from "react-leaflet";
+import { Marker, MarkerProps, Tooltip } from "react-leaflet";
 import L from "leaflet";
 import { MeasurementDevice } from "../../types";
 import { pollutants } from "../../constants/pollutants";
 import { formatTooltipDate } from "../../utils/dateUtils";
 import { featureFlags } from "../../config/featureFlags";
+import { isValidLatLngPosition } from "./utils/mapIconUtils";
 
 interface MarkerWithTooltipProps extends MarkerProps {
   device: MeasurementDevice;
@@ -16,6 +17,8 @@ interface MarkerWithTooltipProps extends MarkerProps {
   };
   minZoom?: number;
   mapRef?: React.RefObject<L.Map | null>;
+  /** Relayée au marqueur Leaflet (React 19 : `ref` est une prop des composants fonction). */
+  ref?: React.Ref<L.Marker>;
 }
 
 // Composant interne pour utiliser useMap()
@@ -57,7 +60,7 @@ const MarkerTooltipContent: React.FC<{
       }
     }
     
-    for (const [code, pollutant] of Object.entries(pollutants)) {
+    for (const pollutant of Object.values(pollutants)) {
       if (pollutant.name === normalizedLabel) {
         return pollutant.name;
       }
@@ -190,7 +193,7 @@ const MarkerWithTooltip: React.FC<MarkerWithTooltipProps> = ({
     loadMetadata();
   }, [device, externalSensorMetadata]);
 
-  // Niveau de zoom minimum pour le tooltip (null = pas de restriction, contrôlé par VITE_TOOLTIP_MIN_ZOOM)
+  // Niveau de zoom minimum pour le tooltip (null = pas de restriction, NEXT_PUBLIC_TOOLTIP_MIN_ZOOM)
   // Ne pas utiliser ?? minZoom : quand le flag est null (false/vide), on veut aucune restriction.
   const effectiveMinZoom = featureFlags.tooltipMinZoom;
 
@@ -253,6 +256,10 @@ const MarkerWithTooltip: React.FC<MarkerWithTooltipProps> = ({
   }, [effectiveMinZoom, mapRef]);
 
   const sensorMetadata = externalSensorMetadata || loadedSensorMetadata;
+
+  if (!isValidLatLngPosition(markerProps.position)) {
+    return null;
+  }
 
   // Fusionner les eventHandlers existants avec nos handlers pour le tooltip
   const mergedEventHandlers = {

@@ -1,15 +1,18 @@
-/// <reference types="vite/client" />
 import { BaseDataService } from "./BaseDataService";
+import { isDevRuntime } from "../lib/env";
 import {
   MeasurementDevice,
   NebuleAirSensor,
-  NebuleAirMetadataResponse,
   NEBULEAIR_POLLUTANT_MAPPING,
   NEBULEAIR_TIMESTEP_MAPPING,
   TemporalDataPoint,
 } from "../types";
 import { getAirQualityLevel } from "../utils";
 import { pollutants } from "../constants/pollutants";
+import {
+  extendNebuleAirDailyEnd,
+  normalizeNebuleAirDailyTimestamp,
+} from "../utils/nebuleAirDailyTimestamps";
 
 export class NebuleAirService extends BaseDataService {
   private readonly BASE_URL = this.getApiBaseUrl();
@@ -26,11 +29,11 @@ export class NebuleAirService extends BaseDataService {
   }
 
   private getApiBaseUrl(): string {
-    // En développement, utiliser le proxy Vite
-    if (import.meta.env.DEV) {
+    // En développement, rewrite Next `/aircarto` → api.aircarto.fr.
+    // En production, URL absolue.
+    if (isDevRuntime()) {
       return "/aircarto";
     }
-    // En production, utiliser l'URL complète de l'API
     return "https://api.aircarto.fr";
   }
 
@@ -70,8 +73,6 @@ export class NebuleAirService extends BaseDataService {
 
       // Transformer les données en MeasurementDevice
       const devices: MeasurementDevice[] = [];
-      let sensorsWithData = 0;
-      let sensorsWithoutData = 0;
 
       for (const sensor of sensorsData) {
         // Vérifier si le capteur doit être affiché sur la carte
@@ -103,7 +104,6 @@ export class NebuleAirService extends BaseDataService {
 
         if (value === null || value === -1 || !isDataRecent) {
           // Capteur sans donnée valide ou donnée trop ancienne - utiliser le marqueur par défaut
-          sensorsWithoutData++;
           devices.push({
             id: sensor.sensorId,
             name: `NebuleAir ${sensor.sensorId}`,
@@ -119,13 +119,11 @@ export class NebuleAirService extends BaseDataService {
           } as MeasurementDevice & { qualityLevel: string });
         } else {
           // Capteur avec donnée valide et récente - considérer comme actif
-          sensorsWithData++;
           const pollutant = pollutants[params.pollutant];
-          // Utiliser la valeur arrondie pour la cohérence avec l'affichage
-          const roundedValue = Math.round(value);
+          // Qualifiée sur la valeur brute, comme les autres sources
           const qualityLevel =
             pollutant && pollutant.thresholds
-              ? getAirQualityLevel(roundedValue, pollutant.thresholds)
+              ? getAirQualityLevel(value, pollutant.thresholds)
               : "default";
 
           devices.push({
@@ -160,9 +158,11 @@ export class NebuleAirService extends BaseDataService {
 
       const response = await this.makeRequest(url);
 
-      // Vérifier si la réponse est valide (pas de HTML)
-      if (typeof response === "string" && response.includes("<html")) {
-        return this.getMockSensorsData();
+      // Page HTML (maintenance, erreur proxy) au lieu du JSON attendu
+      if (typeof response === "string") {
+        throw new Error(
+          "Métadonnées NebuleAir : réponse non JSON (page HTML ou texte)"
+        );
       }
 
       // L'API retourne directement un tableau de capteurs
@@ -189,153 +189,16 @@ export class NebuleAirService extends BaseDataService {
         return displayableSensors;
       }
 
-      return this.getMockSensorsData();
+      throw new Error("Métadonnées NebuleAir : format de réponse inattendu");
     } catch (error) {
-
-      // Données simulées pour le développement - utiliser un capteur qui a des données historiques
-      return this.getMockSensorsData();
+      // Pas de données de repli : un échec doit se voir comme tel, et ne pas
+      // être mis en cache (voir getCachedSensorsMetadata).
+      console.error(
+        "Erreur lors de la récupération des métadonnées NebuleAir:",
+        error
+      );
+      throw error;
     }
-  }
-
-  private getMockSensorsData(): NebuleAirSensor[] {
-    return [
-      {
-        sensorId: "nebuleair-180", // Capteur qui a des données historiques réelles
-        time: "2025-09-02T15:15:00Z",
-        timeUTC: "2025-09-02T15:15:00Z",
-        COV: "-1",
-        NOISE: "56.4",
-        PM1: "1.58",
-        PM25: "2.33",
-        PM10: "4.27",
-        NOISE_qh: "55.8",
-        PM1_qh: "1.58",
-        PM25_qh: "2.33",
-        PM10_qh: "4.27",
-        NOISE_h: "54.6",
-        PM1_h: "1.58",
-        PM25_h: "2.33",
-        PM10_h: "4.27",
-        PM1_d: null,
-        PM25_d: null,
-        PM10_d: null,
-        NOISE_d: null,
-        TEMP: "27.37",
-        HUM: "35.84",
-        latitude: "43.2965",
-        longitude: "5.3698",
-        wifi_signal: "-80",
-        AtmoSud: false,
-        last_seen_sec: 1800,
-        connected: true,
-        displayMap: true,
-        check_token: false,
-        room: null,
-        etage: null,
-      },
-      {
-        sensorId: "nebuleair-pro6",
-        time: "2024-11-14 14:18:04",
-        timeUTC: "2024-11-14 13:18:04",
-        COV: "-1",
-        NOISE: "61.2",
-        PM1: "2.5",
-        PM25: "4.2",
-        PM10: "10.8",
-        NOISE_qh: "60.7",
-        PM1_qh: "2.38",
-        PM25_qh: "4.18",
-        PM10_qh: "11.73",
-        NOISE_h: "59.9",
-        PM1_h: "2.15",
-        PM25_h: "3.68",
-        PM10_h: "7.45",
-        PM1_d: null,
-        PM25_d: null,
-        PM10_d: null,
-        NOISE_d: null,
-        TEMP: "-1",
-        HUM: "-1",
-        latitude: "43.2965",
-        longitude: "5.3698",
-        wifi_signal: "-80",
-        AtmoSud: false,
-        last_seen_sec: 25299029,
-        connected: true,
-        displayMap: true,
-        check_token: false,
-        room: null,
-        etage: null,
-      },
-      {
-        sensorId: "nebuleair-182",
-        time: "2025-02-07 18:29:43",
-        timeUTC: "2025-02-07 17:29:43",
-        COV: "-1",
-        NOISE: "63.5",
-        PM1: "7.50",
-        PM25: "9.45",
-        PM10: "9.70",
-        NOISE_qh: "62.9",
-        PM1_qh: "7.33",
-        PM25_qh: "8.86",
-        PM10_qh: "12.01",
-        NOISE_h: "62.0",
-        PM1_h: "7.43",
-        PM25_h: "9.28",
-        PM10_h: "12.46",
-        PM1_d: null,
-        PM25_d: null,
-        PM10_d: null,
-        NOISE_d: null,
-        TEMP: "27.16",
-        HUM: "26.21",
-        latitude: "48.79460480",
-        longitude: "2.12150390",
-        wifi_signal: "-1",
-        AtmoSud: false,
-        last_seen_sec: 17939930,
-        connected: true,
-        displayMap: true,
-        check_token: false,
-        room: null,
-        etage: null,
-      },
-      {
-        sensorId: "nebuleair-test1",
-        time: "2025-02-07 18:30:00",
-        timeUTC: "2025-02-07 17:30:00",
-        COV: "-1",
-        NOISE: "57.1",
-        PM1: "15.2",
-        PM25: "18.7",
-        PM10: "22.1",
-        NOISE_qh: "56.4",
-        PM1_qh: "14.8",
-        PM25_qh: "18.2",
-        PM10_qh: "21.5",
-        NOISE_h: "55.7",
-        PM1_h: "15.0",
-        PM25_h: "18.5",
-        PM10_h: "21.8",
-        PM1_d: null,
-        PM25_d: null,
-        PM10_d: null,
-        NOISE_d: null,
-        TEMP: "20.5",
-        HUM: "45.2",
-        latitude: "43.7102",
-        longitude: "7.262",
-        wifi_signal: "-65",
-        AtmoSud: false,
-        last_seen_sec: 1800,
-        connected: true,
-        displayMap: true,
-        check_token: false,
-        room: null,
-        etage: null,
-      },
-    ];
   }
 
   private getNebuleAirPollutantName(pollutant: string): string | null {
@@ -613,15 +476,18 @@ export class NebuleAirService extends BaseDataService {
       const timeDiffFromNow = Math.abs(now.getTime() - endDate.getTime());
       const fiveMinutes = 5 * 60 * 1000;
 
+      // Convertir le pas de temps au format de l'API
+      const freq = this.convertTimeStepToFreq(params.timeStep);
+      const isDaily = freq === "1d";
+
       let end: string;
       if (timeDiffFromNow <= fiveMinutes) {
         end = "now";
       } else {
-        end = this.formatDateForNebuleAirAPI(endDate);
+        end = this.formatDateForNebuleAirAPI(
+          isDaily ? extendNebuleAirDailyEnd(endDate, now) : endDate
+        );
       }
-
-      // Convertir le pas de temps au format de l'API
-      const freq = this.convertTimeStepToFreq(params.timeStep);
 
       // Construire l'URL pour les données historiques selon l'exemple fourni
       // Encoder les paramètres start et end pour l'URL
@@ -652,8 +518,15 @@ export class NebuleAirService extends BaseDataService {
           );
 
           // Extraire le timestamp (l'API NebuleAir utilise "time")
-          const timestamp =
+          const rawTimestamp =
             dataPoint.timestamp || dataPoint.time || dataPoint.date;
+          const timestamp =
+            isDaily && rawTimestamp
+              ? normalizeNebuleAirDailyTimestamp(
+                  rawTimestamp,
+                  startDate.getTime()
+                )
+              : rawTimestamp;
 
           if (value === null || value === undefined) {
             return null;
@@ -811,8 +684,11 @@ export class NebuleAirService extends BaseDataService {
       // Convertir en Date puis formater au format attendu par l'API NebuleAir (sans millisecondes)
       const startDate = new Date(startDateFormatted);
       const endDate = new Date(endDateFormatted);
+      const isDaily = freq === "1d";
       const start = this.formatDateForNebuleAirAPI(startDate);
-      const end = this.formatDateForNebuleAirAPI(endDate);
+      const end = this.formatDateForNebuleAirAPI(
+        isDaily ? extendNebuleAirDailyEnd(endDate) : endDate
+      );
 
       // Construire l'URL pour récupérer toutes les données des capteurs
       const url = `${
@@ -872,7 +748,14 @@ export class NebuleAirService extends BaseDataService {
         // Parcourir les données temporelles du capteur
         if (Array.isArray(sensorData)) {
           sensorData.forEach((dataPoint: any) => {
-            const timestamp = dataPoint.time || dataPoint.timestamp;
+            const rawTimestamp = dataPoint.time || dataPoint.timestamp;
+            const timestamp =
+              isDaily && rawTimestamp
+                ? normalizeNebuleAirDailyTimestamp(
+                    rawTimestamp,
+                    startDate.getTime()
+                  )
+                : rawTimestamp;
             if (!timestamp) return;
 
             // Extraire la valeur selon le polluant
@@ -972,8 +855,6 @@ export class NebuleAirService extends BaseDataService {
   // Méthode pour récupérer les métadonnées avec cache STATIQUE partagé et verrou
   private async getCachedSensorsMetadata(): Promise<NebuleAirSensor[]> {
     const now = Date.now();
-    const cacheAge = NebuleAirService.lastMetadataFetch ? 
-      Math.round((now - NebuleAirService.lastMetadataFetch) / 1000) : null;
     const cacheValid = NebuleAirService.sensorsMetadataCache &&
       now - NebuleAirService.lastMetadataFetch < NebuleAirService.METADATA_CACHE_DURATION;
 

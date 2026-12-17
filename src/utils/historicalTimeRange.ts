@@ -27,6 +27,68 @@ export const getCustomRangeISO = (
 };
 
 /**
+ * Plage du mode historique (ISO UTC) exprimée en plage personnalisée locale.
+ *
+ * La fin de la fenêtre historique tombe sur xx:59:59.999 : à la minute près,
+ * `getCustomRangeISO` redonne exactement les mêmes bornes, si bien qu'un
+ * panneau qui ne charge que par `TimeRange` (la comparaison) couvre la même
+ * fenêtre que ceux qui reçoivent les ISO directement.
+ */
+export const isoRangeToCustomTimeRange = (
+  startIso: string,
+  endIso: string
+): TimeRange => {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const localDate = (d: Date) =>
+    `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const localTime = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const start = new Date(startIso);
+  const end = new Date(endIso);
+
+  return {
+    type: 'custom',
+    custom: {
+      startDate: localDate(start),
+      startTime: localTime(start),
+      endDate: localDate(end),
+      endTime: localTime(end),
+    },
+  };
+};
+
+const PRESET_HOURS: Record<NonNullable<TimeRange["preset"]>, number> = {
+  "3h": 3,
+  "24h": 24,
+  "7d": 7 * 24,
+  "30d": 30 * 24,
+};
+
+/**
+ * Convertit une `TimeRange` — preset ou plage personnalisée — en couple de
+ * dates ISO exploitable par une API.
+ *
+ * Extraite de `MobileAirSelectionPanel`, où elle vivait en fonction locale : le
+ * type appartient à ce module, la conversion aussi. Le repli sur `7d` reproduit
+ * le `default` de l'original, atteignable si `type` vaut `"preset"` sans
+ * `preset` — le type l'autorise.
+ */
+export const resolveTimeRange = (
+  timeRange: TimeRange
+): { startDate: string; endDate: string } => {
+  if (timeRange.type === 'custom' && timeRange.custom) {
+    return getCustomRangeISO(timeRange.custom);
+  }
+
+  const now = new Date();
+  const hours = PRESET_HOURS[timeRange.preset ?? '7d'];
+
+  return {
+    startDate: new Date(now.getTime() - hours * 60 * 60 * 1000).toISOString(),
+    endDate: now.toISOString(),
+  };
+};
+
+/**
  * Parse une date du mode historique pour l'axe X du graphique.
  * Aligné sur AtmoMicroService.formatDateForHistoricalMode :
  * - YYYY-MM-DD → minuit local (début) ou minuit local du jour suivant (fin)

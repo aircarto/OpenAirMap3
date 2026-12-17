@@ -12,11 +12,101 @@ import { getLuminance } from "./historicalChartUtils";
 import { SeriesConfig } from "./historicalChartConfig";
 
 /**
+ * Date de l'infobulle d'un point.
+ *
+ * En pas de temps journalier, la date seule : la moyenne du jour est datée de
+ * minuit UTC, et l'heure affichée (01:00 l'hiver, 02:00 l'été à Paris) laissait
+ * croire à une mesure ponctuelle.
+ */
+export const formatTooltipDate = (
+  timestamp: number | string,
+  locale: string,
+  timeStep?: string
+): string => {
+  const date = new Date(timestamp);
+  if (isNaN(date.getTime())) return "";
+  return date.toLocaleString(locale, {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    ...(timeStep === "jour" ? {} : { hour: "2-digit", minute: "2-digit" }),
+  });
+};
+
+/**
+ * Points qu'aucun segment de la ligne ne relie à un voisin.
+ *
+ * Reprend la règle de tracé d'amCharts (`LineSeries`) : sans `connect`, la
+ * ligne est coupée sur un point sans valeur et entre deux points plus éloignés
+ * que `maxGapMs`. Un point coupé des deux côtés donne un segment de longueur
+ * nulle, invisible, alors que l'infobulle le trouve. Avec `connect`, seul un
+ * point unique dans toute la série est dans ce cas.
+ */
+export const findIsolatedPointIndices = (
+  points: ReadonlyArray<{ x: number | null | undefined; y: number | null | undefined }>,
+  connect: boolean,
+  maxGapMs: number | null
+): Set<number> => {
+  const isValid = (i: number) => {
+    const p = points[i];
+    return p !== undefined && p.x != null && p.y != null && Number.isFinite(p.y);
+  };
+  const isolated = new Set<number>();
+
+  if (connect) {
+    const valid = points.map((_, i) => i).filter(isValid);
+    if (valid.length === 1) isolated.add(valid[0]);
+    return isolated;
+  }
+
+  const linked = (a: number, b: number) =>
+    isValid(a) &&
+    isValid(b) &&
+    (maxGapMs === null || (points[b].x as number) - (points[a].x as number) <= maxGapMs);
+
+  points.forEach((_, i) => {
+    if (isValid(i) && !linked(i - 1, i) && !linked(i, i + 1)) {
+      isolated.add(i);
+    }
+  });
+  return isolated;
+};
+
+/** Points isolés par série, recalculés quand les données de la série changent. */
+const isolatedPointsCache = new WeakMap<am5xy.LineSeries, Map<unknown, boolean>>();
+
+const isIsolatedDataItem = (series: am5xy.LineSeries, dataItem: unknown): boolean => {
+  let byItem = isolatedPointsCache.get(series);
+  // Les data items sont recréés à chaque `data.setAll` : un item inconnu
+  // signale de nouvelles données.
+  if (!byItem || !byItem.has(dataItem)) {
+    const items = series.dataItems;
+    const xAxis = series.get("xAxis") as am5xy.DateAxis<am5xy.AxisRendererX> | undefined;
+    const baseDuration =
+      xAxis && typeof xAxis.baseDuration === "function" ? xAxis.baseDuration() : null;
+    const maxGapMs =
+      baseDuration !== null ? baseDuration * series.get("autoGapCount", 1.1) : null;
+    const isolated = findIsolatedPointIndices(
+      items.map((item) => ({
+        x: item.get("valueX") as number | null | undefined,
+        y: item.get("valueY") as number | null | undefined,
+      })),
+      series.get("connect", true),
+      maxGapMs
+    );
+    byItem = new Map(items.map((item, i) => [item, isolated.has(i)]));
+    isolatedPointsCache.set(series, byItem);
+  }
+  return byItem.get(dataItem) === true;
+};
+
+/**
  * Configure le tooltip pour une série
  */
 export const createSeriesTooltip = (
   root: am5.Root,
-  seriesConfig: SeriesConfig
+  seriesConfig: SeriesConfig,
+  timeStep?: string
 ): am5.Tooltip => {
   const seriesTooltip = am5.Tooltip.new(root, {
     getFillFromSprite: false,
@@ -42,20 +132,9 @@ export const createSeriesTooltip = (
     
     // Formater la date (locale courante)
     const locale = i18n.language?.startsWith("fr") ? "fr-FR" : i18n.language?.startsWith("en") ? "en-GB" : i18n.language?.startsWith("es") ? "es-ES" : i18n.language?.startsWith("it") ? "it-IT" : i18n.language?.startsWith("de") ? "de-DE" : i18n.language?.startsWith("ar") ? "ar-SA" : "fr-FR";
-    let dateStr = "";
-    if (data?.timestamp) {
-      const timestampValue = data.timestamp;
-      const date = typeof timestampValue === "number" ? new Date(timestampValue) : new Date(timestampValue);
-      if (!isNaN(date.getTime())) {
-        dateStr = date.toLocaleString(locale, {
-          year: "numeric",
-          month: "2-digit",
-          day: "2-digit",
-          hour: "2-digit",
-          minute: "2-digit",
-        });
-      }
-    }
+    const dateStr = data?.timestamp
+      ? formatTooltipDate(data.timestamp, locale, timeStep)
+      : "";
 
     // Obtenir le nom du polluant (traduit)
     const isModeling = seriesConfig.dataKey.endsWith("_modeling");
@@ -114,6 +193,10 @@ export const createLineSeries = (
       yAxis: yAxis,
       valueYField: seriesConfig.dataKey,
       valueXField: "timestamp",
+      // Point sur sa date (défaut amCharts : milieu de l'intervalle de base,
+      // une demi-heure plus tard en horaire). Les valeurs sont datées en fin
+      // de créneau : la moyenne 10h–11h tombe sur la graduation 11:00.
+      locationX: 0,
       stroke: am5.color(seriesConfig.color),
       visible: true,
     })
@@ -153,10 +236,11 @@ export const createLineSeries = (
   lineSeries.set("connect", shouldConnect);
 
   // Configurer le tooltip
-  const seriesTooltip = createSeriesTooltip(root, seriesConfig);
+  const seriesTooltip = createSeriesTooltip(root, seriesConfig, timeStep);
   lineSeries.set("tooltip", seriesTooltip);
 
-  // Ajouter des bullets invisibles pour l'interaction
+  // Bullets pour l'interaction : invisibles, sauf sur un point isolé, que la
+  // ligne seule ne dessinerait pas (voir findIsolatedPointIndices).
   // Ne créer des bullets que pour les points valides (pas undefined/null)
   lineSeries.bullets.push((root, series, dataItem) => {
     const data = dataItem.dataContext as any;
@@ -167,14 +251,18 @@ export const createLineSeries = (
       return undefined;
     }
     
+    const isolated = isIsolatedDataItem(series as am5xy.LineSeries, dataItem);
     const circle = am5.Circle.new(root, {
-      radius: 3,
+      // Point isolé : à peine plus épais que la ligne (2 px), pour rester
+      // discret à côté des segments.
+      radius: isolated ? 2 : 3,
       fill: am5.color(seriesConfig.color),
-      fillOpacity: 0,
+      fillOpacity: isolated ? 1 : 0,
       strokeOpacity: 0,
     });
     
     return am5.Bullet.new(root, {
+      locationX: 0,
       sprite: circle,
     });
   });
@@ -230,12 +318,21 @@ export const addThresholdZones = (
   });
 };
 
-/** Seuil au-delà duquel la légende passe en grille multi-colonnes avec hauteur limitée */
-const LEGEND_COMPACT_THRESHOLD = 5;
+/**
+ * Hauteur max de la légende (px) : ~3 lignes. Au-delà, scroll interne.
+ * La légende vit dans le canvas à hauteur fixe : sans plafond, chaque série
+ * ajoutée (mode comparaison) rognait la zone de tracé.
+ */
+const LEGEND_MAX_HEIGHT = 64;
+/** Largeur max d'un libellé de légende avant troncature (nom complet en infobulle). */
+const LEGEND_LABEL_MAX_WIDTH = { mobile: 120, desktop: 170 };
 
 /**
  * Configure la légende du graphique.
- * Au-delà de LEGEND_COMPACT_THRESHOLD séries : grille 3 colonnes + hauteur limitée avec scroll.
+ * Grille multi-colonnes et hauteur plafonnée en permanence : le nombre de
+ * séries change après la création (ajout de stations en comparaison), donc
+ * la décision ne peut pas être prise une fois pour toutes ici. amCharts
+ * masque la barre de défilement tant que le contenu tient.
  */
 export const setupLegend = (
   root: am5.Root,
@@ -243,34 +340,32 @@ export const setupLegend = (
   seriesConfigs: SeriesConfig[],
   isMobile: boolean
 ): am5.Legend => {
-  const seriesCount = seriesConfigs.length;
-  const useCompactLegend = seriesCount > LEGEND_COMPACT_THRESHOLD;
-
-  const legendOptions: am5.ILegendSettings & { layout?: am5.Layout; height?: am5.Percent; verticalScrollbar?: am5.Scrollbar } = {
+  const legendOptions: am5.ILegendSettings = {
     centerX: am5.p50,
     x: am5.p50,
     marginTop: isMobile ? 2 : 8,
     marginBottom: 0,
     marginLeft: isMobile ? 0 : 8,
     marginRight: isMobile ? 0 : 8,
-  };
-
-  if (useCompactLegend) {
-    legendOptions.layout = am5.GridLayout.new(root, {
+    layout: am5.GridLayout.new(root, {
       maxColumns: 3,
       fixedWidthGrid: true,
-    });
-    legendOptions.height = 72 as unknown as am5.Percent;
-    legendOptions.verticalScrollbar = am5.Scrollbar.new(root, {
+    }),
+    maxHeight: LEGEND_MAX_HEIGHT,
+    verticalScrollbar: am5.Scrollbar.new(root, {
       orientation: "vertical",
-    });
-  }
+    }),
+  };
 
   const legend = chart.children.push(am5.Legend.new(root, legendOptions));
 
   // Personnaliser les items de la légende
   legend.labels.template.setAll({
     fontSize: isMobile ? 9 : 12,
+    maxWidth: isMobile
+      ? LEGEND_LABEL_MAX_WIDTH.mobile
+      : LEGEND_LABEL_MAX_WIDTH.desktop,
+    oversizedBehavior: "truncate",
   });
 
   legend.markers.template.setAll({
@@ -343,13 +438,53 @@ export const setupLegend = (
   return legend;
 };
 
-/** Nombre de colonnes pour la légende en mode export (sans scroll, tout visible, plus compact) */
-const LEGEND_EXPORT_MAX_COLUMNS = 5;
+/**
+ * Légende en mode export : 2 colonnes dès qu'il y a plus de 2 éléments.
+ *
+ * On ne s'appuie pas sur la détection automatique de GridLayout (qui retombe à
+ * 1 colonne au moindre pixel de trop) : la légende prend toute la largeur et
+ * chaque item une demi-largeur fixe, ce qui donne toujours 2 colonnes. Les
+ * libellés passent à la ligne dans leur cellule au lieu d'être tronqués.
+ */
+const LEGEND_EXPORT_COLUMNS = 2;
+/** Largeur d'un item en % de la légende (un peu moins de 50 % contre les arrondis). */
+const LEGEND_EXPORT_ITEM_WIDTH_PERCENT = 49.5;
+/** Valeur de repli pour la place prise par un item hors libellé (marqueur, marges). */
+const LEGEND_EXPORT_ITEM_CHROME_FALLBACK_PX = 40;
+/** Marge de sécurité entre la fin d'un libellé et la colonne suivante. */
+const LEGEND_EXPORT_SAFETY_PX = 12;
+
+/**
+ * Largeur maximale d'un libellé pour qu'il tienne dans sa cellule : largeur de
+ * la cellule moins la place réelle d'un item hors libellé (marqueur, marges),
+ * mesurée sur le premier item.
+ */
+function computeExportLabelMaxWidth(legend: am5.Legend): number {
+  const availableWidth =
+    legend.maxWidth() -
+    legend.get("paddingLeft", 0) -
+    legend.get("paddingRight", 0);
+  const cellWidth = (availableWidth * LEGEND_EXPORT_ITEM_WIDTH_PERCENT) / 100;
+
+  let chrome = LEGEND_EXPORT_ITEM_CHROME_FALLBACK_PX;
+  const item = legend.itemContainers.getIndex(0);
+  const label = legend.labels.getIndex(0);
+  if (item && label && item.width() > 0) {
+    chrome = Math.max(0, item.width() - label.width());
+  }
+
+  return Math.max(60, Math.floor(cellWidth - chrome - LEGEND_EXPORT_SAFETY_PX));
+}
 
 export interface LegendExportState {
   verticalScrollbar: am5.Scrollbar | undefined;
   height: number | am5.Percent | undefined;
+  maxHeight: number | undefined;
+  width: number | am5.Percent | undefined;
   layout: am5.Layout | undefined;
+  itemWidth: number | am5.Percent | undefined;
+  labelMaxWidth: number | undefined;
+  labelOversizedBehavior: am5.ILabelSettings["oversizedBehavior"] | undefined;
 }
 
 function toUndefined<T>(v: T | null | undefined): T | undefined {
@@ -388,18 +523,40 @@ export function prepareLegendForExport(root: am5.Root): LegendExportState | null
   const saved: LegendExportState = {
     verticalScrollbar: legend.get("verticalScrollbar"),
     height: toUndefined(legend.get("height")),
+    maxHeight: toUndefined(legend.get("maxHeight")),
+    width: toUndefined(legend.get("width")),
     layout: toUndefined(legend.get("layout")),
+    itemWidth: toUndefined(legend.itemContainers.template.get("width")),
+    labelMaxWidth: toUndefined(legend.labels.template.get("maxWidth")),
+    labelOversizedBehavior: toUndefined(
+      legend.labels.template.get("oversizedBehavior")
+    ),
   };
 
+  // Légende pleine : ni scroll, ni hauteur max (sinon les dernières lignes sont
+  // coupées), ni troncature des libellés.
   legend.set("verticalScrollbar", undefined);
   legend.set("height", undefined);
+  legend.set("maxHeight", undefined);
+  // Mesure faite avant de changer les largeurs (le premier item est encore dans
+  // son état d'affichage écran).
+  const labelMaxWidth = computeExportLabelMaxWidth(legend);
+  legend.set("width", am5.p100);
   legend.set(
     "layout",
     am5.GridLayout.new(root, {
-      maxColumns: LEGEND_EXPORT_MAX_COLUMNS,
+      maxColumns: LEGEND_EXPORT_COLUMNS,
       fixedWidthGrid: true,
     })
   );
+  legend.itemContainers.template.set(
+    "width",
+    am5.percent(LEGEND_EXPORT_ITEM_WIDTH_PERCENT)
+  );
+  legend.labels.template.setAll({
+    maxWidth: labelMaxWidth,
+    oversizedBehavior: "wrap",
+  });
 
   return saved;
 }
@@ -417,7 +574,14 @@ export function restoreLegendAfterExport(
 
   legend.set("verticalScrollbar", saved.verticalScrollbar);
   legend.set("height", saved.height);
+  legend.set("maxHeight", saved.maxHeight);
+  legend.set("width", saved.width);
   legend.set("layout", saved.layout);
+  legend.itemContainers.template.set("width", saved.itemWidth);
+  legend.labels.template.setAll({
+    maxWidth: saved.labelMaxWidth,
+    oversizedBehavior: saved.labelOversizedBehavior,
+  });
 }
 
 const PLAYBACK_MARKER_SERIES_ID = "__playback_marker__";
@@ -429,12 +593,17 @@ const isValidChartValue = (value: unknown): boolean =>
 
 /**
  * Détermine la clé de la série principale pour le marqueur de lecture.
+ *
+ * En comparaison, les séries portent l'identifiant des stations et non le
+ * polluant : le marqueur se pose sur la première série tracée qui a des
+ * données (`seriesDataKeys`, dans l'ordre des stations).
  */
 export const getPrimaryPlaybackDataKey = (
   source: string,
   selectedPollutants: string[],
   showRawData: boolean,
-  chartData: any[]
+  chartData: any[],
+  seriesDataKeys: string[] = []
 ): string | null => {
   if (!selectedPollutants.length || !chartData.length) {
     return null;
@@ -442,6 +611,14 @@ export const getPrimaryPlaybackDataKey = (
 
   const pollutant = selectedPollutants[0];
   const normalizedSource = source?.toLowerCase() ?? "";
+
+  if (normalizedSource === "comparison") {
+    return (
+      seriesDataKeys.find((key) =>
+        chartData.some((point) => isValidChartValue(point[key]))
+      ) ?? null
+    );
+  }
 
   if (normalizedSource === "atmomicro") {
     const correctedKey = `${pollutant}_corrected`;
@@ -500,5 +677,92 @@ export const findNearestPlaybackPoint = (
   });
 
   return nearest;
+};
+
+const SLIM_Y_RAIL_PX = 5;
+const SLIM_Y_GRIP_PX = 9;
+
+/**
+ * Scrollbar Y fine et discrète : rail de 5px, grips circulaires miniatures.
+ * Remplace la scrollbar amCharts par défaut (trop large en side panel).
+ */
+export const createSlimYScrollbar = (
+  root: am5.Root,
+  margins: { top: number; bottom: number }
+): am5.Scrollbar => {
+  const scrollbar = am5.Scrollbar.new(root, {
+    orientation: 'vertical',
+    width: SLIM_Y_RAIL_PX,
+    minWidth: SLIM_Y_RAIL_PX,
+    maxWidth: SLIM_Y_RAIL_PX,
+    marginTop: margins.top,
+    marginBottom: margins.bottom,
+  });
+
+  // Typé Graphics, mais amCharts crée un RoundedRectangle (Scrollbar.js) :
+  // l'instanceof restreint le type pour les coins arrondis.
+  const track = scrollbar.get('background');
+  if (track instanceof am5.RoundedRectangle) {
+    track.setAll({
+      fill: am5.color(0x94a3b8),
+      fillOpacity: 0.18,
+      strokeOpacity: 0,
+      cornerRadiusTL: 999,
+      cornerRadiusTR: 999,
+      cornerRadiusBL: 999,
+      cornerRadiusBR: 999,
+    });
+  }
+
+  scrollbar.thumb.setAll({
+    width: SLIM_Y_RAIL_PX,
+    fill: am5.color(0x64748b),
+    fillOpacity: 0.55,
+    strokeOpacity: 0,
+    cornerRadiusTL: 999,
+    cornerRadiusTR: 999,
+    cornerRadiusBL: 999,
+    cornerRadiusBR: 999,
+  });
+
+  scrollbar.thumb.states.create('hover', {
+    fill: am5.color(0x475569),
+    fillOpacity: 0.75,
+  });
+
+  scrollbar.thumb.states.create('down', {
+    fill: am5.color(0x334155),
+    fillOpacity: 0.9,
+  });
+
+  [scrollbar.startGrip, scrollbar.endGrip].forEach((grip) => {
+    grip.setAll({
+      width: SLIM_Y_GRIP_PX,
+      height: SLIM_Y_GRIP_PX,
+      scale: 1,
+    });
+
+    const bg = grip.get('background');
+    if (bg instanceof am5.RoundedRectangle) {
+      bg.setAll({
+        fill: am5.color(0x475569),
+        fillOpacity: 0.85,
+        stroke: am5.color(0xffffff),
+        strokeWidth: 1.5,
+        strokeOpacity: 0.9,
+        cornerRadiusTL: 999,
+        cornerRadiusTR: 999,
+        cornerRadiusBL: 999,
+        cornerRadiusBR: 999,
+      });
+    }
+
+    const icon = grip.get('icon');
+    if (icon) {
+      icon.set('forceHidden', true);
+    }
+  });
+
+  return scrollbar;
 };
 
