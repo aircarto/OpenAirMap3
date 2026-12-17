@@ -1,5 +1,5 @@
 # Vérifie le code de chaque PR avant sa fusion dans main : lint, types, tests,
-# et build de production.
+# build de production et démarrage de l'app construite.
 # Le déploiement de la préprod est à part, dans .gitea/workflows/.
 name: Vérifications
 
@@ -84,3 +84,8 @@ jobs:
       # l'app se construit, pas la configuration d'un serveur. Rien n'est publié.
       - name: Build (Next.js)
         run: npm run build
+
+      # Lance l'app construite et vérifie ses pages principales : un build
+      # réussi peut encore donner un serveur qui ne démarre pas.
+      - name: Démarrage (pages principales)
+        run: scripts/verifier-standalone.sh
