@@ -133,7 +133,8 @@ console.log(`
   1. git push origin ${RELEASE_BRANCH} --follow-tags
   2. GitHub Release : https://github.com/aircarto/OpenAirMap3/releases/new?tag=${tag}
      notes à coller : npx git-cliff --latest --strip all
-  3. Mise en prod : merger ${RELEASE_BRANCH} → preprod (déploiement auto), vérifier, puis preprod → prod.
+  3. Mise en prod : fusionner le tag ${tag} dans preprod (livraison auto), vérifier, puis preprod → prod.
+     Fusions en local : voir docs/DEPLOIEMENT_NEXT.md, « Livrer une version ».
 
 Annuler avant le push : git tag -d ${tag} && git reset --hard HEAD~1
 `);
