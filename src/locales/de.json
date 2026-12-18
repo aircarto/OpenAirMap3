@@ -80,7 +80,20 @@
       "timeStepAdapted": "„{{from}}“ umfasst höchstens {{max}} Tage: Anzeige als „{{to}}“.",
       "timeRangeShortened": "„{{step}}“ umfasst höchstens {{max}} Tage: Zeitraum auf {{max}} Tage gekürzt.",
       "undo": "Rückgängig",
-      "dismiss": "Hinweis schließen"
+      "dismiss": "Hinweis schließen",
+      "switchedToHourlyForModeling": "Die AZUR-Modellierung gibt es nur als Stundenwerte: Anzeige als „Stündlich“."
+    },
+    "pollutants": {
+      "atLeastOne": "Mindestens ein Schadstoff muss angezeigt bleiben."
+    },
+    "historicalBanner": {
+      "message": "Zeitraum und Werte folgen der Verlaufsleiste.",
+      "goLive": "Zurück zu live"
+    },
+    "thresholds": {
+      "background": "Farbige Schwellenbänder",
+      "backgroundDescription": "Ausschalten, wenn Sie Farben schlecht unterscheiden: Die Kurven erscheinen dann auf weißem Hintergrund.",
+      "mismatch": "Keine Luftqualitätsschwellen angezeigt: Die gewählten Schadstoffe haben nicht dieselbe Skala."
     }
   },
   "controls": {
@@ -122,17 +135,21 @@
     "advancedOptionsShort": "Optionen",
     "modelingAzur": "AZUR-Modellierung",
     "modelingAzurDescription": "Modellierungsprognosen im Diagramm anzeigen",
-    "rawData": "Rohdaten",
-    "rawDataDescription": "Unkorrigierte Daten im Diagramm anzeigen",
-    "correctionLevels": "Detail der Korrekturstufen",
-    "correctionLevelsDescription": "Rohdaten, Korrektur Stufe 1 und Korrektur Stufe 2 im Diagramm überlagern",
-    "thresholdBackgroundDisabled": "Farbigen Schwellen-Hintergrund ausblenden",
-    "thresholdBackgroundDisabledDescription": "Hilfreich, wenn Farben schwer zu unterscheiden sind: Die Kurven erscheinen auf weißem Hintergrund",
     "specialSourcesActive": "Mindestens eine aktive Quelle",
     "visibleOnMap": "Auf der Karte sichtbar",
     "hiddenOnMap": "Auf der Karte ausgeblendet",
     "active": "Ein",
-    "inactive": "Aus"
+    "inactive": "Aus",
+    "correction": {
+      "label": "Korrektur",
+      "corrected": "Korrigiert",
+      "correctedDescription": "Sensorwerte, anhand einer Referenzstation korrigiert (Standard)",
+      "raw": "Korrigiert + Rohwerte",
+      "rawDescription": "Fügt die Sensorwerte vor der Korrektur hinzu",
+      "levels": "Korrekturdetails",
+      "levelsDescription": "Überlagert Rohwerte, Korrektur Stufe 1 und Stufe 2"
+    },
+    "modelingSwitchesToHourly": "Stellt das Diagramm auf Stundenwerte um"
   },
   "historical": {
     "periodLabel": "Zeitraum",
@@ -245,10 +262,6 @@
       "pollutantsDisplayed": "Angezeigte Schadstoffe",
       "selectedCount": "{{count}} ausgewählt",
       "selectedCount_other": "{{count}} ausgewählt",
-      "atLeastOnePollutant": "Mindestens ein Schadstoff muss ausgewählt bleiben",
-      "pollutantNotAvailable": "Dieser Schadstoff ist für diese Station nicht verfügbar",
-      "notAvailable": "Nicht verfügbar",
-      "modelingOnlyHourly": "Nur für Stundenschritt verfügbar",
       "historicalDataLoadError": "Fehler beim Laden der historischen Daten"
     },
     "downloadChart": "Diagramm herunterladen",
@@ -515,7 +528,6 @@
       "sourceOther": "Andere Quelle",
       "dataComparisonTitle": "Datenvergleich",
       "pollutantCompared": "Verglichener Schadstoff",
-      "rawData": "Rohdaten",
       "scanModeTitle": "Scan-Modus – variable Zeitauflösungen",
       "scanModeDescription": "Jede Quelle zeigt ihre tatsächliche Auflösung: Referenzstationen alle 15 min, Mikrosensoren je nach Sensor zwischen 1 und 5 min. Unterschiede in der Punktdichte sind normal.",
       "loadError": "Die Vergleichsdaten konnten nicht geladen werden. Ändern Sie den Zeitraum oder den Schadstoff, um es erneut zu versuchen.",

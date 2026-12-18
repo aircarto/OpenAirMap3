@@ -1790,6 +1790,7 @@ const AppContent: React.FC = () => {
             preferredMobileAirSessions={preferredMobileAirSessions}
             onMobileAirSourceDeselected={handleMobileAirSourceDeselected}
             isHistoricalModeActive={isExploration}
+            onHistoricalGoLive={handleTimeBarGoLive}
             isSignalAirEnabled={isSignalAirEnabled}
             isMobileAirEnabled={isMobileAirEnabled}
             isSignalAirVisible={isSignalAirVisible}

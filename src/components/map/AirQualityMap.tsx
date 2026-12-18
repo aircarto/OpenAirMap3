@@ -139,6 +139,8 @@ interface AirQualityMapProps {
   preferredMobileAirSessions?: Record<string, number>;
   onMobileAirSourceDeselected?: () => void;
   isHistoricalModeActive?: boolean;
+  /** Quitte le mode historique (depuis le bandeau d'un graphique). */
+  onHistoricalGoLive?: () => void;
   // Nouveaux props pour gérer SignalAir et MobileAir indépendamment
   isSignalAirEnabled?: boolean;
   isMobileAirEnabled?: boolean;
@@ -227,6 +229,7 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
   preferredMobileAirSessions = {},
   onMobileAirSourceDeselected,
   isHistoricalModeActive = false,
+  onHistoricalGoLive,
   isSignalAirEnabled = false,
   isMobileAirEnabled = false,
   isSignalAirVisible = true,
@@ -1088,6 +1091,7 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
         handleLoadComparisonData={handleLoadComparisonData}
         purpleAirDeviceData={purpleAirDeviceData}
         isHistoricalModeActive={isHistoricalModeActive}
+        onHistoricalGoLive={onHistoricalGoLive}
         historicalStartDate={historicalStartDate}
         historicalEndDate={historicalEndDate}
         historicalTimeStep={historicalTimeStep}

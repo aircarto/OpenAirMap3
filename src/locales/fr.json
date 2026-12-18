@@ -80,7 +80,20 @@
       "timeStepAdapted": "« {{from}} » ne couvre que {{max}} jours : valeurs passées en « {{to}} ».",
       "timeRangeShortened": "« {{step}} » ne couvre que {{max}} jours : période ramenée à {{max}} jours.",
       "undo": "Annuler",
-      "dismiss": "Fermer le message"
+      "dismiss": "Fermer le message",
+      "switchedToHourlyForModeling": "La modélisation AZUR n'existe qu'en valeurs horaires : valeurs passées en « Horaires »."
+    },
+    "pollutants": {
+      "atLeastOne": "Gardez au moins un polluant affiché."
+    },
+    "historicalBanner": {
+      "message": "Période et valeurs suivent la frise historique.",
+      "goLive": "Revenir au direct"
+    },
+    "thresholds": {
+      "background": "Fond coloré des seuils",
+      "backgroundDescription": "Désactivez-le si vous distinguez mal les couleurs : les courbes s'affichent sur fond blanc.",
+      "mismatch": "Seuils de qualité non affichés : les polluants choisis n'ont pas la même échelle."
     }
   },
   "controls": {
@@ -122,17 +135,21 @@
     "advancedOptionsShort": "Options",
     "modelingAzur": "Modélisation AZUR",
     "modelingAzurDescription": "Affiche les prévisions de modélisation sur le graphique",
-    "rawData": "Données brutes",
-    "rawDataDescription": "Affiche les données non corrigées sur le graphique",
-    "correctionLevels": "Détail des niveaux de correction",
-    "correctionLevelsDescription": "Superpose brute, correction niveau 1 et correction niveau 2 sur le graphique",
-    "thresholdBackgroundDisabled": "Masquer le fond coloré des seuils",
-    "thresholdBackgroundDisabledDescription": "Utile si vous distinguez mal les couleurs : les courbes s'affichent sur fond blanc",
     "specialSourcesActive": "Au moins une source active",
     "visibleOnMap": "Visible sur la carte",
     "hiddenOnMap": "Masqué sur la carte",
     "active": "Actif",
-    "inactive": "Inactif"
+    "inactive": "Inactif",
+    "correction": {
+      "label": "Correction",
+      "corrected": "Corrigées",
+      "correctedDescription": "Valeurs du capteur corrigées à partir d'une station de référence (par défaut)",
+      "raw": "Corrigées + brutes",
+      "rawDescription": "Ajoute les valeurs du capteur avant correction",
+      "levels": "Détail des corrections",
+      "levelsDescription": "Superpose brute, correction niveau 1 et correction niveau 2"
+    },
+    "modelingSwitchesToHourly": "Passe le graphique en valeurs horaires"
   },
   "historical": {
     "periodLabel": "Période",
@@ -250,10 +267,6 @@
       "pollutantsDisplayed": "Polluants affichés",
       "selectedCount": "{{count}} sélectionné",
       "selectedCount_other": "{{count}} sélectionnés",
-      "atLeastOnePollutant": "Au moins un polluant doit rester sélectionné",
-      "pollutantNotAvailable": "Ce polluant n'est pas disponible pour cette station",
-      "notAvailable": "Non disponible",
-      "modelingOnlyHourly": "Disponible uniquement au pas de temps horaire",
       "historicalDataLoadError": "Erreur lors du chargement des données historiques"
     },
     "downloadChart": "Télécharger le graphique",
@@ -521,7 +534,6 @@
       "sourceOther": "Autre source",
       "dataComparisonTitle": "Comparaison des données",
       "pollutantCompared": "Polluant comparé",
-      "rawData": "Données brutes",
       "scanModeTitle": "Mode Scan – Résolutions temporelles variables",
       "scanModeDescription": "Chaque source affiche sa résolution réelle : stations de référence toutes les 15 min, microcapteurs entre 1 et 5 min selon le capteur. Les différences de densité des points sont normales.",
       "loadError": "Impossible de charger les données de comparaison. Changez de période ou de polluant pour réessayer.",

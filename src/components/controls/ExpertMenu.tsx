@@ -7,58 +7,78 @@ import {
   DropdownMenuCheckboxItem,
   DropdownMenuSeparator,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
 } from "../ui/dropdown-menu";
 import { cn } from "../../lib/utils";
 
+/**
+ * Valeurs d'un microcapteur : corrigées seules (défaut), corrigées et brutes
+ * superposées, ou détail des niveaux de correction N1/N2. Trois états d'une
+ * même question, d'où un groupe radio plutôt que deux cases.
+ */
+export type CorrectionMode = "corrected" | "raw" | "levels";
+
 interface ExpertMenuProps {
-  // Options de modélisation
+  // Modélisation AZUR, uniquement au pas horaire
   showModeling?: boolean;
   onModelingChange?: (checked: boolean) => void;
   loadingModeling?: boolean;
-  modelingDisabled?: boolean;
-  modelingDisabledReason?: string;
+  /**
+   * Le pas affiché n'est pas horaire : l'option reste proposée, et l'activer
+   * fait passer le graphique en valeurs horaires (le dernier choix gagne).
+   */
+  modelingSwitchesToHourly?: boolean;
 
-  // Options de données brutes
-  showRawData?: boolean;
-  onRawDataChange?: (checked: boolean) => void;
-  rawDataAvailable?: boolean;
+  // Correction des microcapteurs
+  correctionMode?: CorrectionMode;
+  onCorrectionModeChange?: (mode: CorrectionMode) => void;
+  /** Modes proposés ; le groupe n'apparaît qu'à partir de deux. */
+  correctionModes?: CorrectionMode[];
 
-  // Détail des niveaux de correction N1/N2 (AtmoMicro)
-  showCorrectionLevels?: boolean;
-  onCorrectionLevelsChange?: (checked: boolean) => void;
-
-  // Option fond coloré par seuil (mode daltoniens)
-  hideThresholdBackgroundForColorblind?: boolean;
-  onHideThresholdBackgroundForColorblindChange?: (checked: boolean) => void;
-
-  // Mode historique : seule l'option "données brutes" reste active
+  // Mode historique : la modélisation suit la frise, la correction reste libre
   historicalLocked?: boolean;
 }
+
+const CORRECTION_LABEL_KEYS: Record<
+  CorrectionMode,
+  { label: string; description: string }
+> = {
+  corrected: {
+    label: "controls.correction.corrected",
+    description: "controls.correction.correctedDescription",
+  },
+  raw: {
+    label: "controls.correction.raw",
+    description: "controls.correction.rawDescription",
+  },
+  levels: {
+    label: "controls.correction.levels",
+    description: "controls.correction.levelsDescription",
+  },
+};
 
 const ExpertMenu: React.FC<ExpertMenuProps> = ({
   showModeling = false,
   onModelingChange,
   loadingModeling = false,
-  modelingDisabled = false,
-  modelingDisabledReason,
-  showRawData = false,
-  onRawDataChange,
-  rawDataAvailable = false,
-  showCorrectionLevels = false,
-  onCorrectionLevelsChange,
-  hideThresholdBackgroundForColorblind = false,
-  onHideThresholdBackgroundForColorblindChange,
+  modelingSwitchesToHourly = false,
+  correctionMode = "corrected",
+  onCorrectionModeChange,
+  correctionModes = [],
   historicalLocked = false,
 }) => {
   const { t } = useTranslation();
-  const showRawDataOption =
-    Boolean(onRawDataChange) && rawDataAvailable && !showCorrectionLevels;
-  // Compter le nombre d'options actives pour l'indicateur
+  const showCorrectionGroup =
+    Boolean(onCorrectionModeChange) && correctionModes.length > 1;
+  // Nombre d'options qui s'écartent du réglage par défaut
   const activeOptionsCount =
     (showModeling ? 1 : 0) +
-    (showRawDataOption && showRawData ? 1 : 0) +
-    (showCorrectionLevels ? 1 : 0) +
-    (hideThresholdBackgroundForColorblind ? 1 : 0);
+    (showCorrectionGroup && correctionMode !== "corrected" ? 1 : 0);
+
+  if (!onModelingChange && !showCorrectionGroup) {
+    return null;
+  }
 
   return (
     <DropdownMenu>
@@ -73,6 +93,7 @@ const ExpertMenu: React.FC<ExpertMenuProps> = ({
             "backdrop-blur-sm"
           )}
           aria-label={t("controls.advancedOptions")}
+          data-testid="expert-menu-trigger"
         >
           {/* Icône d'engrenage */}
           <svg
@@ -129,13 +150,14 @@ const ExpertMenu: React.FC<ExpertMenuProps> = ({
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
 
-        {/* Option Modélisation AZUR */}
+        {/* Modélisation AZUR */}
         {onModelingChange && (
           <DropdownMenuCheckboxItem
             checked={showModeling}
             onCheckedChange={onModelingChange}
-            disabled={modelingDisabled || loadingModeling || historicalLocked}
-            className="px-3 py-2.5 cursor-pointer"
+            disabled={loadingModeling || historicalLocked}
+            className="py-2.5 pl-8 pr-3 cursor-pointer"
+            data-testid="expert-menu-modeling"
           >
             <div className="flex flex-col gap-1">
               <div className="flex items-center gap-2">
@@ -146,85 +168,49 @@ const ExpertMenu: React.FC<ExpertMenuProps> = ({
                   {t("controls.modelingAzur")}
                 </span>
               </div>
-              {modelingDisabledReason && (
-                <span className="text-xs text-gray-500 ml-5">
-                  {modelingDisabledReason}
-                </span>
-              )}
-              <span className="text-xs text-gray-500 ml-5">
+              <span className="text-xs text-gray-500">
                 {t("controls.modelingAzurDescription")}
               </span>
+              {modelingSwitchesToHourly && !showModeling ? (
+                <span className="text-xs font-medium text-[#325a96]">
+                  {t("controls.modelingSwitchesToHourly")}
+                </span>
+              ) : null}
             </div>
           </DropdownMenuCheckboxItem>
         )}
 
-        {/* Option Données brutes — masquée quand le détail N1/N2 est actif */}
-        {showRawDataOption && (
+        {/* Correction des microcapteurs */}
+        {showCorrectionGroup && (
           <>
             {onModelingChange && <DropdownMenuSeparator />}
-            <DropdownMenuCheckboxItem
-              checked={showRawData}
-              onCheckedChange={onRawDataChange}
-              className="px-3 py-2.5 cursor-pointer"
+            <DropdownMenuLabel className="px-3 pb-1 pt-2 text-xs font-semibold text-gray-700">
+              {t("controls.correction.label")}
+            </DropdownMenuLabel>
+            <DropdownMenuRadioGroup
+              value={correctionMode}
+              onValueChange={(value) =>
+                onCorrectionModeChange?.(value as CorrectionMode)
+              }
             >
-              <div className="flex flex-col gap-1">
-                <span className="text-sm font-medium text-gray-900">
-                  {t("controls.rawData")}
-                </span>
-                <span className="text-xs text-gray-500 ml-5">
-                  {t("controls.rawDataDescription")}
-                </span>
-              </div>
-            </DropdownMenuCheckboxItem>
-          </>
-        )}
-
-        {/* Détail niveaux de correction N1/N2 (AtmoMicro) */}
-        {onCorrectionLevelsChange && (
-          <>
-            {(onModelingChange || showRawDataOption) && (
-              <DropdownMenuSeparator />
-            )}
-            <DropdownMenuCheckboxItem
-              checked={showCorrectionLevels}
-              onCheckedChange={onCorrectionLevelsChange}
-              className="px-3 py-2.5 cursor-pointer"
-            >
-              <div className="flex flex-col gap-1">
-                <span className="text-sm font-medium text-gray-900">
-                  {t("controls.correctionLevels")}
-                </span>
-                <span className="text-xs text-gray-500 ml-5">
-                  {t("controls.correctionLevelsDescription")}
-                </span>
-              </div>
-            </DropdownMenuCheckboxItem>
-          </>
-        )}
-
-        {/* Option Désactivé seuils (daltoniens) */}
-        {onHideThresholdBackgroundForColorblindChange && (
-          <>
-            {(onModelingChange ||
-              showRawDataOption ||
-              onCorrectionLevelsChange) && (
-              <DropdownMenuSeparator />
-            )}
-            <DropdownMenuCheckboxItem
-              checked={hideThresholdBackgroundForColorblind}
-              onCheckedChange={onHideThresholdBackgroundForColorblindChange}
-              disabled={historicalLocked}
-              className="px-3 py-2.5 cursor-pointer"
-            >
-              <div className="flex flex-col gap-1">
-                <span className="text-sm font-medium text-gray-900">
-                  {t("controls.thresholdBackgroundDisabled")}
-                </span>
-                <span className="text-xs text-gray-500 ml-5">
-                  {t("controls.thresholdBackgroundDisabledDescription")}
-                </span>
-              </div>
-            </DropdownMenuCheckboxItem>
+              {correctionModes.map((mode) => (
+                <DropdownMenuRadioItem
+                  key={mode}
+                  value={mode}
+                  className="py-2 pl-8 pr-3 cursor-pointer"
+                  data-testid={`expert-menu-correction-${mode}`}
+                >
+                  <div className="flex flex-col gap-0.5">
+                    <span className="text-sm font-medium text-gray-900">
+                      {t(CORRECTION_LABEL_KEYS[mode].label)}
+                    </span>
+                    <span className="text-xs text-gray-500">
+                      {t(CORRECTION_LABEL_KEYS[mode].description)}
+                    </span>
+                  </div>
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
           </>
         )}
       </DropdownMenuContent>

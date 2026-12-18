@@ -3,9 +3,11 @@ import { cn } from '../../lib/utils';
 import ChartLoadingOverlay from './ChartLoadingOverlay';
 import ChartThresholdLegend from './ChartThresholdLegend';
 import HistoricalChart, { type HistoricalChartProps } from './HistoricalChart';
+import { useThresholdBackgroundPreference } from './hooks/useThresholdBackgroundPreference';
 import { CHART_PANEL_HEIGHT_CLASS } from '../panels/SidePanelShell';
 
-export interface PanelChartBlockProps extends HistoricalChartProps {
+export interface PanelChartBlockProps
+  extends Omit<HistoricalChartProps, 'hideThresholdBackgroundForColorblind'> {
   loading?: boolean;
   /** Classes de hauteur du canvas. Défaut : flex-grow panel. */
   heightClassName?: string;
@@ -21,7 +23,8 @@ const hasHistoricalPoints = (
 
 /**
  * Bloc graphique des panneaux : canvas flex-grow, overlay de chargement,
- * légende des seuils en dessous pour ne pas rogner le graphe.
+ * légende des seuils en dessous pour ne pas rogner le graphe, avec le réglage
+ * du fond coloré (retenu pour tous les graphiques).
  */
 const PanelChartBlock: React.FC<PanelChartBlockProps> = ({
   loading = false,
@@ -33,18 +36,24 @@ const PanelChartBlock: React.FC<PanelChartBlockProps> = ({
     () => hasHistoricalPoints(chartProps.data),
     [chartProps.data]
   );
+  const [thresholdBackgroundShown, setThresholdBackgroundShown] =
+    useThresholdBackgroundPreference();
 
   return (
     <div className={cn('flex min-h-0 flex-col', className)}>
       <div className={cn('relative isolate w-full overflow-hidden', heightClassName)}>
-        <HistoricalChart {...chartProps} />
+        <HistoricalChart
+          {...chartProps}
+          hideThresholdBackgroundForColorblind={!thresholdBackgroundShown}
+        />
         {loading ? <ChartLoadingOverlay /> : null}
       </div>
       <ChartThresholdLegend
         selectedPollutants={chartProps.selectedPollutants}
         source={chartProps.source}
         stations={chartProps.stations}
-        hidden={chartProps.hideThresholdBackgroundForColorblind}
+        backgroundShown={thresholdBackgroundShown}
+        onBackgroundShownChange={setThresholdBackgroundShown}
         hasData={hasData}
       />
     </div>

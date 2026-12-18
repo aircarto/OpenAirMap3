@@ -56,6 +56,8 @@ interface MapPanelsContainerProps {
     }
   >;
   isHistoricalModeActive?: boolean;
+  /** Quitte le mode historique (bandeau des graphiques). */
+  onHistoricalGoLive?: () => void;
   historicalStartDate?: string;
   historicalEndDate?: string;
   historicalTimeStep?: string;
@@ -91,6 +93,7 @@ const MapPanelsContainer: React.FC<MapPanelsContainerProps> = ({
   handleLoadComparisonData,
   purpleAirDeviceData,
   isHistoricalModeActive = false,
+  onHistoricalGoLive,
   historicalStartDate,
   historicalEndDate,
   historicalTimeStep,
@@ -138,6 +141,7 @@ const MapPanelsContainer: React.FC<MapPanelsContainerProps> = ({
             onLoadComparisonData={handleLoadComparisonData}
             onCenterLocation={onCenterLocation}
             historicalMode={historicalMode}
+            onHistoricalGoLive={onHistoricalGoLive}
           />
         )}
 
@@ -155,6 +159,7 @@ const MapPanelsContainer: React.FC<MapPanelsContainerProps> = ({
             onComparisonModeToggle={sidePanels.handleComparisonModeToggle}
             isComparisonMode={sidePanels.comparisonState.isComparisonMode}
             historicalMode={historicalMode}
+            onHistoricalGoLive={onHistoricalGoLive}
           />
         )}
 
@@ -172,6 +177,7 @@ const MapPanelsContainer: React.FC<MapPanelsContainerProps> = ({
             onComparisonModeToggle={sidePanels.handleComparisonModeToggle}
             isComparisonMode={sidePanels.comparisonState.isComparisonMode}
             historicalMode={historicalMode}
+            onHistoricalGoLive={onHistoricalGoLive}
             onCenterLocation={onCenterLocation}
           />
         )}
@@ -190,6 +196,7 @@ const MapPanelsContainer: React.FC<MapPanelsContainerProps> = ({
             onComparisonModeToggle={sidePanels.handleComparisonModeToggle}
             isComparisonMode={sidePanels.comparisonState.isComparisonMode}
             historicalMode={historicalMode}
+            onHistoricalGoLive={onHistoricalGoLive}
           />
         )}
 
