@@ -14,8 +14,9 @@ import PanelChartBlock from "../charts/PanelChartBlock";
 import ChartTimeControls from "../controls/ChartTimeControls";
 import {
   CHART_TIME_STEPS,
-  useChartTimeStepOptions,
-} from "../controls/useChartTimeStepOptions";
+  useChartTimeControls,
+  type ChartTimeSelection,
+} from "../controls/useChartTimeControls";
 import {
   adjustTimeRangeForTimeStep,
   isoRangeToCustomTimeRange,
@@ -358,23 +359,18 @@ const ComparisonSidePanel: React.FC<ComparisonSidePanelProps> = ({
     );
   };
 
-  const handleTimeRangeChange = (timeRange: TimeRange) => {
-    if (isHistoricalLocked) {
-      return;
+  // Applique une période et un pas de temps déjà rendus cohérents par
+  // useChartTimeControls, puis recharge les données.
+  const applyTimeSelection = ({ timeRange, timeStep }: ChartTimeSelection) => {
+    // Les données brutes ne se comparent qu'au pas horaire.
+    if (timeStep !== "heure") {
+      setShowRawData(false);
     }
-
-    // Vérifier et ajuster la période si nécessaire selon le pas de temps actuel
-    const { adjustedRange: validatedTimeRange } = adjustTimeRangeForTimeStep(
-      timeRange,
-      comparisonState.timeStep
-    );
-
-    // Charger les données avec la période validée
     onLoadComparisonData(
       comparisonState.comparedStations,
       comparisonState.selectedPollutant,
-      validatedTimeRange,
-      comparisonState.timeStep
+      timeRange,
+      timeStep
     );
   };
 
@@ -450,7 +446,7 @@ const ComparisonSidePanel: React.FC<ComparisonSidePanelProps> = ({
     const endMs = Math.max(...ends);
     const toDateOnly = (ms: number) =>
       new Date(ms).toISOString().split('T')[0];
-    handleTimeRangeChange({
+    timeControls.onTimeRangeChange({
       type: 'custom',
       custom: {
         startDate: toDateOnly(startMs),
@@ -459,35 +455,6 @@ const ComparisonSidePanel: React.FC<ComparisonSidePanelProps> = ({
         endTime: '23:59',
       },
     });
-  };
-
-  const handleTimeStepChange = (timeStep: string) => {
-    if (isHistoricalLocked) {
-      return;
-    }
-    if (!isTimeStepSupportedByComparedStations(timeStep)) {
-      return;
-    }
-
-    // Ajuster la période si nécessaire
-    const { adjustedRange: adjustedTimeRange } = adjustTimeRangeForTimeStep(
-      comparisonState.timeRange,
-      timeStep
-    );
-
-    // Réinitialiser l'affichage des données brutes si on change de pas de temps
-    // (les données corrigées ne sont disponibles qu'au pas de temps horaire)
-    if (timeStep !== "heure") {
-      setShowRawData(false);
-    }
-
-    // Charger les données avec la période ajustée
-    onLoadComparisonData(
-      comparisonState.comparedStations,
-      comparisonState.selectedPollutant,
-      adjustedTimeRange,
-      timeStep
-    );
   };
 
   useEffect(() => {
@@ -522,9 +489,13 @@ const ComparisonSidePanel: React.FC<ComparisonSidePanelProps> = ({
   // Relie le bouton « Polluants » à la liste qu'il déplie (aria-controls).
   const pollutantsListId = useId();
 
-  // Pas de temps proposés : ceux que toutes les stations comparées fournissent.
-  const { timeStepOptions, timeStepHint } = useChartTimeStepOptions({
+  // Période et valeurs du graphique : seuls les pas que toutes les stations
+  // comparées fournissent sont actifs.
+  const timeControls = useChartTimeControls({
     timeRange: comparisonState.timeRange,
+    timeStep: comparisonState.timeStep,
+    onApply: applyTimeSelection,
+    locked: isHistoricalLocked,
     isTimeStepAvailable: isTimeStepSupportedByComparedStations,
   });
 
@@ -950,12 +921,12 @@ const ComparisonSidePanel: React.FC<ComparisonSidePanelProps> = ({
 
               <ChartTimeControls
                 timeRange={comparisonState.timeRange}
-                onTimeRangeChange={handleTimeRangeChange}
+                onTimeRangeChange={timeControls.onTimeRangeChange}
                 timeStep={comparisonState.timeStep}
-                onTimeStepChange={handleTimeStepChange}
+                onTimeStepChange={timeControls.onTimeStepChange}
                 disabled={isHistoricalLocked || chartControlsDisabled}
-                timeStepOptions={timeStepOptions}
-                timeStepHint={timeStepHint}
+                timeStepOptions={timeControls.timeStepOptions}
+                notice={timeControls.notice}
               />
             </>
           )}

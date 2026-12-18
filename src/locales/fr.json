@@ -62,7 +62,26 @@
     "n2Suffix": "(correction niveau 2)",
     "thresholdLegendAria": "Seuils de qualité ({{unit}})",
     "noData": "Aucune mesure sur cette période",
-    "wheelZoomHint": "{{key}} + molette pour zoomer"
+    "wheelZoomHint": "{{key}} + molette pour zoomer",
+    "values": {
+      "label": "Valeurs",
+      "instantane": "Chaque mesure",
+      "instantaneShort": "Mesures",
+      "quartHeure": "Moyenne 15 min",
+      "quartHeureShort": "15 min",
+      "heure": "Horaires",
+      "heureShort": "Heure",
+      "jour": "Journalières",
+      "jourShort": "Jour",
+      "everyInterval": "Toutes les {{interval}}"
+    },
+    "timeControls": {
+      "periodSummary": "Affiché : {{range}} (heure locale)",
+      "timeStepAdapted": "« {{from}} » ne couvre que {{max}} jours : valeurs passées en « {{to}} ».",
+      "timeRangeShortened": "« {{step}} » ne couvre que {{max}} jours : période ramenée à {{max}} jours.",
+      "undo": "Annuler",
+      "dismiss": "Fermer le message"
+    }
   },
   "controls": {
     "pollutant": "Polluant",
@@ -116,7 +135,7 @@
     "inactive": "Inactif"
   },
   "historical": {
-    "periodLabel": "Historique",
+    "periodLabel": "Période",
     "customPeriod": "Période personnalisée",
     "panelTitle": "Mode Historique",
     "playback": "Contrôles de lecture du mode historique",
@@ -144,8 +163,6 @@
     "timeStepNotSupported": "Pas de temps non supporté pour les polluants sélectionnés",
     "instructionTitle": "Sélectionnez une période pour analyser les données historiques",
     "instructionMarkers": "Les marqueurs actuels seront remplacés par les données de la période sélectionnée.",
-    "limit7days": "⏱️ Durée maximale de la période limitée à 7 jours pour le pas de temps 15 minutes",
-    "limit30days": "⏱️ Durée maximale de la période limitée à 30 jours pour le pas de temps horaire",
     "dataLoadedPoints": "Données chargées : {{count}} points temporels",
     "panelCollapsed": "Panel réduit - Cliquez sur le bouton pour développer",
     "currentDate": "Date actuelle",
@@ -162,7 +179,6 @@
     "validationEndAfterStart": "La date de fin doit être postérieure à la date de début",
     "validationStartNotFuture": "La date de début ne peut pas être dans le futur",
     "validationEndNotFuture": "La date de fin ne peut pas être dans le futur",
-    "validationMaxPeriod": "La période ne peut pas dépasser {{max}} jours",
     "quickSelectLabel": "Sélections rapides",
     "preset3h": "3 h",
     "preset24h": "24 h",
@@ -170,19 +186,7 @@
     "preset30d": "30 j",
     "last3Months": "3 derniers mois",
     "last365Days": "365 derniers jours",
-    "limitForTimeStep": "Limité à {{max}} pour ce pas de temps",
-    "maxForTimeStep": "Maximum {{max}} pour ce pas de temps",
-    "minDateLabel": "Date minimale",
-    "presetExceedsLimit": "La période sélectionnée ({{preset}}) dépasse la limite de {{max}} pour le pas de temps \"{{timeStep}}\". Elle a été ajustée automatiquement.",
-    "customExceedsLimit": "La période sélectionnée ({{days}} jours) dépasse la limite de {{max}} pour le pas de temps \"{{timeStep}}\". Elle a été ajustée automatiquement.",
-    "periodAdjustedTo": "La période a été ajustée à {{max}} (limite pour le pas de temps \"{{timeStep}}\").",
-    "periodNotAvailableForTimeStep": "Cette période n'est pas disponible pour le pas de temps \"{{timeStep}}\". Limite : {{limit}}.",
-    "selectStartAndEndDate": "Veuillez sélectionner une date de début et une date de fin",
-    "startDateTooEarly": "La date de début ne peut pas être antérieure au {{date}} pour le pas de temps « {{timeStep}} ».",
-    "customExceedsLimitLoad": "La période sélectionnée ({{days}} jours) dépasse la limite autorisée de {{max}} pour le pas de temps \"{{timeStep}}\".",
-    "daysCount": "{{count}} jours",
-    "months6": "6 mois",
-    "unlimited": "illimitée"
+    "selectStartAndEndDate": "Veuillez sélectionner une date de début et une date de fin"
   },
   "errors": {
     "loadData": "Erreur lors du chargement des données",
@@ -249,16 +253,8 @@
       "atLeastOnePollutant": "Au moins un polluant doit rester sélectionné",
       "pollutantNotAvailable": "Ce polluant n'est pas disponible pour cette station",
       "notAvailable": "Non disponible",
-      "periodAutoAdjusted": "La période a été automatiquement ajustée à {{maxDays}} jours maximum pour le pas de temps sélectionné.",
       "modelingOnlyHourly": "Disponible uniquement au pas de temps horaire",
-      "historicalDataLoadError": "Erreur lors du chargement des données historiques",
-      "timeStepRangeLimit": "Limité à {{maxDays}} jours pour ce pas de temps. Réduisez la période historique.",
-      "timeStepsDisabledByRange": "Les pas de temps {{labels}} sont désactivés car la période sélectionnée dépasse leur limite. Réduisez la période historique pour les activer.",
-      "timeStepScan": "Scan",
-      "timeStepScan15min": "Scan : 15 min",
-      "timeStep15min": "15min",
-      "timeStep1h": "1h",
-      "timeStep1j": "1j"
+      "historicalDataLoadError": "Erreur lors du chargement des données historiques"
     },
     "downloadChart": "Télécharger le graphique",
     "exporting": "Export en cours...",
@@ -291,7 +287,8 @@
       "sensorAlt": "Capteur {{model}}",
       "infoCardTitle": "Informations",
       "infoCardComingSoon": "Equipez-vous d’un microcapteur et rejoignez le réseau de surveillance participative.",
-      "buttonDiscover": "Découvrir"
+      "buttonDiscover": "Découvrir",
+      "noDataForPeriod": "Aucune mesure sur la période sélectionnée. Essayez une période plus longue, ou vérifiez si le capteur a changé de lieu."
     },
     "nebuleAirSidePanel": {
       "sourceLabel": "NebuleAir AirCarto",

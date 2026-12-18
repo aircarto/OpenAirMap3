@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   adjustTimeRangeForTimeStep,
+  formatTimeRangeSummary,
   getTimeRangeDays,
   isTimeStepValidForRange,
   PRESET_DAYS,
+  resolveTimeRangeChoice,
+  resolveTimeStepChoice,
   type TimeRange,
 } from "../historicalTimeRange";
 
@@ -98,5 +101,90 @@ describe("adjustTimeRangeForTimeStep", () => {
       adjustedRange: range,
       wasAdjusted: false,
     });
+  });
+});
+
+const STEPS = ["instantane", "quartHeure", "heure", "jour"] as const;
+
+describe("resolveTimeRangeChoice : la période choisie gagne", () => {
+  it("garde le pas quand il couvre la période", () => {
+    const range = custom("2026-01-01", "2026-02-15");
+    expect(resolveTimeRangeChoice(range, "instantane", STEPS)).toEqual({
+      timeRange: range,
+      timeStep: "instantane",
+      adapted: null,
+    });
+  });
+
+  it("passe au pas plus grossier le plus proche", () => {
+    const ninetyDays = custom("2026-01-01", "2026-04-01");
+    expect(resolveTimeRangeChoice(ninetyDays, "instantane", STEPS)).toMatchObject({
+      timeRange: ninetyDays,
+      timeStep: "quartHeure",
+      adapted: "timeStep",
+    });
+    const year = custom("2025-04-01", "2026-04-01");
+    expect(resolveTimeRangeChoice(year, "instantane", STEPS)).toMatchObject({
+      timeRange: year,
+      timeStep: "heure",
+      adapted: "timeStep",
+    });
+  });
+
+  it("raccourcit la période faute de pas plus grossier", () => {
+    const result = resolveTimeRangeChoice(
+      custom("2026-01-01", "2026-04-01"),
+      "instantane",
+      ["instantane"]
+    );
+    expect(result.timeStep).toBe("instantane");
+    expect(result.adapted).toBe("timeRange");
+    expect(getTimeRangeDays(result.timeRange)).toBe(60);
+  });
+});
+
+describe("resolveTimeStepChoice : le pas choisi gagne", () => {
+  it("raccourcit la période trop longue", () => {
+    const result = resolveTimeStepChoice(
+      custom("2026-01-01", "2026-04-01"),
+      "instantane"
+    );
+    expect(result).toMatchObject({ timeStep: "instantane", adapted: "timeRange" });
+    expect(getTimeRangeDays(result.timeRange)).toBe(60);
+  });
+
+  it("ne touche pas une période compatible", () => {
+    const week: TimeRange = { type: "preset", preset: "7d" };
+    expect(resolveTimeStepChoice(week, "instantane")).toEqual({
+      timeRange: week,
+      timeStep: "instantane",
+      adapted: null,
+    });
+  });
+});
+
+describe("formatTimeRangeSummary", () => {
+  const now = new Date("2026-12-18T10:30:00");
+  // Intl entoure le tiret d'espaces fines insécables : les ramener à des
+  // espaces simples rend les attentes lisibles.
+  const summary = (...args: Parameters<typeof formatTimeRangeSummary>) =>
+    formatTimeRangeSummary(...args).replace(/\s/g, " ");
+
+  it("écrit une période de plusieurs jours en dates", () => {
+    expect(
+      summary({ type: "preset", preset: "7d" }, "fr", now)
+    ).toBe("11–18 déc. 2026");
+  });
+
+  it("ajoute les heures pour une période courte", () => {
+    expect(
+      summary({ type: "preset", preset: "3h" }, "fr", now)
+    ).toBe("18 déc. 2026, 07:30 – 10:30");
+  });
+
+  it("suit les heures choisies d'une plage personnalisée", () => {
+    expect(
+      summary(custom("2026-09-01", "2026-12-01"), "fr", now)
+    ).toBe("1 sept. – 1 déc. 2026");
   });
 });

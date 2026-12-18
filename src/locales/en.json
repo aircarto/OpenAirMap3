@@ -62,7 +62,26 @@
     "n2Suffix": "(level 2 correction)",
     "thresholdLegendAria": "Quality thresholds ({{unit}})",
     "noData": "No measurements for this period",
-    "wheelZoomHint": "{{key}} + scroll to zoom"
+    "wheelZoomHint": "{{key}} + scroll to zoom",
+    "values": {
+      "label": "Values",
+      "instantane": "Every reading",
+      "instantaneShort": "Readings",
+      "quartHeure": "15-min average",
+      "quartHeureShort": "15 min",
+      "heure": "Hourly",
+      "heureShort": "Hour",
+      "jour": "Daily",
+      "jourShort": "Day",
+      "everyInterval": "Every {{interval}}"
+    },
+    "timeControls": {
+      "periodSummary": "Showing: {{range}} (local time)",
+      "timeStepAdapted": "“{{from}}” covers {{max}} days at most: switched to “{{to}}”.",
+      "timeRangeShortened": "“{{step}}” covers {{max}} days at most: period shortened to {{max}} days.",
+      "undo": "Undo",
+      "dismiss": "Dismiss message"
+    }
   },
   "controls": {
     "pollutant": "Pollutant",
@@ -116,7 +135,7 @@
     "inactive": "Off"
   },
   "historical": {
-    "periodLabel": "Historical",
+    "periodLabel": "Period",
     "customPeriod": "Custom period",
     "playback": "Historical mode playback controls",
     "dragPanel": "Drag to move panel",
@@ -144,8 +163,6 @@
     "speedLabel": "Speed",
     "instructionTitle": "Select a period to analyse historical data",
     "instructionMarkers": "Current markers will be replaced by data for the selected period.",
-    "limit7days": "⏱️ Maximum period length is 7 days for 15-minute time step",
-    "limit30days": "⏱️ Maximum period length is 30 days for hourly time step",
     "dataLoadedPoints": "Data loaded: {{count}} time points",
     "panelCollapsed": "Panel collapsed - Click the button to expand",
     "currentDate": "Current date",
@@ -162,7 +179,6 @@
     "validationEndAfterStart": "End date must be after start date",
     "validationStartNotFuture": "Start date cannot be in the future",
     "validationEndNotFuture": "End date cannot be in the future",
-    "validationMaxPeriod": "Period cannot exceed {{max}} days",
     "quickSelectLabel": "Quick selection",
     "preset3h": "3 h",
     "preset24h": "24 h",
@@ -170,19 +186,7 @@
     "preset30d": "30 d",
     "last3Months": "Last 3 months",
     "last365Days": "Last 365 days",
-    "limitForTimeStep": "Limited to {{max}} for this time step",
-    "maxForTimeStep": "Maximum {{max}} for this time step",
-    "minDateLabel": "Minimum date",
-    "presetExceedsLimit": "Selected period ({{preset}}) exceeds the limit of {{max}} for time step \"{{timeStep}}\". It has been adjusted automatically.",
-    "customExceedsLimit": "Selected period ({{days}} days) exceeds the limit of {{max}} for time step \"{{timeStep}}\". It has been adjusted automatically.",
-    "periodAdjustedTo": "Period has been adjusted to {{max}} (limit for time step \"{{timeStep}}\").",
-    "periodNotAvailableForTimeStep": "This period is not available for time step \"{{timeStep}}\". Limit: {{limit}}.",
-    "selectStartAndEndDate": "Please select a start date and an end date",
-    "startDateTooEarly": "The start date cannot be earlier than {{date}} for the \"{{timeStep}}\" time step.",
-    "customExceedsLimitLoad": "Selected period ({{days}} days) exceeds the allowed limit of {{max}} for time step \"{{timeStep}}\".",
-    "daysCount": "{{count}} days",
-    "months6": "6 months",
-    "unlimited": "unlimited"
+    "selectStartAndEndDate": "Please select a start date and an end date"
   },
   "errors": {
     "loadData": "Error loading data",
@@ -244,16 +248,8 @@
       "atLeastOnePollutant": "At least one pollutant must remain selected",
       "pollutantNotAvailable": "This pollutant is not available for this station",
       "notAvailable": "Not available",
-      "periodAutoAdjusted": "Period was automatically adjusted to {{maxDays}} days maximum for the selected time step.",
       "modelingOnlyHourly": "Available only for hourly time step",
-      "historicalDataLoadError": "Error loading historical data",
-      "timeStepRangeLimit": "Limited to {{maxDays}} days for this time step. Reduce the historical period.",
-      "timeStepsDisabledByRange": "Time steps {{labels}} are disabled because the selected period exceeds their limit. Reduce the historical period to enable them.",
-      "timeStepScan": "Scan",
-      "timeStepScan15min": "Scan: 15 min",
-      "timeStep15min": "15min",
-      "timeStep1h": "1h",
-      "timeStep1j": "1d"
+      "historicalDataLoadError": "Error loading historical data"
     },
     "downloadChart": "Download chart",
     "exporting": "Exporting...",
@@ -286,7 +282,8 @@
       "sensorAlt": "Sensor {{model}}",
       "infoCardTitle": "Information",
       "infoCardComingSoon": "Equip yourself with a microsensor and join the participative monitoring network.",
-      "buttonDiscover": "Discover"
+      "buttonDiscover": "Discover",
+      "noDataForPeriod": "No measurements for the selected period. Try a longer period, or check whether the sensor has moved."
     },
     "nebuleAirSidePanel": {
       "sourceLabel": "NebuleAir AirCarto",

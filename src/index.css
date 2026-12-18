@@ -948,6 +948,23 @@ html {
   display: none !important;
 }
 
+/* Contrôles des graphiques : libellés courts (« Mesures », « 15 min »,
+   « Heure », « Jour ») dès que la barre est étroite, quel que soit l'écran —
+   panneau réduit sur ordinateur comme téléphone en portrait. */
+.chart-time-controls {
+  container: chart-time-controls / inline-size;
+}
+
+@container chart-time-controls (max-width: 28rem) {
+  .time-step-button-full {
+    display: none !important;
+  }
+
+  .time-step-button-short {
+    display: inline !important;
+  }
+}
+
 /* Styles pour les petits écrans en mode paysage */
 @media (max-width: 1024px) and (orientation: landscape) {
   /* Boutons de pas de temps plus compacts */
