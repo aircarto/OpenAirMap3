@@ -94,6 +94,34 @@
       "background": "Farbige Schwellenbänder",
       "backgroundDescription": "Ausschalten, wenn Sie Farben schlecht unterscheiden: Die Kurven erscheinen dann auf weißem Hintergrund.",
       "mismatch": "Keine Luftqualitätsschwellen angezeigt: Die gewählten Schadstoffe haben nicht dieselbe Skala."
+    },
+    "period": {
+      "label": "Zeitraum",
+      "presets": {
+        "3h": "Letzte 3 Stunden",
+        "24h": "Letzte 24 Stunden",
+        "7d": "Letzte 7 Tage",
+        "30d": "Letzte 30 Tage",
+        "90d": "Letzte 3 Monate",
+        "365d": "Letzte 12 Monate"
+      },
+      "presetsShort": {
+        "3h": "3 Std.",
+        "24h": "24 Std.",
+        "7d": "7 Tage",
+        "30d": "30 Tage",
+        "90d": "3 Monate",
+        "365d": "12 Monate"
+      },
+      "custom": "Benutzerdefiniert",
+      "customEllipsis": "Benutzerdefiniert…",
+      "customDescription": "Start- und Enddatum wählen"
+    },
+    "toolbar": {
+      "label": "Diagrammwerkzeuge",
+      "zoomIn": "Vergrößern",
+      "zoomOut": "Verkleinern",
+      "reset": "Alles anzeigen"
     }
   },
   "controls": {

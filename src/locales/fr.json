@@ -94,6 +94,34 @@
       "background": "Fond coloré des seuils",
       "backgroundDescription": "Désactivez-le si vous distinguez mal les couleurs : les courbes s'affichent sur fond blanc.",
       "mismatch": "Seuils de qualité non affichés : les polluants choisis n'ont pas la même échelle."
+    },
+    "period": {
+      "label": "Période",
+      "presets": {
+        "3h": "3 dernières heures",
+        "24h": "24 dernières heures",
+        "7d": "7 derniers jours",
+        "30d": "30 derniers jours",
+        "90d": "3 derniers mois",
+        "365d": "12 derniers mois"
+      },
+      "presetsShort": {
+        "3h": "3 h",
+        "24h": "24 h",
+        "7d": "7 jours",
+        "30d": "30 jours",
+        "90d": "3 mois",
+        "365d": "12 mois"
+      },
+      "custom": "Personnalisée",
+      "customEllipsis": "Personnalisée…",
+      "customDescription": "Choisir les dates de début et de fin"
+    },
+    "toolbar": {
+      "label": "Outils du graphique",
+      "zoomIn": "Zoomer",
+      "zoomOut": "Dézoomer",
+      "reset": "Tout afficher"
     }
   },
   "controls": {

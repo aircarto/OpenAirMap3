@@ -8,6 +8,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
+import { chartToolbarButtonClass } from "./controls/ChartToolbar";
 
 interface ExportMenuProps {
   hasData: boolean;
@@ -109,9 +110,9 @@ const ExportMenu: React.FC<ExportMenuProps> = React.memo(
             data-testid="chart-export-menu"
             aria-label={t("panels.downloadChart")}
             title={t("panels.downloadChart")}
-            className="flex h-9 w-9 items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-700 shadow-md transition-colors hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4271B3]/40"
+            className={chartToolbarButtonClass}
           >
-            <DownloadIcon className="h-5 w-5" />
+            <DownloadIcon className="h-4 w-4" />
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" sideOffset={6} className="w-64">

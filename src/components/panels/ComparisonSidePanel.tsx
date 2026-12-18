@@ -692,7 +692,7 @@ const ComparisonSidePanel: React.FC<ComparisonSidePanelProps> = ({
                 <ChartHistoricalBanner onGoLive={onHistoricalGoLive} />
               ) : null}
 
-              {/* Polluant comparé et correction — ligne compacte */}
+              {/* Polluant comparé */}
               <div className="flex shrink-0 items-end gap-2">
                 <PollutantChips
                   mode="single"
@@ -703,9 +703,21 @@ const ComparisonSidePanel: React.FC<ComparisonSidePanelProps> = ({
                   onSelect={handlePollutantChange}
                   disabled={chartControlsDisabled}
                 />
-                {/* Correction : seulement avec un microcapteur, au pas horaire */}
-                {canShowRawDataButton() && hasCorrectedData ? (
-                  <div className="flex-none [&_button]:h-8">
+              </div>
+
+              {/* Période, valeurs et options : la question posée au
+                  graphique, réglée avant de le lire. */}
+              <ChartTimeControls
+                timeRange={comparisonState.timeRange}
+                onTimeRangeChange={timeControls.onTimeRangeChange}
+                timeStep={comparisonState.timeStep}
+                onTimeStepChange={timeControls.onTimeStepChange}
+                disabled={isHistoricalLocked || chartControlsDisabled}
+                timeStepOptions={timeControls.timeStepOptions}
+                notice={timeControls.notice}
+                options={
+                  // Correction : seulement avec un microcapteur, au pas horaire
+                  canShowRawDataButton() && hasCorrectedData ? (
                     <ExpertMenu
                       correctionMode={showRawData ? "raw" : "corrected"}
                       onCorrectionModeChange={(mode) =>
@@ -713,9 +725,9 @@ const ComparisonSidePanel: React.FC<ComparisonSidePanelProps> = ({
                       }
                       correctionModes={["corrected", "raw"]}
                     />
-                  </div>
-                ) : null}
-              </div>
+                  ) : null
+                }
+              />
 
               {/* Message au niveau du graphique (mode Scan) */}
               {comparisonState.timeStep === "instantane" && (
@@ -792,16 +804,6 @@ const ComparisonSidePanel: React.FC<ComparisonSidePanelProps> = ({
                   />
                 </>
               )}
-
-              <ChartTimeControls
-                timeRange={comparisonState.timeRange}
-                onTimeRangeChange={timeControls.onTimeRangeChange}
-                timeStep={comparisonState.timeStep}
-                onTimeStepChange={timeControls.onTimeStepChange}
-                disabled={isHistoricalLocked || chartControlsDisabled}
-                timeStepOptions={timeControls.timeStepOptions}
-                notice={timeControls.notice}
-              />
             </>
           )}
         </div>

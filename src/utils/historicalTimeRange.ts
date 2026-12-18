@@ -7,7 +7,7 @@ export interface CustomTimeRange {
 
 export interface TimeRange {
   type: 'preset' | 'custom';
-  preset?: '3h' | '24h' | '7d' | '30d';
+  preset?: '3h' | '24h' | '7d' | '30d' | '90d' | '365d';
   custom?: CustomTimeRange;
 }
 
@@ -61,6 +61,8 @@ const PRESET_HOURS: Record<NonNullable<TimeRange["preset"]>, number> = {
   "24h": 24,
   "7d": 7 * 24,
   "30d": 30 * 24,
+  "90d": 90 * 24,
+  "365d": 365 * 24,
 };
 
 /**
@@ -180,6 +182,8 @@ export const PRESET_DAYS: Record<NonNullable<TimeRange['preset']>, number> = {
   '24h': PRESET_HOURS['24h'] / 24,
   '7d': PRESET_HOURS['7d'] / 24,
   '30d': PRESET_HOURS['30d'] / 24,
+  '90d': PRESET_HOURS['90d'] / 24,
+  '365d': PRESET_HOURS['365d'] / 24,
 };
 
 /**

@@ -94,6 +94,34 @@
       "background": "Sfondo colorato delle soglie",
       "backgroundDescription": "Disattivalo se distingui male i colori: le curve vengono mostrate su sfondo bianco.",
       "mismatch": "Soglie di qualità non mostrate: gli inquinanti scelti non hanno la stessa scala."
+    },
+    "period": {
+      "label": "Periodo",
+      "presets": {
+        "3h": "Ultime 3 ore",
+        "24h": "Ultime 24 ore",
+        "7d": "Ultimi 7 giorni",
+        "30d": "Ultimi 30 giorni",
+        "90d": "Ultimi 3 mesi",
+        "365d": "Ultimi 12 mesi"
+      },
+      "presetsShort": {
+        "3h": "3 h",
+        "24h": "24 h",
+        "7d": "7 giorni",
+        "30d": "30 giorni",
+        "90d": "3 mesi",
+        "365d": "12 mesi"
+      },
+      "custom": "Personalizzato",
+      "customEllipsis": "Personalizzato…",
+      "customDescription": "Scegli le date di inizio e fine"
+    },
+    "toolbar": {
+      "label": "Strumenti del grafico",
+      "zoomIn": "Ingrandisci",
+      "zoomOut": "Riduci",
+      "reset": "Mostra tutto"
     }
   },
   "controls": {

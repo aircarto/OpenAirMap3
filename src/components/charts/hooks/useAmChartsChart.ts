@@ -2,7 +2,7 @@
  * Hook pour gérer la création et la mise à jour du graphique amCharts
  */
 
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import i18n from "i18next";
 import * as am5 from "@amcharts/amcharts5";
 import * as am5xy from "@amcharts/amcharts5/xy";
@@ -26,6 +26,7 @@ import {
   getLocationChangeMarkers,
   getLocationHighlightBands,
 } from "../utils/deviceLocationChartOverlays";
+import { isWindowZoomed, scaleZoomWindow } from "../utils/chartZoom";
 
 const applyFixedXAxisRange = (
   xAxis: am5xy.DateAxis<am5xy.AxisRenderer>,
@@ -117,6 +118,9 @@ export const useAmChartsChart = ({
 }: UseAmChartsChartProps) => {
   const chartRef = useRef<am5xy.XYChart | null>(null);
   const rootRef = useRef<am5.Root | null>(null);
+  // Graphique zoomé sur l'un de ses axes : commande l'affichage du bouton
+  // « Tout afficher ».
+  const [isZoomed, setIsZoomed] = useState(false);
   const xAxisDateFormatRef = useRef<{ format: (date: Date) => string } | null>(
     null
   );
@@ -335,6 +339,24 @@ export const useAmChartsChart = ({
     chart.set("scrollbarY", scrollbarY);
     chart.leftAxesContainer.children.push(scrollbarY);
 
+    // Suivre le zoom des axes (molette, pincement, rail Y, boutons) pour
+    // n'afficher « Tout afficher » que lorsqu'il sert.
+    const zoomableAxes: am5xy.Axis<am5xy.AxisRenderer>[] = [xAxis];
+    chart.yAxes.each((axis) => zoomableAxes.push(axis));
+    const updateZoomState = () => {
+      const zoomed = zoomableAxes.some((axis) =>
+        isWindowZoomed({
+          start: axis.get("start") ?? 0,
+          end: axis.get("end") ?? 1,
+        })
+      );
+      setIsZoomed((previous) => (previous === zoomed ? previous : zoomed));
+    };
+    zoomableAxes.forEach((axis) => {
+      axis.on("start", updateZoomState);
+      axis.on("end", updateZoomState);
+    });
+
     // Ordre axe gauche : Label → Rail → Graduation
     if (unitKeys.length > 0) {
       const yAxisLabel = am5.Label.new(root, {
@@ -415,6 +437,7 @@ export const useAmChartsChart = ({
         rootRef.current = null;
         chartRef.current = null;
       }
+      setIsZoomed(false);
       // Le graphique est détruit : les mémos de comparaison doivent repartir de
       // zéro pour que les données et les séries soient bien réappliquées si un
       // nouveau graphique est créé.
@@ -1200,8 +1223,29 @@ export const useAmChartsChart = ({
     isMobile,
   ]);
 
+  // Boutons de zoom : sur l'axe du temps, autour du centre de la vue.
+  const zoomTimeAxis = useCallback((factor: number) => {
+    const xAxis = chartRef.current?.xAxes.getIndex(0);
+    if (!xAxis) return;
+    const next = scaleZoomWindow(
+      { start: xAxis.get("start") ?? 0, end: xAxis.get("end") ?? 1 },
+      factor
+    );
+    xAxis.zoom(next.start, next.end);
+  }, []);
+  const zoomIn = useCallback(() => zoomTimeAxis(0.5), [zoomTimeAxis]);
+  const zoomOut = useCallback(() => zoomTimeAxis(2), [zoomTimeAxis]);
+  // Tout afficher : les deux axes, y compris un zoom fait au rail vertical.
+  const resetZoom = useCallback(() => {
+    chartRef.current?.zoomOut();
+  }, []);
+
   return {
     chartRef: chartRef as React.RefObject<am5xy.XYChart | null>,
     rootRef: rootRef as React.RefObject<am5.Root | null>,
+    isZoomed,
+    zoomIn,
+    zoomOut,
+    resetZoom,
   };
 };

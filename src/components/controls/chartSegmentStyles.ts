@@ -1,14 +1,20 @@
 import { cn } from '../../lib/utils';
 
-/** Segmented control compact — style rail, pour les barres temporelles du panneau. */
-export const chartSegmentGroupClass =
-  'inline-flex w-full gap-0.5 rounded-lg border border-[rgb(16_32_56_/_0.08)] bg-[rgb(16_32_56_/_0.04)] p-0.5 shadow-none';
-
-export const chartSegmentItemClass = cn(
-  'h-8 min-h-0 flex-1 rounded-md px-1.5 text-[11px] font-medium leading-none sm:text-xs',
-  'shadow-none after:hidden',
-  'data-[state=on]:bg-white data-[state=on]:text-[color:var(--fg)] data-[state=on]:shadow-sm',
-  'data-[state=on]:ring-1 data-[state=on]:ring-[rgb(16_32_56_/_0.08)]',
-  'data-[state=off]:bg-transparent data-[state=off]:text-[color:var(--fg-muted)]',
-  'hover:data-[state=off]:bg-white/60 hover:data-[state=off]:text-[color:var(--fg)]'
+/**
+ * Déclencheur des menus au-dessus du graphique (Période, Valeurs, Options) :
+ * petite étiquette au-dessus de la valeur choisie, 44 px de haut (cible
+ * tactile confortable), sur une seule ligne même sur téléphone.
+ */
+export const chartQueryTriggerClass = cn(
+  'relative flex h-11 min-w-0 flex-col items-start justify-center gap-px rounded-[var(--r-sm)] border border-[rgb(16_32_56_/_0.12)] bg-white pe-7 ps-2.5 text-start',
+  'transition-colors motion-reduce:transition-none hover:bg-[rgb(16_32_56_/_0.03)]',
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4271B3]',
+  'data-[state=open]:border-[#4271B3]',
+  'disabled:cursor-not-allowed disabled:opacity-50'
 );
+
+export const chartQueryTriggerLabelClass =
+  'text-[10px] font-medium uppercase leading-none tracking-wide text-[color:var(--fg-muted)]';
+
+export const chartQueryTriggerValueClass =
+  'max-w-full truncate text-[13px] font-semibold leading-tight text-[color:var(--fg)]';
