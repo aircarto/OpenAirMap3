@@ -9,6 +9,8 @@ import React, { useEffect, useRef } from "react";
 import * as am5 from "@amcharts/amcharts5";
 import * as am5xy from "@amcharts/amcharts5/xy";
 import am5themes_Animated from "@amcharts/amcharts5/themes/Animated";
+import ChartWheelHint from "./ChartWheelHint";
+import { useCtrlWheelZoom } from "./hooks/useCtrlWheelZoom";
 
 export interface AmChartsLineChartData {
   timestamp: number | string; // Timestamp en millisecondes ou string ISO
@@ -123,6 +125,8 @@ const AmChartsLineChart: React.FC<AmChartsLineChartProps> = ({
   const chartRef = useRef<am5xy.XYChart | null>(null);
   const rootRef = useRef<am5.Root | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  // La molette fait défiler la page ; Ctrl/⌘ + molette zoome.
+  const { ref: wheelZoomRef, showHint: showWheelHint } = useCtrlWheelZoom();
   const resizeObserverRef = useRef<ResizeObserver | null>(null);
   const containerIdRef = useRef<string>(
     containerId || `amcharts-container-${Math.random().toString(36).substr(2, 9)}`
@@ -160,6 +164,7 @@ const AmChartsLineChart: React.FC<AmChartsLineChartProps> = ({
         panX: true,
         panY: false,
         wheelX: "panX",
+        // Sans Ctrl/⌘, useCtrlWheelZoom arrête la molette avant amCharts.
         wheelY: "zoomX",
         pinchZoomX: true,
         layout: root.verticalLayout,
@@ -490,13 +495,20 @@ const AmChartsLineChart: React.FC<AmChartsLineChartProps> = ({
 
   return (
     <div
-      ref={containerRef}
-      id={containerIdRef.current}
+      ref={wheelZoomRef}
+      className="relative"
       style={{
         width: typeof width === "number" ? `${width}px` : width,
         height: typeof height === "number" ? `${height}px` : height,
       }}
-    />
+    >
+      <div
+        ref={containerRef}
+        id={containerIdRef.current}
+        style={{ width: "100%", height: "100%" }}
+      />
+      <ChartWheelHint visible={showWheelHint} />
+    </div>
   );
 };
 

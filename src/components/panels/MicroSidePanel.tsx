@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef, useMemo } from "react";
+import React, { useState, useEffect, useCallback, useRef, useMemo, useId } from "react";
 import { useTranslation } from "react-i18next";
 import {
   StationInfo,
@@ -948,6 +948,9 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
     }
   };
 
+  // Relie le bouton « Polluants » à la liste qu'il déplie (aria-controls).
+  const pollutantsListId = useId();
+
   // Pas de temps proposés. Le Scan porte la cadence réelle du capteur quand
   // elle est connue (ex. « scan 2min »).
   const { timeStepOptions, timeStepHint } = useChartTimeStepOptions({
@@ -1069,6 +1072,9 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
                 {/* Sélection des polluants */}
                 <div className="flex-1 min-w-0 sm:max-w-[260px] border border-[rgb(16_32_56_/_0.09)] rounded-[var(--r-md)] flex flex-col">
                   <button
+                    type="button"
+                    aria-expanded={showPollutantsList}
+                    aria-controls={pollutantsListId}
                     onClick={() => {
                       if (isHistoricalLocked) {
                         return;
@@ -1121,7 +1127,12 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
                   </button>
 
                   {showPollutantsList && (
-                    <div className="px-2.5 sm:px-3 pb-2.5 sm:pb-3 space-y-1">
+                    <div
+                      id={pollutantsListId}
+                      role="group"
+                      aria-label={t("panels.microSidePanel.pollutantsLabel")}
+                      className="px-2.5 sm:px-3 pb-2.5 sm:pb-3 space-y-1"
+                    >
                       {Object.entries(pollutants).map(
                         ([pollutantCode, pollutant]) => {
                           // Vérifier si ce polluant est disponible dans la station
@@ -1139,6 +1150,9 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
                           return (
                             <button
                               key={pollutantCode}
+                              type="button"
+                              role="checkbox"
+                              aria-checked={isSelected}
                               onClick={() =>
                                 isEnabled &&
                                 handlePollutantToggle(pollutantCode)

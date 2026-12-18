@@ -267,9 +267,9 @@ test("side panel microcapteur : voile de chargement sans remontage du graphique"
   await expect(overlay).toBeHidden({ timeout: 30000 });
 
   // Si le capteur n'a pas de mesures au pas de temps 15 min, le graphique est
-  // légitimement retiré (message « Aucune donnée disponible ») : rien à vérifier.
+  // légitimement retiré (message « aucune mesure ») : rien à vérifier.
   const hasNoData = await panel
-    .getByText(/Aucune donnée disponible/i)
+    .getByTestId("chart-no-data")
     .isVisible()
     .catch(() => false);
   if (hasNoData) {

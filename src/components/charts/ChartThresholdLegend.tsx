@@ -16,7 +16,8 @@ interface ChartThresholdLegendProps {
 
 /**
  * Échelle compacte des seuils qualité, alignée sur les bandes colorées du
- * graphique. Les plages sont toujours visibles : contrairement à la légende
+ * graphique. Textes à 11 px au moins : en dessous, ils ne sont plus lisibles
+ * sans zoomer. Les plages sont toujours visibles : contrairement à la légende
  * carte, les couleurs du graphe n'ont aucun libellé au survol.
  */
 const ChartThresholdLegend: React.FC<ChartThresholdLegendProps> = ({
@@ -67,7 +68,7 @@ const ChartThresholdLegend: React.FC<ChartThresholdLegendProps> = ({
           ))}
         </div>
         {unit ? (
-          <span className="shrink-0 text-[10px] font-medium text-[color:var(--fg-muted)]">
+          <span className="shrink-0 text-[11px] font-medium text-[color:var(--fg-muted)]">
             {unit}
           </span>
         ) : null}
@@ -76,12 +77,12 @@ const ChartThresholdLegend: React.FC<ChartThresholdLegendProps> = ({
         {items.map((item) => (
           <li key={item.key} className="min-w-0 text-center">
             <span
-              className="block truncate text-[9px] font-medium leading-tight text-[color:var(--fg)] sm:text-[10px]"
+              className="block truncate text-[11px] font-medium leading-tight text-[color:var(--fg)]"
               dir={isRtl ? "rtl" : "ltr"}
             >
               {item.shortLabel}
             </span>
-            <span className="block text-[8px] tabular-nums leading-tight text-[color:var(--fg-muted)] sm:text-[9px]">
+            <span className="block truncate text-[11px] tabular-nums leading-tight text-[color:var(--fg-muted)]">
               {item.range}
             </span>
           </li>

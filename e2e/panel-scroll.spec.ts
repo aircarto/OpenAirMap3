@@ -97,8 +97,8 @@ for (const { name, width, height } of [
     ).toBe(0);
 
     // Et quand le contenu dépasse, c'est la zone du panneau qui l'absorbe.
-    // Vérifié par programme et non à la molette : le centre du panneau tombe
-    // souvent sur le graphique amCharts, qui consomme l'événement.
+    // Vérifié par programme : la molette au-dessus du graphique a son propre
+    // test, plus bas.
     if (g.bodyAreaScrollH > g.bodyAreaH + 1) {
       const scrolled = await page.evaluate((sel) => {
         const body = document
@@ -112,3 +112,68 @@ for (const { name, width, height } of [
     }
   });
 }
+
+/**
+ * La molette au-dessus du graphique fait défiler le panneau au lieu de zoomer
+ * (useCtrlWheelZoom) ; une indication rappelle que Ctrl + molette zoome.
+ * Avant, amCharts consommait l'événement : le pointeur qui passait sur le
+ * graphique bloquait le défilement du panneau.
+ */
+test("molette sur le graphique : le panneau défile, le graphique ne zoome pas", async ({
+  page,
+}) => {
+  await seedToursCompleted(page);
+  await page.setViewportSize({ width: 390, height: 780 });
+  await page.goto(appUrl());
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible({
+    timeout: 15000,
+  });
+
+  const marker = page.locator(".custom-marker-container").first();
+  try {
+    await expect(marker).toBeVisible({ timeout: 25000 });
+  } catch {
+    test.skip(true, "Aucun marqueur affiché (API vide ou lente)");
+  }
+
+  const panel = page.locator(PANELS).first();
+  await expect(async () => {
+    await page.locator(".custom-marker-container").first().click({
+      force: true,
+    });
+    await expect(panel).toBeVisible({ timeout: 5000 });
+  }).toPass({ timeout: 40000 });
+
+  try {
+    await expect(panel.locator("canvas").first()).toBeAttached({
+      timeout: 30000,
+    });
+  } catch {
+    test.skip(true, "Pas de graphique dans ce panneau (ou pas de mesures)");
+  }
+  const hint = panel.getByTestId("chart-wheel-hint");
+  await expect(hint).toBeAttached();
+
+  const body = panel.locator(".overflow-y-auto").first();
+  const scrollable = await body.evaluate(
+    (el) => el.scrollHeight > el.clientHeight + 1
+  );
+  await body.evaluate((el) => {
+    el.scrollTop = 0;
+  });
+  // Le graphique occupe la zone de l'indication (inset-0).
+  await hint.scrollIntoViewIfNeeded();
+  const startTop = await body.evaluate((el) => el.scrollTop);
+  const box = (await hint.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.wheel(0, 300);
+
+  await expect(hint).toHaveCSS("opacity", "1");
+  if (scrollable) {
+    await expect
+      .poll(() => body.evaluate((el) => el.scrollTop), {
+        message: "la molette sur le graphique n'a pas fait défiler le panneau",
+      })
+      .toBeGreaterThan(startTop);
+  }
+});

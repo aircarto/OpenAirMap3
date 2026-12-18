@@ -321,7 +321,10 @@ const HistoricalTimeRangeSelector: React.FC<
     // Vérifier que la date de début n'est pas trop ancienne
     if (maxStartDate && customStartDate < maxStartDate) {
       setValidationError(
-        `La date de début ne peut pas être antérieure au ${new Date(maxStartDate).toLocaleDateString("fr-FR")} pour le pas de temps "${timeStep}".`
+        t("historical.startDateTooEarly", {
+          date: new Date(maxStartDate).toLocaleDateString(i18n.language || "fr"),
+          timeStep: timeStep ? t(`timeSteps.${timeStep}`) : timeStep,
+        })
       );
       return;
     }

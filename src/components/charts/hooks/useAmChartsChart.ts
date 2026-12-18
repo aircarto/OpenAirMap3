@@ -173,9 +173,12 @@ export const useAmChartsChart = ({
     const chart = root.container.children.push(
       am5xy.XYChart.new(root, {
         panX: true,
-        panY: true,
+        // Pas de glissement vertical : l'axe Y a son rail de zoom dédié.
+        panY: false,
         wheelX: "panX",
-        wheelY: "zoomX", // Molette : zoom sur l'axe X
+        // Molette : zoom sur l'axe X. Sans Ctrl/⌘, useCtrlWheelZoom arrête
+        // l'événement avant amCharts pour laisser défiler le panneau.
+        wheelY: "zoomX",
         pinchZoomX: true,
         pinchZoomY: false, // Zoom Y dédié via le rail fin (scrollbarY)
         layout: root.verticalLayout,

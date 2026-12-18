@@ -659,26 +659,22 @@ const MobileAirDetailPanel: React.FC<MobileAirDetailPanelProps> = ({
     ];
   }, [routeToUse, localSelectedPollutants, t, formatDate]);
 
+  // Une erreur d'export remonte à ExportMenu, qui l'affiche dans le menu.
   const handleExportPNG = useCallback(async () => {
     if (!routeToUse || !amChartsData.length) return;
 
-    try {
-      const filename = generateExportFilename("mobileair", localSelectedPollutants);
-      await exportAmChartsAsPNG(
-        chartContainerRef,
-        filename,
-        null,
-        localSelectedPollutants,
-        "mobileair",
-        [],
-        undefined,
-        undefined,
-        mobileAirExportMetadata
-      );
-    } catch (error) {
-      console.error("Erreur lors de l'export PNG MobileAir:", error);
-      alert("Erreur lors de l'exportation en PNG");
-    }
+    const filename = generateExportFilename("mobileair", localSelectedPollutants);
+    await exportAmChartsAsPNG(
+      chartContainerRef,
+      filename,
+      null,
+      localSelectedPollutants,
+      "mobileair",
+      [],
+      undefined,
+      undefined,
+      mobileAirExportMetadata
+    );
   }, [
     routeToUse,
     amChartsData.length,
@@ -689,23 +685,18 @@ const MobileAirDetailPanel: React.FC<MobileAirDetailPanelProps> = ({
   const handleExportCSV = useCallback(() => {
     if (!routeToUse || !amChartsData.length) return;
 
-    try {
-      const filename = generateExportFilename("mobileair", localSelectedPollutants);
-      exportDataAsCSV(
-        amChartsData,
-        filename,
-        "mobileair",
-        [],
-        localSelectedPollutants,
-        null,
-        undefined,
-        undefined,
-        mobileAirExportMetadata
-      );
-    } catch (error) {
-      console.error("Erreur lors de l'export CSV MobileAir:", error);
-      alert("Erreur lors de l'exportation en CSV");
-    }
+    const filename = generateExportFilename("mobileair", localSelectedPollutants);
+    exportDataAsCSV(
+      amChartsData,
+      filename,
+      "mobileair",
+      [],
+      localSelectedPollutants,
+      null,
+      undefined,
+      undefined,
+      mobileAirExportMetadata
+    );
   }, [
     routeToUse,
     amChartsData,
