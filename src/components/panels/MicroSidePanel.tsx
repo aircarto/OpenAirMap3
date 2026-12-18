@@ -14,10 +14,11 @@ import { DataServiceFactory } from "../../services/DataServiceFactory";
 import { getSensorModelImage } from "../../constants/sensorModels";
 import PanelChartBlock from "../charts/PanelChartBlock";
 import ChartTimeControls from "../controls/ChartTimeControls";
-import { useChartTimeStepOptions } from "../controls/useChartTimeStepOptions";
 import {
-  adjustTimeRangeForTimeStep,
-  getMaxHistoryDays,
+  useChartTimeControls,
+  type ChartTimeSelection,
+} from "../controls/useChartTimeControls";
+import {
   getCustomRangeISO,
   type TimeRange,
 } from "../../utils/historicalTimeRange";
@@ -54,7 +55,6 @@ interface MicroSidePanelProps {
   onCenterLocation?: (request: CenterLocationRequest) => void;
 }
 
-const MICRO_TIME_STEP_PRIORITY = ["heure", "quartHeure", "instantane"] as const;
 const ATMOMICRO_DISCOVER_URL =
   "https://www.atmosud.org/article/utiliser-mon-microcapteur-citoyen";
 
@@ -71,7 +71,7 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
   historicalMode = null,
   onCenterLocation,
 }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const isHistoricalLocked = Boolean(historicalMode);
   const [state, setState] = useState<SidePanelState>({
     isOpen: false,
@@ -138,10 +138,6 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
   const microSupportedTimeSteps = sources.atmoMicro.supportedTimeSteps || [];
   const isTimeStepSupportedByAtmoMicro = (timeStep: string): boolean =>
     microSupportedTimeSteps.includes(timeStep);
-  const getMicroFallbackTimeStep = (): string =>
-    MICRO_TIME_STEP_PRIORITY.find((timeStep) =>
-      isTimeStepSupportedByAtmoMicro(timeStep)
-    ) || "heure";
 
   // Utiliser DataServiceFactory pour obtenir une instance singleton partagée
   const atmoMicroService = useRef(DataServiceFactory.getService('atmoMicro') as AtmoMicroService).current;
@@ -348,7 +344,7 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
           error: null,
           infoMessage: hasData
             ? null
-            : "Aucune mesure disponible sur la période sélectionnée. Essayez d'élargir la période ou vérifiez si le capteur a changé de localisation.",
+            : t("panels.microSidePanel.noDataForPeriod"),
         }));
       } catch (error) {
         console.error(
@@ -765,58 +761,37 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
     [onCenterLocation]
   );
 
-  const handleTimeRangeChange = (timeRange: TimeRange) => {
-    if (isHistoricalLocked) {
-      return;
-    }
-
-    const currentTimeStep = state.chartControls.timeStep;
-
-    // Vérifier et ajuster la période si nécessaire selon le pas de temps actuel
-    const { adjustedRange: validatedTimeRange, wasAdjusted } =
-      adjustTimeRangeForTimeStep(timeRange, currentTimeStep);
-
-    // Si la période a été ajustée, afficher un message d'information
-    let infoMessage: string | null = null;
-    if (wasAdjusted) {
-      const maxDays = getMaxHistoryDays(currentTimeStep);
-      if (maxDays) {
-        infoMessage = t("panels.stationSidePanel.periodAutoAdjusted", {
-          maxDays,
-        });
-        // Faire disparaître le message après 5 secondes
-        setTimeout(() => {
-          setState((current) => ({
-            ...current,
-            infoMessage: null,
-          }));
-        }, 5000);
-      }
+  // Applique une période et un pas de temps déjà rendus cohérents par
+  // useChartTimeControls, puis recharge les données.
+  const applyTimeSelection = ({ timeRange, timeStep }: ChartTimeSelection) => {
+    // La modélisation n'existe qu'au pas horaire.
+    if (timeStep !== "heure" && showModeling) {
+      setShowModeling(false);
+      setModelingData({});
+      setLoadingModeling(false);
     }
 
     setState((prev) => ({
       ...prev,
       chartControls: {
         ...prev.chartControls,
-        timeRange: validatedTimeRange,
+        timeStep,
+        timeRange,
       },
-      infoMessage,
+      infoMessage: null,
     }));
 
-    // Charger les données avec la période validée.
-    // Ne pas charger la modélisation si le pas de temps n'est pas horaire.
     // IMPORTANT: hors de l'updater de setState. Appelé à l'intérieur, le
     // `setState({ loading: true })` déclenché par loadHistoricalData serait
     // perdu (mise à jour émise pendant la phase de rendu) : aucun indicateur de
     // chargement n'apparaîtrait.
-    const shouldLoadModeling = currentTimeStep === "heure" && showModeling;
     if (selectedStation) {
       loadHistoricalData(
         selectedStation,
         state.chartControls.selectedPollutants,
-        validatedTimeRange,
-        currentTimeStep,
-        shouldLoadModeling,
+        timeRange,
+        timeStep,
+        timeStep === "heure" && showModeling,
         stationCoordinates
       );
     }
@@ -832,7 +807,7 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
     const endMs = Math.max(...ends);
     const toDateOnly = (ms: number) =>
       new Date(ms).toISOString().split('T')[0];
-    handleTimeRangeChange({
+    timeControls.onTimeRangeChange({
       type: 'custom',
       custom: {
         startDate: toDateOnly(startMs),
@@ -843,123 +818,44 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
     });
   };
 
-  const handleTimeStepChange = (timeStep: string) => {
-    if (isHistoricalLocked) {
-      return;
-    }
-
-    if (!isTimeStepSupportedByAtmoMicro(timeStep)) {
-      const fallbackTimeStep = getMicroFallbackTimeStep();
-      setState((prev) => ({
-        ...prev,
-        infoMessage: t("historical.timeStepNotSupported"),
-      }));
-      if (fallbackTimeStep !== timeStep) {
-        handleTimeStepChange(fallbackTimeStep);
-      }
-      return;
-    }
-
-    // Ajuster la période si nécessaire
-    const { adjustedRange: adjustedTimeRange, wasAdjusted } =
-      adjustTimeRangeForTimeStep(state.chartControls.timeRange, timeStep);
-
-    // Si la période a été ajustée, afficher un message d'information
-    let infoMessage: string | null = null;
-    if (wasAdjusted) {
-      const maxDays = getMaxHistoryDays(timeStep);
-      if (maxDays) {
-        infoMessage = t("panels.stationSidePanel.periodAutoAdjusted", {
-          maxDays,
-        });
-        // Faire disparaître le message après 5 secondes
-        setTimeout(() => {
-          setState((current) => ({
-            ...current,
-            infoMessage: null,
-          }));
-        }, 5000);
-      }
-    }
-
-    // Désactiver la modélisation si on change de pas de temps et que ce n'est pas horaire
-    if (timeStep !== "heure" && showModeling) {
-      setShowModeling(false);
-      setModelingData({});
-      setLoadingModeling(false);
-    }
-
-    setState((prev) => ({
-      ...prev,
-      chartControls: {
-        ...prev.chartControls,
-        timeStep,
-        timeRange: adjustedTimeRange,
-      },
-      infoMessage: infoMessage || prev.infoMessage, // Conserver le message existant si pas de nouveau message
-    }));
-
-    // Charger les données avec la période ajustée.
-    // Ne pas charger la modélisation si le pas de temps n'est pas horaire.
-    // IMPORTANT: hors de l'updater de setState. Appelé à l'intérieur, le
-    // `setState({ loading: true })` déclenché par loadHistoricalData serait
-    // perdu (mise à jour émise pendant la phase de rendu) : aucun indicateur de
-    // chargement n'apparaîtrait.
-    const shouldLoadModeling = timeStep === "heure" && showModeling;
-    if (selectedStation) {
-      loadHistoricalData(
-        selectedStation,
-        state.chartControls.selectedPollutants,
-        adjustedTimeRange,
-        timeStep,
-        shouldLoadModeling,
-        stationCoordinates
-      );
-    }
-  };
-
-  useEffect(() => {
-    const currentTimeStep = state.chartControls.timeStep;
-    if (!isTimeStepSupportedByAtmoMicro(currentTimeStep)) {
-      handleTimeStepChange(getMicroFallbackTimeStep());
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.chartControls.timeStep]);
-
   const handleHasCorrectedDataChange = (hasCorrected: boolean) => {
     setHasCorrectedData(hasCorrected);
   };
 
-  // Fonction pour formater le pas de temps en secondes vers un format lisible
-  const formatTimeStep = (seconds: number | null): string => {
-    if (seconds === null) return t("timeSteps.instantane");
-
-    if (seconds < 60) {
-      return `scan:${seconds}s`;
-    } else if (seconds < 3600) {
-      const minutes = Math.round(seconds / 60);
-      return `scan ${minutes}min`;
-    } else if (seconds < 86400) {
-      const hours = Math.round(seconds / 3600);
-      return `scan:${hours}h`;
-    } else {
-      const days = Math.round(seconds / 86400);
-      return `scan:${days}j`;
-    }
+  // Cadence réelle du capteur (« 2 min »), pour le choix « Chaque mesure ».
+  const formatSensorInterval = (seconds: number): string => {
+    const [value, unit] =
+      seconds < 60
+        ? [seconds, "second"]
+        : seconds < 3600
+          ? [Math.round(seconds / 60), "minute"]
+          : [Math.round(seconds / 3600), "hour"];
+    return new Intl.NumberFormat(i18n.language || "fr", {
+      style: "unit",
+      unit,
+      unitDisplay: "short",
+    }).format(value);
   };
 
   // Relie le bouton « Polluants » à la liste qu'il déplie (aria-controls).
   const pollutantsListId = useId();
 
-  // Pas de temps proposés. Le Scan porte la cadence réelle du capteur quand
-  // elle est connue (ex. « scan 2min »).
-  const { timeStepOptions, timeStepHint } = useChartTimeStepOptions({
+  // Période et valeurs du graphique. « Chaque mesure » porte la cadence réelle
+  // du capteur quand elle est connue (« Toutes les 2 min »).
+  const timeControls = useChartTimeControls({
     timeRange: state.chartControls.timeRange,
-    isTimeStepAvailable: isTimeStepSupportedByAtmoMicro,
-    labelOverride: (timeStep) =>
-      timeStep === "instantane" && sensorTimeStep !== null
-        ? { label: formatTimeStep(sensorTimeStep) }
-        : undefined,
+    timeStep: state.chartControls.timeStep,
+    onApply: applyTimeSelection,
+    locked: isHistoricalLocked,
+    isTimeStepOffered: isTimeStepSupportedByAtmoMicro,
+    labelOverride: (timeStep) => {
+      if (timeStep !== "instantane" || sensorTimeStep === null) return undefined;
+      const interval = formatSensorInterval(sensorTimeStep);
+      return {
+        label: t("chart.values.everyInterval", { interval }),
+        shortLabel: interval,
+      };
+    },
   });
 
   // Fonction pour rendre le contenu du panel
@@ -1359,12 +1255,12 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
 
               <ChartTimeControls
                 timeRange={state.chartControls.timeRange}
-                onTimeRangeChange={handleTimeRangeChange}
+                onTimeRangeChange={timeControls.onTimeRangeChange}
                 timeStep={state.chartControls.timeStep}
-                onTimeStepChange={handleTimeStepChange}
+                onTimeStepChange={timeControls.onTimeStepChange}
                 disabled={isHistoricalLocked || chartControlsDisabled}
-                timeStepOptions={timeStepOptions}
-                timeStepHint={timeStepHint}
+                timeStepOptions={timeControls.timeStepOptions}
+                notice={timeControls.notice}
               />
             </>
           )}

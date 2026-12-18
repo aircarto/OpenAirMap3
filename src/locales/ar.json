@@ -62,7 +62,26 @@
     "n2Suffix": "(تصحيح المستوى 2)",
     "thresholdLegendAria": "عتبات الجودة ({{unit}})",
     "noData": "لا توجد قياسات في هذه الفترة",
-    "wheelZoomHint": "{{key}} + عجلة الفأرة للتكبير"
+    "wheelZoomHint": "{{key}} + عجلة الفأرة للتكبير",
+    "values": {
+      "label": "القيم",
+      "instantane": "كل قياس",
+      "instantaneShort": "القياسات",
+      "quartHeure": "متوسط 15 دقيقة",
+      "quartHeureShort": "15 د",
+      "heure": "ساعية",
+      "heureShort": "ساعة",
+      "jour": "يومية",
+      "jourShort": "يوم",
+      "everyInterval": "كل {{interval}}"
+    },
+    "timeControls": {
+      "periodSummary": "المعروض: {{range}} (التوقيت المحلي)",
+      "timeStepAdapted": "«{{from}}» يغطي {{max}} يومًا كحد أقصى: تم التحويل إلى «{{to}}».",
+      "timeRangeShortened": "«{{step}}» يغطي {{max}} يومًا كحد أقصى: تم تقصير الفترة إلى {{max}} يومًا.",
+      "undo": "تراجع",
+      "dismiss": "إغلاق الرسالة"
+    }
   },
   "controls": {
     "pollutant": "الملوث",
@@ -116,7 +135,7 @@
     "inactive": "غير نشط"
   },
   "historical": {
-    "periodLabel": "تاريخي",
+    "periodLabel": "الفترة",
     "customPeriod": "فترة مخصصة",
     "playback": "عناصر التحكم بتشغيل الوضع التاريخي",
     "dragPanel": "اسحب لتحريك اللوحة",
@@ -144,8 +163,6 @@
     "speedLabel": "السرعة",
     "instructionTitle": "اختر فترة لتحليل البيانات التاريخية",
     "instructionMarkers": "سيتم استبدال العلامات الحالية ببيانات الفترة المحددة.",
-    "limit7days": "⏱️ الحد الأقصى للمدة 7 أيام لخطوة 15 دقيقة",
-    "limit30days": "⏱️ الحد الأقصى للمدة 30 يوماً للخطوة الساعية",
     "dataLoadedPoints": "البيانات المحملة: {{count}} نقطة زمنية",
     "panelCollapsed": "اللوحة مطوية - انقر الزر للتوسيع",
     "currentDate": "التاريخ الحالي",
@@ -162,7 +179,6 @@
     "validationEndAfterStart": "يجب أن يكون تاريخ النهاية بعد تاريخ البداية",
     "validationStartNotFuture": "لا يمكن أن يكون تاريخ البداية في المستقبل",
     "validationEndNotFuture": "لا يمكن أن يكون تاريخ النهاية في المستقبل",
-    "validationMaxPeriod": "لا يمكن أن تتجاوز الفترة {{max}} يوماً",
     "quickSelectLabel": "اختيار سريع",
     "preset3h": "3 س",
     "preset24h": "24 س",
@@ -170,19 +186,7 @@
     "preset30d": "30 ي",
     "last3Months": "آخر 3 أشهر",
     "last365Days": "آخر 365 يوماً",
-    "limitForTimeStep": "محدود إلى {{max}} لهذه الخطوة الزمنية",
-    "maxForTimeStep": "الحد الأقصى {{max}} لهذه الخطوة الزمنية",
-    "minDateLabel": "الحد الأدنى للتاريخ",
-    "presetExceedsLimit": "الفترة المحددة ({{preset}}) تتجاوز الحد {{max}} للخطوة \"{{timeStep}}\". تم التعديل تلقائياً.",
-    "customExceedsLimit": "الفترة المحددة ({{days}} أيام) تتجاوز الحد {{max}} للخطوة \"{{timeStep}}\". تم التعديل تلقائياً.",
-    "periodAdjustedTo": "تم تعديل الفترة إلى {{max}} (الحد للخطوة \"{{timeStep}}\").",
-    "periodNotAvailableForTimeStep": "هذه الفترة غير متاحة للخطوة \"{{timeStep}}\". الحد: {{limit}}.",
-    "selectStartAndEndDate": "يرجى اختيار تاريخ البداية وتاريخ النهاية",
-    "startDateTooEarly": "لا يمكن أن يكون تاريخ البداية قبل {{date}} للخطوة الزمنية «{{timeStep}}».",
-    "customExceedsLimitLoad": "الفترة المحددة ({{days}} أيام) تتجاوز الحد المسموح {{max}} للخطوة \"{{timeStep}}\".",
-    "daysCount": "{{count}} أيام",
-    "months6": "6 أشهر",
-    "unlimited": "غير محدود"
+    "selectStartAndEndDate": "يرجى اختيار تاريخ البداية وتاريخ النهاية"
   },
   "errors": {
     "loadData": "خطأ في تحميل البيانات",
@@ -244,16 +248,8 @@
       "atLeastOnePollutant": "يجب أن يبقى ملوث واحد على الأقل محدداً",
       "pollutantNotAvailable": "هذا الملوث غير متاح لهذه المحطة",
       "notAvailable": "غير متاح",
-      "periodAutoAdjusted": "تم ضبط الفترة تلقائياً إلى {{maxDays}} يوماً كحد أقصى للخطوة الزمنية المحددة.",
       "modelingOnlyHourly": "متاح فقط للخطوة الساعية",
-      "historicalDataLoadError": "خطأ في تحميل البيانات التاريخية",
-      "timeStepRangeLimit": "محدود بـ {{maxDays}} يوماً لهذه الخطوة. قلّل الفترة التاريخية.",
-      "timeStepsDisabledByRange": "خطوات {{labels}} معطلة لأن الفترة المحددة تتجاوز حدها. قلّل الفترة التاريخية لتفعيلها.",
-      "timeStepScan": "مسح",
-      "timeStepScan15min": "مسح: 15 د",
-      "timeStep15min": "15د",
-      "timeStep1h": "1س",
-      "timeStep1j": "1ي"
+      "historicalDataLoadError": "خطأ في تحميل البيانات التاريخية"
     },
     "downloadChart": "تنزيل الرسم البياني",
     "exporting": "جاري التصدير...",
@@ -286,7 +282,8 @@
       "sensorAlt": "مقياس {{model}}",
       "infoCardTitle": "معلومات",
       "infoCardComingSoon": "قم بتجهيز نفسك بجهاز قياس مصغر وانضم إلى شبكة المراقبة التشاركية.",
-      "buttonDiscover": "اكتشف"
+      "buttonDiscover": "اكتشف",
+      "noDataForPeriod": "لا توجد قياسات في الفترة المحددة. جرّب فترة أطول أو تحقق مما إذا كان المستشعر قد نُقل."
     },
     "nebuleAirSidePanel": {
       "sourceLabel": "NebuleAir AirCarto",

@@ -282,3 +282,91 @@ export const adjustTimeRangeForTimeStep = (
 
   return { adjustedRange: timeRange, wasAdjusted: false };
 };
+
+/** Période et pas de temps d'un graphique, et ce qu'une résolution a dû adapter. */
+export interface TimeControlsResolution {
+  timeRange: TimeRange;
+  timeStep: string;
+  /** Réglage modifié pour rester compatible avec le choix de l'utilisateur. */
+  adapted: 'timeStep' | 'timeRange' | null;
+}
+
+/**
+ * L'utilisateur choisit une période : elle est respectée. Si le pas de temps
+ * en cours ne la couvre pas, on passe au pas le plus proche qui la couvre,
+ * en allant vers les pas plus grossiers. S'il n'en existe aucun (source qui
+ * ne fournit que des mesures brutes, par exemple), la période est raccourcie.
+ *
+ * `orderedSteps` : pas disponibles, du plus fin au plus grossier.
+ */
+export const resolveTimeRangeChoice = (
+  timeRange: TimeRange,
+  currentTimeStep: string,
+  orderedSteps: readonly string[]
+): TimeControlsResolution => {
+  if (isTimeStepValidForRange(currentTimeStep, timeRange)) {
+    return { timeRange, timeStep: currentTimeStep, adapted: null };
+  }
+
+  const currentIndex = orderedSteps.indexOf(currentTimeStep);
+  const fallback = orderedSteps
+    .slice(currentIndex + 1)
+    .find((step) => isTimeStepValidForRange(step, timeRange));
+  if (fallback) {
+    return { timeRange, timeStep: fallback, adapted: 'timeStep' };
+  }
+
+  const { adjustedRange } = adjustTimeRangeForTimeStep(timeRange, currentTimeStep);
+  return { timeRange: adjustedRange, timeStep: currentTimeStep, adapted: 'timeRange' };
+};
+
+/**
+ * L'utilisateur choisit un pas de temps : il est respecté, et la période est
+ * raccourcie si elle dépasse la limite de ce pas.
+ */
+export const resolveTimeStepChoice = (
+  timeRange: TimeRange,
+  timeStep: string
+): TimeControlsResolution => {
+  const { adjustedRange, wasAdjusted } = adjustTimeRangeForTimeStep(
+    timeRange,
+    timeStep
+  );
+  return {
+    timeRange: adjustedRange,
+    timeStep,
+    adapted: wasAdjusted ? 'timeRange' : null,
+  };
+};
+
+/**
+ * Période d'un graphique écrite en clair, à l'heure locale :
+ * « 11 – 18 déc. 2026 », ou avec les heures quand elle tient en deux jours
+ * (« 18 déc. 2026, 09:00 – 12:00 »).
+ */
+export const formatTimeRangeSummary = (
+  timeRange: TimeRange,
+  locale: string,
+  now: Date = new Date()
+): string => {
+  let start: Date;
+  let end: Date;
+  if (timeRange.type === 'custom' && timeRange.custom) {
+    const iso = getCustomRangeISO(timeRange.custom);
+    start = new Date(iso.startDate);
+    end = new Date(iso.endDate);
+  } else {
+    const hours = PRESET_HOURS[timeRange.preset ?? '7d'];
+    end = now;
+    start = new Date(now.getTime() - hours * 60 * 60 * 1000);
+  }
+
+  const withTime = end.getTime() - start.getTime() <= 2 * 24 * 60 * 60 * 1000;
+  const format = new Intl.DateTimeFormat(locale, {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    ...(withTime ? { hour: '2-digit', minute: '2-digit' } : {}),
+  });
+  return format.formatRange(start, end);
+};

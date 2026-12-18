@@ -130,12 +130,13 @@ test("side panel station : la courbe reste affichée au changement de pas de tem
   }
   await page.waitForTimeout(2000);
 
-  const timeStepButtons = panel.locator(
-    'button[role="radio"]:has(span.time-step-button-full)'
-  );
-  await expect(timeStepButtons).toHaveCount(4, { timeout: 20000 });
-  const quarterHour = timeStepButtons.nth(1);
-  const hour = timeStepButtons.nth(2);
+  // La station de référence ne propose pas « Chaque mesure » (rien de plus
+  // fin que le quart d'heure) : trois choix seulement.
+  const timeStepButtons = panel.locator('button[role="radio"][data-time-step]');
+  await expect(timeStepButtons).toHaveCount(3, { timeout: 20000 });
+  await expect(panel.locator('[data-time-step="instantane"]')).toHaveCount(0);
+  const quarterHour = panel.locator('[data-time-step="quartHeure"]');
+  const hour = panel.locator('[data-time-step="heure"]');
 
   if ((await countCurvePixels(page)) < MIN_CURVE_PIXELS) {
     test.skip(true, "Pas de données O₃ pour cette station");
@@ -252,10 +253,7 @@ test("side panel microcapteur : voile de chargement sans remontage du graphique"
   const initialCanvasCount = await persistedCanvas.count();
   expect(initialCanvasCount).toBeGreaterThan(0);
 
-  const timeStepButtons = panel.locator(
-    'button[role="radio"]:has(span.time-step-button-full)'
-  );
-  const quarterHour = timeStepButtons.nth(1);
+  const quarterHour = panel.locator('[data-time-step="quartHeure"]');
   if (await quarterHour.isDisabled()) {
     test.skip(true, "Pas de temps 15 min non supporté par ce capteur");
   }
@@ -280,4 +278,61 @@ test("side panel microcapteur : voile de chargement sans remontage du graphique"
     await persistedCanvas.count(),
     "graphique remonté au changement de pas de temps"
   ).toBe(initialCanvasCount);
+});
+
+test("période plus longue que les valeurs : les valeurs s'adaptent, Annuler revient en arrière", async ({
+  page,
+}) => {
+  test.setTimeout(180000);
+  await seedToursCompleted(page);
+
+  await page.goto(appUrl({ pollutant: "o3", sources: "atmoRef" }));
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible({
+    timeout: 20000,
+  });
+
+  const marker = page.locator(".custom-marker-container.atmoRef").first();
+  try {
+    await expect(marker).toBeVisible({ timeout: 30000 });
+  } catch {
+    test.skip(true, "Aucune station de référence affichée (API vide ou lente)");
+  }
+  await marker.click({ force: true });
+
+  const panel = page.locator('[data-testid="station-side-panel"]');
+  await expect(panel).toBeVisible({ timeout: 20000 });
+  const controls = panel.getByTestId("chart-time-controls");
+  const quarterHour = controls.locator('[data-time-step="quartHeure"]');
+  const hour = controls.locator('[data-time-step="heure"]');
+  const summary = controls.getByTestId("chart-period-summary");
+  const notice = controls.getByTestId("chart-time-notice");
+
+  // Moyenne 15 min sur 24 h : compatible, aucun message.
+  await expect(quarterHour).toBeEnabled({ timeout: 30000 });
+  await quarterHour.click();
+  await expect(quarterHour).toHaveAttribute("data-state", "on");
+  await expect(notice).toHaveCount(0);
+  // La période écrite en clair ne remonte à l'an dernier qu'avec 365 jours.
+  const lastYear = String(new Date().getFullYear() - 1);
+  await expect(summary).not.toContainText(lastYear);
+
+  // 365 jours dépassent la limite du quart d'heure (180 j) : la période est
+  // gardée, les valeurs passent en horaires, un message l'explique.
+  await expect(controls.locator("button[aria-expanded]")).toBeEnabled({
+    timeout: 30000,
+  });
+  await controls.locator("button[aria-expanded]").click();
+  await controls.getByTestId("period-quick-365-days").click();
+
+  await expect(notice).toBeVisible();
+  await expect(hour).toHaveAttribute("data-state", "on");
+  // Grisé le temps du chargement seulement, jamais à cause de la période.
+  await expect(quarterHour).toBeEnabled({ timeout: 90000 });
+  await expect(summary).toContainText(lastYear);
+
+  // Annuler rétablit la période et les valeurs précédentes.
+  await notice.getByTestId("chart-time-notice-undo").click();
+  await expect(notice).toHaveCount(0);
+  await expect(quarterHour).toHaveAttribute("data-state", "on");
+  await expect(summary).not.toContainText(lastYear);
 });

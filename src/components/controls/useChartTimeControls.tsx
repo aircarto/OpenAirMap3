@@ -1,0 +1,196 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import type { ChartTimeStepOption } from './ChartTimeControls';
+import {
+  getMaxHistoryDays,
+  resolveTimeRangeChoice,
+  resolveTimeStepChoice,
+  type TimeControlsResolution,
+  type TimeRange,
+} from '../../utils/historicalTimeRange';
+
+/** Pas de temps des graphiques des panneaux, du plus fin au plus grossier. */
+export const CHART_TIME_STEPS = [
+  { key: 'instantane' },
+  { key: 'quartHeure' },
+  { key: 'heure' },
+  { key: 'jour' },
+] as const;
+
+export type ChartTimeStepKey = (typeof CHART_TIME_STEPS)[number]['key'];
+
+/** Période et pas de temps affichés par un graphique. */
+export interface ChartTimeSelection {
+  timeRange: TimeRange;
+  timeStep: string;
+}
+
+/** Message affiché quand un réglage a été adapté, avec de quoi l'annuler. */
+export interface ChartTimeNotice {
+  message: string;
+  onUndo: () => void;
+  onDismiss: () => void;
+}
+
+interface ChartTimeStepLabel {
+  label: string;
+  shortLabel?: string;
+}
+
+export interface UseChartTimeControlsParams extends ChartTimeSelection {
+  /**
+   * Applique une sélection : mise à jour de l'état du panneau et chargement
+   * des données. Appelée avec une sélection toujours cohérente.
+   */
+  onApply: (selection: ChartTimeSelection) => void;
+  /** Mode historique : la frise pilote la période, les choix sont ignorés. */
+  locked?: boolean;
+  /** Pas que la source ne propose jamais : ils ne sont pas affichés. */
+  isTimeStepOffered?: (timeStep: ChartTimeStepKey) => boolean;
+  /**
+   * Pas momentanément indisponibles (selon les polluants affichés ou les
+   * stations comparées) : affichés grisés, avec `unavailableTitle`.
+   */
+  isTimeStepAvailable?: (timeStep: ChartTimeStepKey) => boolean;
+  /** Infobulle d'un pas indisponible. Défaut : « non supporté ». */
+  unavailableTitle?: (timeStep: ChartTimeStepKey) => string;
+  /** Libellé propre à la source (ex. cadence réelle du capteur). */
+  labelOverride?: (timeStep: ChartTimeStepKey) => ChartTimeStepLabel | undefined;
+}
+
+const sameSelection = (a: ChartTimeSelection, b: ChartTimeSelection) =>
+  a.timeStep === b.timeStep &&
+  JSON.stringify(a.timeRange) === JSON.stringify(b.timeRange);
+
+/**
+ * Période et pas de temps d'un graphique de panneau.
+ *
+ * Les deux réglages se limitent l'un l'autre (mesures brutes sur 60 jours au
+ * plus, moyennes 15 min sur 180 jours). Règle : **le dernier choix gagne**.
+ * L'autre réglage s'adapte au plus proche, et un message unique, sans
+ * effacement automatique, dit ce qui a changé et propose d'annuler. Aucun
+ * bouton n'est grisé à cause de la période.
+ *
+ * Renvoie les options du sélecteur de pas de temps, les deux gestionnaires de
+ * changement et le message éventuel, à passer à `ChartTimeControls`.
+ */
+export const useChartTimeControls = ({
+  timeRange,
+  timeStep,
+  onApply,
+  locked = false,
+  isTimeStepOffered = () => true,
+  isTimeStepAvailable = () => true,
+  unavailableTitle,
+  labelOverride,
+}: UseChartTimeControlsParams) => {
+  const { t } = useTranslation();
+  const [notice, setNotice] = useState<{
+    message: string;
+    previous: ChartTimeSelection;
+  } | null>(null);
+  /** Dernière sélection appliquée ici, pour reconnaître un changement extérieur. */
+  const appliedRef = useRef<ChartTimeSelection | null>(null);
+
+  const getLabel = (step: ChartTimeStepKey): ChartTimeStepLabel =>
+    labelOverride?.(step) ?? {
+      label: t(`chart.values.${step}`),
+      shortLabel: t(`chart.values.${step}Short`),
+    };
+
+  const offeredSteps = CHART_TIME_STEPS.map(({ key }) => key).filter((key) =>
+    isTimeStepOffered(key)
+  );
+  const availableSteps = offeredSteps.filter((key) => isTimeStepAvailable(key));
+
+  const timeStepOptions: ChartTimeStepOption[] = offeredSteps.map((key) => {
+    const { label, shortLabel } = getLabel(key);
+    const available = isTimeStepAvailable(key);
+    return {
+      key,
+      label,
+      // Toujours renseigné : ChartTimeControls rend alors les deux libellés
+      // (complet et court, l'un masqué selon la largeur), structure sur
+      // laquelle s'appuient les tests e2e.
+      shortLabel: shortLabel ?? label,
+      disabled: !available,
+      title: available
+        ? label
+        : unavailableTitle?.(key) ?? t('historical.timeStepNotSupported'),
+    };
+  });
+
+  // Un changement venu d'ailleurs (autre station, frise historique, repli de
+  // la comparaison) rend le message caduc.
+  useEffect(() => {
+    if (
+      notice &&
+      appliedRef.current &&
+      !sameSelection(appliedRef.current, { timeRange, timeStep })
+    ) {
+      setNotice(null);
+    }
+  }, [timeRange, timeStep, notice]);
+
+  const apply = (
+    resolution: TimeControlsResolution,
+    previous: ChartTimeSelection
+  ) => {
+    const next = { timeRange: resolution.timeRange, timeStep: resolution.timeStep };
+    appliedRef.current = next;
+
+    let message: string | null = null;
+    if (resolution.adapted === 'timeStep') {
+      message = t('chart.timeControls.timeStepAdapted', {
+        from: getLabel(previous.timeStep as ChartTimeStepKey).label,
+        to: getLabel(resolution.timeStep as ChartTimeStepKey).label,
+        max: getMaxHistoryDays(previous.timeStep),
+      });
+    } else if (resolution.adapted === 'timeRange') {
+      message = t('chart.timeControls.timeRangeShortened', {
+        step: getLabel(resolution.timeStep as ChartTimeStepKey).label,
+        max: getMaxHistoryDays(resolution.timeStep),
+      });
+    }
+    // Le choix de l'utilisateur est respecté : seul le réglage adapté mérite
+    // un message. Un choix sans adaptation efface le message précédent.
+    setNotice(message ? { message, previous } : null);
+    onApply(next);
+  };
+
+  const onTimeRangeChange = (nextRange: TimeRange) => {
+    if (locked) return;
+    const previous = { timeRange, timeStep };
+    apply(
+      resolveTimeRangeChoice(nextRange, timeStep, availableSteps),
+      previous
+    );
+  };
+
+  const onTimeStepChange = (nextStep: string) => {
+    if (locked) return;
+    if (!availableSteps.includes(nextStep as ChartTimeStepKey)) return;
+    const previous = { timeRange, timeStep };
+    apply(resolveTimeStepChoice(timeRange, nextStep), previous);
+  };
+
+  const dismissNotice = useCallback(() => setNotice(null), []);
+
+  const undo = () => {
+    if (!notice) return;
+    appliedRef.current = notice.previous;
+    setNotice(null);
+    onApply(notice.previous);
+  };
+
+  const chartTimeNotice: ChartTimeNotice | null = notice
+    ? { message: notice.message, onUndo: undo, onDismiss: dismissNotice }
+    : null;
+
+  return {
+    timeStepOptions,
+    onTimeRangeChange,
+    onTimeStepChange,
+    notice: chartTimeNotice,
+  };
+};

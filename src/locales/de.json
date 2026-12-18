@@ -62,7 +62,26 @@
     "n2Suffix": "(Korrektur Stufe 2)",
     "thresholdLegendAria": "Qualitätsschwellen ({{unit}})",
     "noData": "Keine Messwerte in diesem Zeitraum",
-    "wheelZoomHint": "{{key}} + Mausrad zum Zoomen"
+    "wheelZoomHint": "{{key}} + Mausrad zum Zoomen",
+    "values": {
+      "label": "Werte",
+      "instantane": "Jede Messung",
+      "instantaneShort": "Messungen",
+      "quartHeure": "15-Min.-Mittel",
+      "quartHeureShort": "15 Min.",
+      "heure": "Stündlich",
+      "heureShort": "Stunde",
+      "jour": "Täglich",
+      "jourShort": "Tag",
+      "everyInterval": "Alle {{interval}}"
+    },
+    "timeControls": {
+      "periodSummary": "Angezeigt: {{range}} (Ortszeit)",
+      "timeStepAdapted": "„{{from}}“ umfasst höchstens {{max}} Tage: Anzeige als „{{to}}“.",
+      "timeRangeShortened": "„{{step}}“ umfasst höchstens {{max}} Tage: Zeitraum auf {{max}} Tage gekürzt.",
+      "undo": "Rückgängig",
+      "dismiss": "Hinweis schließen"
+    }
   },
   "controls": {
     "pollutant": "Schadstoff",
@@ -116,7 +135,7 @@
     "inactive": "Aus"
   },
   "historical": {
-    "periodLabel": "Verlauf",
+    "periodLabel": "Zeitraum",
     "customPeriod": "Benutzerdefinierter Zeitraum",
     "panelTitle": "Historischer Modus",
     "playback": "Wiedergabesteuerung (Historischer Modus)",
@@ -144,8 +163,6 @@
     "timeStepNotSupported": "Zeitschritt für gewählte Schadstoffe nicht unterstützt",
     "instructionTitle": "Wählen Sie einen Zeitraum zur Analyse historischer Daten",
     "instructionMarkers": "Die aktuellen Marker werden durch Daten des gewählten Zeitraums ersetzt.",
-    "limit7days": "⏱️ Maximale Dauer 7 Tage für 15-Minuten-Zeitschritt",
-    "limit30days": "⏱️ Maximale Dauer 30 Tage für Stundenschritt",
     "dataLoadedPoints": "Geladen: {{count}} Zeitpunkte",
     "panelCollapsed": "Panel eingeklappt – Klicken zum Aufklappen",
     "currentDate": "Aktuelles Datum",
@@ -162,7 +179,6 @@
     "validationEndAfterStart": "Enddatum muss nach dem Startdatum liegen",
     "validationStartNotFuture": "Startdatum darf nicht in der Zukunft liegen",
     "validationEndNotFuture": "Enddatum darf nicht in der Zukunft liegen",
-    "validationMaxPeriod": "Zeitraum darf {{max}} Tage nicht überschreiten",
     "quickSelectLabel": "Schnellauswahl",
     "preset3h": "3 h",
     "preset24h": "24 h",
@@ -170,19 +186,7 @@
     "preset30d": "30 T",
     "last3Months": "Letzte 3 Monate",
     "last365Days": "Letzte 365 Tage",
-    "limitForTimeStep": "Begrenzt auf {{max}} für diesen Zeitschritt",
-    "maxForTimeStep": "Maximal {{max}} für diesen Zeitschritt",
-    "minDateLabel": "Mindestdatum",
-    "presetExceedsLimit": "Der gewählte Zeitraum ({{preset}}) überschreitet das Limit von {{max}} für den Zeitschritt „{{timeStep}}“. Er wurde automatisch angepasst.",
-    "customExceedsLimit": "Der gewählte Zeitraum ({{days}} Tage) überschreitet das Limit von {{max}} für den Zeitschritt „{{timeStep}}“. Er wurde automatisch angepasst.",
-    "periodAdjustedTo": "Der Zeitraum wurde auf {{max}} angepasst (Limit für „{{timeStep}}“).",
-    "periodNotAvailableForTimeStep": "Dieser Zeitraum ist für „{{timeStep}}“ nicht verfügbar. Limit: {{limit}}.",
-    "selectStartAndEndDate": "Bitte Start- und Enddatum wählen",
-    "startDateTooEarly": "Das Startdatum darf für den Zeitschritt „{{timeStep}}“ nicht vor dem {{date}} liegen.",
-    "customExceedsLimitLoad": "Der gewählte Zeitraum ({{days}} Tage) überschreitet das erlaubte Limit von {{max}} für den Zeitschritt „{{timeStep}}“.",
-    "daysCount": "{{count}} Tage",
-    "months6": "6 Monate",
-    "unlimited": "unbegrenzt"
+    "selectStartAndEndDate": "Bitte Start- und Enddatum wählen"
   },
   "errors": {
     "loadData": "Fehler beim Laden der Daten",
@@ -244,16 +248,8 @@
       "atLeastOnePollutant": "Mindestens ein Schadstoff muss ausgewählt bleiben",
       "pollutantNotAvailable": "Dieser Schadstoff ist für diese Station nicht verfügbar",
       "notAvailable": "Nicht verfügbar",
-      "periodAutoAdjusted": "Der Zeitraum wurde automatisch auf maximal {{maxDays}} Tage für den gewählten Zeitschritt angepasst.",
       "modelingOnlyHourly": "Nur für Stundenschritt verfügbar",
-      "historicalDataLoadError": "Fehler beim Laden der historischen Daten",
-      "timeStepRangeLimit": "Begrenzt auf {{maxDays}} Tage für diesen Zeitschritt. Verkürzen Sie den historischen Zeitraum.",
-      "timeStepsDisabledByRange": "Die Zeitschritte {{labels}} sind deaktiviert, da der gewählte Zeitraum ihr Limit überschreitet. Verkürzen Sie den historischen Zeitraum.",
-      "timeStepScan": "Scan",
-      "timeStepScan15min": "Scan: 15 min",
-      "timeStep15min": "15min",
-      "timeStep1h": "1h",
-      "timeStep1j": "1T"
+      "historicalDataLoadError": "Fehler beim Laden der historischen Daten"
     },
     "downloadChart": "Diagramm herunterladen",
     "exporting": "Export wird durchgeführt…",
@@ -286,7 +282,8 @@
       "sensorAlt": "Sensor {{model}}",
       "infoCardTitle": "Information",
       "infoCardComingSoon": "Rüsten Sie sich mit einem Mikrosensor aus und treten Sie dem teilnehmenden Überwachungsnetzwerk bei.",
-      "buttonDiscover": "Entdecken"
+      "buttonDiscover": "Entdecken",
+      "noDataForPeriod": "Keine Messungen im gewählten Zeitraum. Wählen Sie einen längeren Zeitraum oder prüfen Sie, ob der Sensor umgezogen ist."
     },
     "nebuleAirSidePanel": {
       "sourceLabel": "NebuleAir AirCarto",

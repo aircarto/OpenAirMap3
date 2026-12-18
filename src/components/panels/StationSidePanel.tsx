@@ -12,10 +12,11 @@ import { ModelingService } from "../../services/ModelingService";
 import { DataServiceFactory } from "../../services/DataServiceFactory";
 import PanelChartBlock from "../charts/PanelChartBlock";
 import ChartTimeControls from "../controls/ChartTimeControls";
-import { useChartTimeStepOptions } from "../controls/useChartTimeStepOptions";
 import {
-  adjustTimeRangeForTimeStep,
-  getMaxHistoryDays,
+  useChartTimeControls,
+  type ChartTimeSelection,
+} from "../controls/useChartTimeControls";
+import {
   getCustomRangeISO,
   type TimeRange,
 } from "../../utils/historicalTimeRange";
@@ -45,7 +46,6 @@ interface StationSidePanelProps {
     currentDate?: string;
   } | null;
 }
-
 
 const StationSidePanel: React.FC<StationSidePanelProps> = ({
   isOpen,
@@ -734,119 +734,36 @@ const StationSidePanel: React.FC<StationSidePanelProps> = ({
     });
   };
 
-  const handleTimeRangeChange = (timeRange: TimeRange) => {
-    if (isHistoricalLocked) {
-      return;
-    }
-
-    const currentTimeStep = state.chartControls.timeStep;
-
-    // Vérifier et ajuster la période si nécessaire selon le pas de temps actuel
-    const { adjustedRange: validatedTimeRange, wasAdjusted } =
-      adjustTimeRangeForTimeStep(timeRange, currentTimeStep);
-
-    // Si la période a été ajustée, afficher un message d'information
-    let infoMessage: string | null = null;
-    if (wasAdjusted) {
-      const maxDays = getMaxHistoryDays(currentTimeStep);
-      if (maxDays) {
-        infoMessage = t("panels.stationSidePanel.periodAutoAdjusted", {
-          maxDays,
-        });
-        // Faire disparaître le message après 5 secondes
-        setTimeout(() => {
-          setState((current) => ({
-            ...current,
-            infoMessage: null,
-          }));
-        }, 5000);
-      }
-    }
-
-    setState((prev) => ({
-      ...prev,
-      chartControls: {
-        ...prev.chartControls,
-        timeRange: validatedTimeRange,
-      },
-      infoMessage,
-    }));
-
-    // Charger les données avec la période validée.
-    // IMPORTANT: hors de l'updater de setState. Appelé à l'intérieur, le
-    // `setState({ loading: true })` déclenché par loadHistoricalData serait
-    // perdu (mise à jour émise pendant la phase de rendu) : aucun indicateur de
-    // chargement n'apparaîtrait.
-    if (selectedStation) {
-      loadHistoricalData(
-        selectedStation,
-        state.chartControls.selectedPollutants,
-        validatedTimeRange,
-        currentTimeStep,
-        showModeling,
-        stationCoordinates
-      );
-    }
-  };
-
-  const handleTimeStepChange = (timeStep: string) => {
-    if (isHistoricalLocked) {
-      return;
-    }
-
-    // Désactiver la modélisation si on change de pas de temps et que ce n'est pas horaire
+  // Applique une période et un pas de temps déjà rendus cohérents par
+  // useChartTimeControls, puis recharge les données.
+  const applyTimeSelection = ({ timeRange, timeStep }: ChartTimeSelection) => {
+    // La modélisation n'existe qu'au pas horaire.
     if (timeStep !== "heure" && showModeling) {
       setShowModeling(false);
       setModelingData({});
       setLoadingModeling(false);
     }
 
-    // Ajuster la période si nécessaire
-    const { adjustedRange: adjustedTimeRange, wasAdjusted } =
-      adjustTimeRangeForTimeStep(state.chartControls.timeRange, timeStep);
-
-    // Si la période a été ajustée, afficher un message d'information
-    let infoMessage: string | null = null;
-    if (wasAdjusted) {
-      const maxDays = getMaxHistoryDays(timeStep);
-      if (maxDays) {
-        infoMessage = t("panels.stationSidePanel.periodAutoAdjusted", {
-          maxDays,
-        });
-        // Faire disparaître le message après 5 secondes
-        setTimeout(() => {
-          setState((current) => ({
-            ...current,
-            infoMessage: null,
-          }));
-        }, 5000);
-      }
-    }
-
     setState((prev) => ({
       ...prev,
       chartControls: {
         ...prev.chartControls,
         timeStep,
-        timeRange: adjustedTimeRange,
+        timeRange,
       },
-      infoMessage,
     }));
 
-    // Charger les données avec la période ajustée.
-    // Ne pas charger la modélisation si le pas de temps n'est pas horaire.
     // IMPORTANT: hors de l'updater de setState. Appelé à l'intérieur, le
     // `setState({ loading: true })` déclenché par loadHistoricalData serait
     // perdu (mise à jour émise pendant la phase de rendu) : aucun indicateur de
     // chargement n'apparaîtrait.
-    const shouldLoadModeling = timeStep === "heure" && showModeling;
     if (selectedStation) {
       loadHistoricalData(
         selectedStation,
         state.chartControls.selectedPollutants,
-        adjustedTimeRange,
+        timeRange,
         timeStep,
-        shouldLoadModeling,
+        timeStep === "heure" && showModeling,
         stationCoordinates
       );
     }
@@ -855,19 +772,14 @@ const StationSidePanel: React.FC<StationSidePanelProps> = ({
   // Relie le bouton « Polluants » à la liste qu'il déplie (aria-controls).
   const pollutantsListId = useId();
 
-  // Pas de temps proposés. La station de référence n'a pas de Scan distinct
-  // du quart d'heure : l'option reste grisée sous le libellé « Scan : 15 min ».
-  const { timeStepOptions, timeStepHint } = useChartTimeStepOptions({
+  // Période et valeurs du graphique. La station de référence n'a pas de mesure
+  // plus fine que le quart d'heure : le choix « Chaque mesure » est masqué.
+  const timeControls = useChartTimeControls({
     timeRange: state.chartControls.timeRange,
-    isTimeStepAvailable: (timeStep) => timeStep !== "instantane",
-    unavailableTitle: () => t("panels.stationSidePanel.timeStepScan15min"),
-    labelOverride: (timeStep) =>
-      timeStep === "instantane"
-        ? {
-            label: t("panels.stationSidePanel.timeStepScan15min"),
-            shortLabel: t("panels.stationSidePanel.timeStepScan"),
-          }
-        : undefined,
+    timeStep: state.chartControls.timeStep,
+    onApply: applyTimeSelection,
+    locked: isHistoricalLocked,
+    isTimeStepOffered: (timeStep) => timeStep !== "instantane",
   });
 
   // Fonction pour rendre le contenu du panel
@@ -1175,25 +1087,6 @@ const StationSidePanel: React.FC<StationSidePanelProps> = ({
                 </div>
               </div>
 
-              {state.infoMessage && (
-                <div className="flex shrink-0 items-start space-x-2 rounded-[var(--r-md)] border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 sm:text-sm">
-                  <svg
-                    className="mt-0.5 h-4 w-4 flex-shrink-0 text-amber-500 sm:h-5 sm:w-5"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L3.732 16.5c-.77.833.192 2.5 1.732 2.5z"
-                    />
-                  </svg>
-                  <span className="leading-normal">{state.infoMessage}</span>
-                </div>
-              )}
-
               {/* Une erreur remplace le graphique seulement : les choix de
                   polluants et de période restent disponibles pour réessayer. */}
               {state.error ? (
@@ -1239,12 +1132,12 @@ const StationSidePanel: React.FC<StationSidePanelProps> = ({
 
               <ChartTimeControls
                 timeRange={state.chartControls.timeRange}
-                onTimeRangeChange={handleTimeRangeChange}
+                onTimeRangeChange={timeControls.onTimeRangeChange}
                 timeStep={state.chartControls.timeStep}
-                onTimeStepChange={handleTimeStepChange}
+                onTimeStepChange={timeControls.onTimeStepChange}
                 disabled={isHistoricalLocked || chartControlsDisabled}
-                timeStepOptions={timeStepOptions}
-                timeStepHint={timeStepHint}
+                timeStepOptions={timeControls.timeStepOptions}
+                notice={timeControls.notice}
               />
             </>
           )}

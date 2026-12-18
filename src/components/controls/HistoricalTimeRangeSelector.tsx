@@ -3,14 +3,11 @@ import React, {
   useRef,
   useEffect,
   useId,
-  useMemo,
-  useCallback,
 } from "react";
 import { useTranslation } from "react-i18next";
 import { ToggleGroup, ToggleGroupItem } from "../ui/button-group";
 import { cn } from "../../lib/utils";
 import type { TimeRange } from "../../utils/historicalTimeRange";
-import { getMaxHistoryDays, PRESET_DAYS } from "../../utils/historicalTimeRange";
 import { toLocalDateInput } from "../../utils/dateUtils";
 import {
   chartSegmentGroupClass,
@@ -21,7 +18,6 @@ interface HistoricalTimeRangeSelectorProps {
   timeRange: TimeRange;
   onTimeRangeChange: (timeRange: TimeRange) => void;
   className?: string;
-  timeStep?: string; // Pas de temps actuel pour valider les limites
   disabled?: boolean;
   /**
    * Rendu du bloc de période personnalisée.
@@ -41,26 +37,29 @@ interface HistoricalTimeRangeSelectorProps {
   customRangePresentation?: "popover" | "inline";
   /**
    * `"toolbar"` : en-tête compact pour la barre plate sous le graphique
-   * (ChartTimeControls). `"default"` conserve le libellé Historique classique.
+   * (ChartTimeControls). `"default"` conserve l'en-tête classique, avec icône.
    */
   variant?: "default" | "toolbar";
 }
 
-// Fonction pour calculer le nombre de jours entre deux dates
-const getDaysDifference = (startDate: string, endDate: string): number => {
-  const start = new Date(startDate);
-  const end = new Date(endDate);
-  const diffTime = Math.abs(end.getTime() - start.getTime());
-  return Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-};
+type Preset = NonNullable<TimeRange["preset"]>;
 
+const PRESETS: readonly Preset[] = ["3h", "24h", "7d", "30d"];
+
+/**
+ * Sélecteur de période : préréglages, sélections rapides et plage
+ * personnalisée.
+ *
+ * Il ne connaît pas le pas de temps : toute période est acceptée. Dans les
+ * graphiques des panneaux, c'est `useChartTimeControls` qui adapte le pas si la
+ * période choisie le dépasse (le dernier choix gagne).
+ */
 const HistoricalTimeRangeSelector: React.FC<
   HistoricalTimeRangeSelectorProps
 > = ({
   timeRange,
   onTimeRangeChange,
   className = "",
-  timeStep,
   disabled = false,
   customRangePresentation = "popover",
   variant = "default",
@@ -71,68 +70,14 @@ const HistoricalTimeRangeSelector: React.FC<
   const isInlineCustomRange = customRangePresentation === "inline";
   const customRangeId = useId();
 
-  const formatMaxDaysDisplay = useCallback(
-    (maxDays: number): string =>
-      maxDays === 180
-        ? t("historical.months6")
-        : t("historical.daysCount", { count: maxDays }),
-    [t]
-  );
   const [customStartDate, setCustomStartDate] = useState("");
   const [customEndDate, setCustomEndDate] = useState("");
   const [customStartTime, setCustomStartTime] = useState("00:00");
   const [customEndTime, setCustomEndTime] = useState("23:59");
+  // Reste affiché jusqu'à la correction : un message qui s'efface seul peut
+  // disparaître avant d'avoir été lu (WCAG 2.2.1).
   const [validationError, setValidationError] = useState<string | null>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
-
-  /**
-   * Effacement différé du message de validation.
-   *
-   * Un seul timer, mémorisé et annulé : les quatre `setTimeout` d'origine ne
-   * gardaient aucune poignée, et l'effet de validation qui en armait trois se
-   * réexécute à chaque changement de `timeRange` (un objet) — les timers
-   * s'empilaient donc, et le plus ancien pouvait effacer un message plus récent.
-   * Anodin dans un panneau qui vit longtemps, systématique dans un contenu
-   * monté et démonté à chaque ouverture d'un menu.
-   */
-  const errorTimerRef = useRef<number | null>(null);
-
-  const cancelErrorTimer = () => {
-    if (errorTimerRef.current !== null) {
-      window.clearTimeout(errorTimerRef.current);
-      errorTimerRef.current = null;
-    }
-  };
-
-  const clearValidationError = useCallback(() => {
-    cancelErrorTimer();
-    setValidationError(null);
-  }, []);
-
-  const flashValidationError = useCallback(
-    (message: string, delayMs: number) => {
-      cancelErrorTimer();
-      setValidationError(message);
-      errorTimerRef.current = window.setTimeout(() => {
-        errorTimerRef.current = null;
-        setValidationError(null);
-      }, delayMs);
-    },
-    []
-  );
-
-  useEffect(() => cancelErrorTimer, []);
-
-  // Calculer la limite maximale selon le pas de temps
-  const maxDays = useMemo(() => getMaxHistoryDays(timeStep), [timeStep]);
-  
-  // Calculer la date maximale autorisée pour la date de début
-  const maxStartDate = useMemo(() => {
-    if (!maxDays) return null;
-    const now = new Date();
-    const maxDate = new Date(now.getTime() - maxDays * 24 * 60 * 60 * 1000);
-    return toLocalDateInput(maxDate);
-  }, [maxDays]);
 
   // Initialiser les dates personnalisées si elles existent
   useEffect(() => {
@@ -152,69 +97,6 @@ const HistoricalTimeRangeSelector: React.FC<
       setCustomEndTime("23:59");
     }
   }, [timeRange]);
-
-  // Vérifier si la période actuelle est valide quand le pas de temps change
-  useEffect(() => {
-    if (!maxDays) {
-      clearValidationError();
-      return;
-    }
-
-    // Vérifier la période actuelle
-    if (timeRange.type === "preset" && timeRange.preset) {
-      const presetDays = PRESET_DAYS[timeRange.preset];
-      if (presetDays > maxDays) {
-        flashValidationError(
-          t("historical.presetExceedsLimit", {
-            preset: timeRange.preset,
-            max: formatMaxDaysDisplay(maxDays),
-            timeStep: timeStep ? t(`timeSteps.${timeStep}`) : timeStep,
-          }),
-          5000
-        );
-      } else {
-        clearValidationError();
-      }
-    } else if (timeRange.type === "custom" && timeRange.custom) {
-      const daysDiff = getDaysDifference(
-        timeRange.custom.startDate,
-        timeRange.custom.endDate
-      );
-      if (daysDiff > maxDays) {
-        flashValidationError(
-          t("historical.customExceedsLimit", {
-            days: daysDiff,
-            max: formatMaxDaysDisplay(maxDays),
-            timeStep: timeStep ? t(`timeSteps.${timeStep}`) : timeStep,
-          }),
-          5000
-        );
-      } else {
-        const now = new Date();
-        const maxStartDate = new Date(now.getTime() - maxDays * 24 * 60 * 60 * 1000);
-        const startDate = new Date(timeRange.custom.startDate);
-        if (startDate < maxStartDate) {
-          flashValidationError(
-            t("historical.periodAdjustedTo", {
-              max: formatMaxDaysDisplay(maxDays),
-              timeStep: timeStep ? t(`timeSteps.${timeStep}`) : timeStep,
-            }),
-            5000
-          );
-        } else {
-          clearValidationError();
-        }
-      }
-    }
-  }, [
-    timeStep,
-    maxDays,
-    timeRange,
-    t,
-    formatMaxDaysDisplay,
-    flashValidationError,
-    clearValidationError,
-  ]);
 
   // Fermeture au clic extérieur, réservée au rendu superposé. En `inline` le bloc
   // est dans le flux : il ne masque rien, donc rien ne justifie de le refermer
@@ -237,24 +119,8 @@ const HistoricalTimeRangeSelector: React.FC<
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [isInlineCustomRange]);
 
-  // Vérifier si un preset est valide selon la limite
-  const isPresetValid = (preset: "3h" | "24h" | "7d" | "30d"): boolean => {
-    if (!maxDays) return true; // Pas de limite
-    const presetDays = PRESET_DAYS[preset];
-    return presetDays <= maxDays;
-  };
-
-  const handlePresetChange = (preset: "3h" | "24h" | "7d" | "30d") => {
+  const handlePresetChange = (preset: Preset) => {
     if (disabled) {
-      return;
-    }
-    if (!isPresetValid(preset)) {
-      setValidationError(
-        t("historical.periodNotAvailableForTimeStep", {
-          timeStep: timeStep ? t(`timeSteps.${timeStep}`) : timeStep,
-          limit: maxDays ? formatMaxDaysDisplay(maxDays) : t("historical.unlimited"),
-        })
-      );
       return;
     }
     setValidationError(null);
@@ -304,28 +170,8 @@ const HistoricalTimeRangeSelector: React.FC<
       return;
     }
 
-    if (maxDays) {
-      const daysDiff = getDaysDifference(customStartDate, customEndDate);
-      if (daysDiff > maxDays) {
-        setValidationError(
-          t("historical.customExceedsLimitLoad", {
-            days: daysDiff,
-            max: formatMaxDaysDisplay(maxDays),
-            timeStep: timeStep ? t(`timeSteps.${timeStep}`) : timeStep,
-          })
-        );
-        return;
-      }
-    }
-
-    // Vérifier que la date de début n'est pas trop ancienne
-    if (maxStartDate && customStartDate < maxStartDate) {
-      setValidationError(
-        t("historical.startDateTooEarly", {
-          date: new Date(maxStartDate).toLocaleDateString(i18n.language || "fr"),
-          timeStep: timeStep ? t(`timeSteps.${timeStep}`) : timeStep,
-        })
-      );
+    if (customEndDate < customStartDate) {
+      setValidationError(t("historical.validationEndAfterStart"));
       return;
     }
 
@@ -363,39 +209,7 @@ const HistoricalTimeRangeSelector: React.FC<
     const startDateStr = toLocalDateInput(start);
     const endDateStr = toLocalDateInput(end);
 
-    // Vérifier la limite si elle existe
-    if (maxDays) {
-      const daysDiff = getDaysDifference(startDateStr, endDateStr);
-      if (daysDiff > maxDays) {
-        // Ajuster automatiquement à la limite maximale
-        const adjustedStart = new Date(end.getTime() - maxDays * 24 * 60 * 60 * 1000);
-        const adjustedStartStr = toLocalDateInput(adjustedStart);
-        setCustomStartDate(adjustedStartStr);
-        setCustomEndDate(endDateStr);
-        flashValidationError(
-          t("historical.periodAdjustedTo", {
-            max: formatMaxDaysDisplay(maxDays),
-            timeStep: timeStep ? t(`timeSteps.${timeStep}`) : timeStep,
-          }),
-          3000
-        );
-
-
-        onTimeRangeChange({
-          type: "custom",
-          custom: {
-            startDate: adjustedStartStr,
-            endDate: endDateStr,
-            startTime: "00:00",
-            endTime: "23:59",
-          },
-        });
-        setIsCustomOpen(false);
-        return;
-      }
-    }
-
-    clearValidationError();
+    setValidationError(null);
     setCustomStartDate(startDateStr);
     setCustomEndDate(endDateStr);
     setCustomStartTime("00:00");
@@ -485,41 +299,24 @@ const HistoricalTimeRangeSelector: React.FC<
         type="single"
         value={timeRange.type === "preset" ? timeRange.preset : undefined}
         onValueChange={(value) => {
-          if (value && (value === "3h" || value === "24h" || value === "7d" || value === "30d")) {
-            handlePresetChange(value);
+          if (PRESETS.includes(value as Preset)) {
+            handlePresetChange(value as Preset);
           }
         }}
         className={cn(
           isToolbar ? cn(chartSegmentGroupClass, "mb-1.5") : "mb-2 w-full"
         )}
       >
-        {[
-          { key: "3h" as const },
-          { key: "24h" as const },
-          { key: "7d" as const },
-          { key: "30d" as const },
-        ].map(({ key }) => {
-          const isValid = isPresetValid(key);
-          return (
-            <ToggleGroupItem
-              key={key}
-              value={key}
-              disabled={!isValid}
-              aria-disabled={disabled}
-              title={
-                !isValid && maxDays
-                  ? t("historical.limitForTimeStep", { max: formatMaxDaysDisplay(maxDays) })
-                  : undefined
-              }
-              className={cn(
-                isToolbar ? chartSegmentItemClass : "min-w-0 text-xs",
-                !isValid && "opacity-40"
-              )}
-            >
-              {t(`historical.preset${key}`)}
-            </ToggleGroupItem>
-          );
-        })}
+        {PRESETS.map((key) => (
+          <ToggleGroupItem
+            key={key}
+            value={key}
+            disabled={disabled}
+            className={isToolbar ? chartSegmentItemClass : "min-w-0 text-xs"}
+          >
+            {t(`historical.preset${key}`)}
+          </ToggleGroupItem>
+        ))}
       </ToggleGroup>
 
       {/* Bouton pour la sélection personnalisée */}
@@ -604,34 +401,18 @@ const HistoricalTimeRangeSelector: React.FC<
                 <button
                   type="button"
                   onClick={() => handleQuickSelect({ type: "months", value: 3 })}
-                  className={`text-left px-2 py-1 text-xs rounded transition-colors ${
-                    maxDays && 90 > maxDays
-                      ? "text-gray-400 cursor-not-allowed opacity-50"
-                      : "text-gray-700 hover:bg-gray-50"
-                  }`}
-                  disabled={disabled || (maxDays !== null && 90 > maxDays)}
-                  title={
-                    maxDays && 90 > maxDays
-                      ? t("historical.limitForTimeStep", { max: formatMaxDaysDisplay(maxDays) })
-                      : undefined
-                  }
+                  data-testid="period-quick-3-months"
+                  className="rounded px-2 py-1 text-left text-xs text-gray-700 transition-colors hover:bg-gray-50"
+                  disabled={disabled}
                 >
                   {t("historical.last3Months")}
                 </button>
                 <button
                   type="button"
                   onClick={() => handleQuickSelect({ type: "days", value: 365 })}
-                  className={`text-left px-2 py-1 text-xs rounded transition-colors ${
-                    maxDays && 365 > maxDays
-                      ? "text-gray-400 cursor-not-allowed opacity-50"
-                      : "text-gray-700 hover:bg-gray-50"
-                  }`}
-                  disabled={disabled || (maxDays !== null && 365 > maxDays)}
-                  title={
-                    maxDays && 365 > maxDays
-                      ? t("historical.limitForTimeStep", { max: formatMaxDaysDisplay(maxDays) })
-                      : undefined
-                  }
+                  data-testid="period-quick-365-days"
+                  className="rounded px-2 py-1 text-left text-xs text-gray-700 transition-colors hover:bg-gray-50"
+                  disabled={disabled}
                 >
                   {t("historical.last365Days")}
                 </button>
@@ -662,7 +443,6 @@ const HistoricalTimeRangeSelector: React.FC<
                       max={
                         customEndDate || toLocalDateInput(new Date())
                       }
-                      min={maxStartDate || undefined}
                     />
                     <input
                       type="time"
@@ -674,11 +454,6 @@ const HistoricalTimeRangeSelector: React.FC<
                       className="w-24 px-2 py-1 text-xs border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
                     />
                   </div>
-                  {maxStartDate && (
-                    <p className="text-[10px] text-gray-500 mt-1">
-                      {t("historical.minDateLabel")}: {new Date(maxStartDate).toLocaleDateString(i18n.language || "fr")}
-                    </p>
-                  )}
                 </div>
                 <div>
                   <label className="block text-xs text-gray-600 mb-1">
@@ -730,18 +505,9 @@ const HistoricalTimeRangeSelector: React.FC<
           </div>
         </div>
       )}
-      {/* Message d'avertissement sur les limites */}
-      {maxDays && (
-        <div className="mt-2 p-2 bg-amber-50 border border-amber-200 rounded-md">
-          <p className="text-xs text-amber-700">
-            {t("historical.maxForTimeStep", { max: formatMaxDaysDisplay(maxDays) })}
-          </p>
-        </div>
-      )}
-      
       {/* Message d'erreur de validation */}
       {validationError && (
-        <div className="mb-2 p-2 bg-red-50 border border-red-200 rounded-md">
+        <div role="alert" className="mt-2 rounded-md border border-red-200 bg-red-50 p-2">
           <p className="text-xs text-red-700">{validationError}</p>
         </div>
       )}
