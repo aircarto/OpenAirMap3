@@ -12,7 +12,10 @@ import {
   generateExportFilename,
 } from "../../utils/exportUtils";
 import { featureFlags } from "../../config/featureFlags";
+import { useTranslation } from "react-i18next";
 import ExportMenu from "./ExportMenu";
+import ChartWheelHint from "./ChartWheelHint";
+import { useCtrlWheelZoom } from "./hooks/useCtrlWheelZoom";
 import { useHistoricalChartData } from "./hooks/useHistoricalChartData";
 import { useAmChartsChart } from "./hooks/useAmChartsChart";
 import { getChartMargins } from "./utils/historicalChartConfig";
@@ -179,32 +182,28 @@ const HistoricalChart: React.FC<HistoricalChartProps> = ({
     }
   }, [hasCorrectedData, onHasCorrectedDataChange]);
 
-  // Fonctions d'exportation - Mémorisées pour éviter les recréations inutiles
+  // Fonctions d'exportation - Mémorisées pour éviter les recréations inutiles.
+  // Une erreur remonte à ExportMenu, qui l'affiche dans le menu.
   const handleExportPNG = useCallback(async () => {
     if (!chartData.length || !chartRef.current || !rootRef.current) return;
 
-    try {
-      const filename = generateExportFilename(
-        source,
-        selectedPollutants,
-        stations,
-        stationInfo
-      );
+    const filename = generateExportFilename(
+      source,
+      selectedPollutants,
+      stations,
+      stationInfo
+    );
 
-      await exportAmChartsAsPNG(
-        containerRef,
-        filename,
-        stationInfo,
-        selectedPollutants,
-        source,
-        stations,
-        timeStep,
-        sensorTimeStep
-      );
-    } catch (error) {
-      console.error("Erreur lors de l'export PNG:", error);
-      alert("Erreur lors de l'exportation en PNG");
-    }
+    await exportAmChartsAsPNG(
+      containerRef,
+      filename,
+      stationInfo,
+      selectedPollutants,
+      source,
+      stations,
+      timeStep,
+      sensorTimeStep
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     chartData.length,
@@ -217,43 +216,45 @@ const HistoricalChart: React.FC<HistoricalChartProps> = ({
   const handleExportCSV = useCallback(() => {
     if (!chartData.length) return;
 
-    try {
-      const filename = generateExportFilename(
-        source,
-        selectedPollutants,
-        stations,
-        stationInfo
-      );
-      exportDataAsCSV(
-        chartData,
-        filename,
-        source,
-        stations,
-        selectedPollutants,
-        stationInfo,
-        timeStep,
-        sensorTimeStep
-      );
-    } catch (error) {
-      console.error("Erreur lors de l'export CSV:", error);
-      alert("Erreur lors de l'exportation en CSV");
-    }
+    const filename = generateExportFilename(
+      source,
+      selectedPollutants,
+      stations,
+      stationInfo
+    );
+    exportDataAsCSV(
+      chartData,
+      filename,
+      source,
+      stations,
+      selectedPollutants,
+      stationInfo,
+      timeStep,
+      sensorTimeStep
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chartData, source, selectedPollutants, stationsKey, stationInfoKey]);
+
+  const { t } = useTranslation();
+  // La molette fait défiler le panneau ; Ctrl/⌘ + molette zoome.
+  const { ref: wheelZoomRef, showHint: showWheelHint } = useCtrlWheelZoom();
 
   // Afficher un message si aucune donnée n'est disponible
   if (chartData.length === 0) {
     return (
-      <div className="flex items-center justify-center h-full text-gray-500">
-        <p>Aucune donnée disponible</p>
+      <div
+        data-testid="chart-no-data"
+        className="flex h-full items-center justify-center text-[color:var(--fg-muted)]"
+      >
+        <p>{t("chart.noData")}</p>
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col h-full relative">
+    <div ref={wheelZoomRef} className="flex flex-col h-full relative">
       <div
-        className="absolute top-2 right-2 z-10"
+        className="absolute top-2 right-2 z-20"
         data-export-ignore="true"
       >
         <ExportMenu
@@ -275,6 +276,8 @@ const HistoricalChart: React.FC<HistoricalChartProps> = ({
           }}
         />
       </div>
+
+      <ChartWheelHint visible={showWheelHint} />
     </div>
   );
 };

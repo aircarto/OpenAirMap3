@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef, useMemo } from "react";
+import React, { useState, useEffect, useCallback, useRef, useMemo, useId } from "react";
 import { useTranslation } from "react-i18next";
 import {
   StationInfo,
@@ -12,7 +12,10 @@ import type { AtmoMicroService } from "../../services/AtmoMicroService";
 import { DataServiceFactory } from "../../services/DataServiceFactory";
 import PanelChartBlock from "../charts/PanelChartBlock";
 import ChartTimeControls from "../controls/ChartTimeControls";
-import { useChartTimeStepOptions } from "../controls/useChartTimeStepOptions";
+import {
+  CHART_TIME_STEPS,
+  useChartTimeStepOptions,
+} from "../controls/useChartTimeStepOptions";
 import {
   adjustTimeRangeForTimeStep,
   isoRangeToCustomTimeRange,
@@ -55,12 +58,6 @@ interface ComparisonSidePanelProps {
 }
 
 const COMPARISON_TIME_STEP_PRIORITY = ["heure", "quartHeure", "instantane", "jour"] as const;
-const COMPARISON_TIME_STEP_OPTIONS = [
-  { key: "instantane", labelKey: "timeStepScan" },
-  { key: "quartHeure", labelKey: "timeStep15min" },
-  { key: "heure", labelKey: "timeStep1h" },
-  { key: "jour", labelKey: "timeStep1j" },
-] as const;
 
 const ComparisonSidePanel: React.FC<ComparisonSidePanelProps> = ({
   isOpen,
@@ -183,7 +180,7 @@ const ComparisonSidePanel: React.FC<ComparisonSidePanelProps> = ({
       );
     }
     // Comportement inchangé pour les sources inattendues en comparaison.
-    return COMPARISON_TIME_STEP_OPTIONS.map(({ key }) => key);
+    return CHART_TIME_STEPS.map(({ key }) => key);
   };
 
   const availableComparisonTimeSteps = useMemo(
@@ -522,6 +519,9 @@ const ComparisonSidePanel: React.FC<ComparisonSidePanelProps> = ({
     onLoadComparisonData,
   ]);
 
+  // Relie le bouton « Polluants » à la liste qu'il déplie (aria-controls).
+  const pollutantsListId = useId();
+
   // Pas de temps proposés : ceux que toutes les stations comparées fournissent.
   const { timeStepOptions, timeStepHint } = useChartTimeStepOptions({
     timeRange: comparisonState.timeRange,
@@ -722,6 +722,7 @@ const ComparisonSidePanel: React.FC<ComparisonSidePanelProps> = ({
                     type="button"
                     onClick={() => setShowPollutantsList(!showPollutantsList)}
                     aria-expanded={showPollutantsList}
+                    aria-controls={pollutantsListId}
                     className="flex h-11 w-full shrink-0 items-center justify-between rounded-[var(--r-md)] px-2.5 text-left transition-colors hover:bg-black/5 sm:px-3"
                   >
                     <div className="flex min-w-0 flex-1 items-center space-x-2">
@@ -767,7 +768,12 @@ const ComparisonSidePanel: React.FC<ComparisonSidePanelProps> = ({
                   </button>
 
                   {showPollutantsList && (
-                    <div className="space-y-1 px-2.5 pb-2.5 sm:px-3 sm:pb-3">
+                    <div
+                      id={pollutantsListId}
+                      role="radiogroup"
+                      aria-label={t("panels.comparisonSidePanel.pollutantCompared")}
+                      className="space-y-1 px-2.5 pb-2.5 sm:px-3 sm:pb-3"
+                    >
                       {getAvailablePollutants().map((pollutantCode) => {
                         const isSelected =
                           comparisonState.selectedPollutant === pollutantCode;
@@ -776,6 +782,8 @@ const ComparisonSidePanel: React.FC<ComparisonSidePanelProps> = ({
                           <button
                             key={pollutantCode}
                             type="button"
+                            role="radio"
+                            aria-checked={isSelected}
                             onClick={() =>
                               !chartControlsDisabled &&
                               handlePollutantChange(pollutantCode)

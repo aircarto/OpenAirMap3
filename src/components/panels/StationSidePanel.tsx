@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from "react";
+import React, { useState, useEffect, useCallback, useRef, useId } from "react";
 import { useTranslation } from "react-i18next";
 import {
   StationInfo,
@@ -852,6 +852,9 @@ const StationSidePanel: React.FC<StationSidePanelProps> = ({
     }
   };
 
+  // Relie le bouton « Polluants » à la liste qu'il déplie (aria-controls).
+  const pollutantsListId = useId();
+
   // Pas de temps proposés. La station de référence n'a pas de Scan distinct
   // du quart d'heure : l'option reste grisée sous le libellé « Scan : 15 min ».
   const { timeStepOptions, timeStepHint } = useChartTimeStepOptions({
@@ -963,6 +966,7 @@ const StationSidePanel: React.FC<StationSidePanelProps> = ({
                     }}
                     disabled={isHistoricalLocked}
                     aria-expanded={showPollutantsList}
+                    aria-controls={pollutantsListId}
                     className={`flex h-11 w-full shrink-0 items-center justify-between rounded-[var(--r-md)] px-2.5 text-left transition-colors sm:px-3 ${
                       isHistoricalLocked
                         ? 'cursor-not-allowed opacity-50'
@@ -1012,7 +1016,12 @@ const StationSidePanel: React.FC<StationSidePanelProps> = ({
                   </button>
 
                   {showPollutantsList && (
-                    <div className="space-y-1 px-2.5 pb-2.5 sm:px-3 sm:pb-3">
+                    <div
+                      id={pollutantsListId}
+                      role="group"
+                      aria-label={t("panels.stationSidePanel.pollutantsDisplayed")}
+                      className="space-y-1 px-2.5 pb-2.5 sm:px-3 sm:pb-3"
+                    >
                       {Object.entries(pollutants).map(
                         ([pollutantCode]) => {
                           const availableVariable = Object.entries(
@@ -1040,6 +1049,8 @@ const StationSidePanel: React.FC<StationSidePanelProps> = ({
                             <button
                               key={pollutantCode}
                               type="button"
+                              role="checkbox"
+                              aria-checked={isSelected}
                               onClick={() =>
                                 isEnabled &&
                                 handlePollutantToggle(pollutantCode)
