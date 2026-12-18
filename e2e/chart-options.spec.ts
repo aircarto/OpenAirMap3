@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { seedToursCompleted } from "./tourSetup";
 import { appUrl } from "./appUrl";
+import { chooseTimeStep, valuesTrigger } from "./chartControls";
 
 /**
  * Polluants et options du graphique d'une station de référence : puces des
@@ -56,11 +57,10 @@ test("station : puces, fond coloré et modélisation depuis le 15 min", async ({
 
   // Modélisation depuis le 15 min : proposée, elle fait passer en horaire.
   const controls = panel.getByTestId("chart-time-controls");
-  const quarterHour = controls.locator('[data-time-step="quartHeure"]');
-  const hour = controls.locator('[data-time-step="heure"]');
-  await quarterHour.click();
-  await expect(quarterHour).toHaveAttribute("data-state", "on");
-  await expect(quarterHour).toBeEnabled({ timeout: 60000 });
+  const values = valuesTrigger(panel);
+  await chooseTimeStep(page, panel, "quartHeure");
+  await expect(values).toHaveAttribute("data-time-step", "quartHeure");
+  await expect(values).toBeEnabled({ timeout: 60000 });
 
   await panel.getByTestId("expert-menu-trigger").click();
   const modeling = page.getByTestId("expert-menu-modeling");
@@ -69,12 +69,63 @@ test("station : puces, fond coloré et modélisation depuis le 15 min", async ({
 
   const notice = controls.getByTestId("chart-time-notice");
   await expect(notice).toBeVisible();
-  await expect(hour).toHaveAttribute("data-state", "on");
+  await expect(values).toHaveAttribute("data-time-step", "heure");
 
   // Annuler revient au 15 min, et la modélisation se retire d'elle-même.
-  await expect(hour).toBeEnabled({ timeout: 60000 });
+  await expect(values).toBeEnabled({ timeout: 60000 });
   await notice.getByTestId("chart-time-notice-undo").click();
-  await expect(quarterHour).toHaveAttribute("data-state", "on");
+  await expect(values).toHaveAttribute("data-time-step", "quartHeure");
   await page.keyboard.press("Escape");
   await expect(panel.getByTestId("expert-menu-trigger")).not.toContainText("1");
+});
+
+/**
+ * Barre d'outils au-dessus du tracé : zoom + fait apparaître « Tout afficher »,
+ * qui ramène le graphique entier. Le téléchargement est dans la même barre,
+ * hors des courbes.
+ */
+test("station : zoom par les boutons et « Tout afficher »", async ({ page }) => {
+  test.setTimeout(120000);
+  await seedToursCompleted(page);
+
+  await page.goto(appUrl({ pollutant: "pm10", sources: "atmoRef" }));
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible({
+    timeout: 20000,
+  });
+
+  const marker = page.locator(".custom-marker-container.atmoRef").first();
+  try {
+    await expect(marker).toBeVisible({ timeout: 30000 });
+  } catch {
+    test.skip(true, "Aucune station de référence affichée (API vide ou lente)");
+  }
+  await marker.click({ force: true });
+
+  const panel = page.locator('[data-testid="station-side-panel"]');
+  const toolbar = panel.getByTestId("chart-toolbar");
+  try {
+    await expect(toolbar).toBeVisible({ timeout: 30000 });
+  } catch {
+    test.skip(true, "Pas de graphique pour cette station");
+  }
+
+  // La barre de réglages est au-dessus du graphique, la barre d'outils aussi.
+  const controlsBox = await panel.getByTestId("chart-time-controls").boundingBox();
+  const canvasBox = await panel.locator("canvas").first().boundingBox();
+  expect(controlsBox && canvasBox).toBeTruthy();
+  expect(controlsBox!.y).toBeLessThan(canvasBox!.y);
+
+  const reset = toolbar.getByTestId("chart-zoom-reset");
+  const zoomOut = toolbar.getByTestId("chart-zoom-out");
+  await expect(reset).toHaveCount(0);
+  await expect(zoomOut).toBeDisabled();
+  await expect(toolbar.getByTestId("chart-export-menu")).toBeVisible();
+
+  await toolbar.getByTestId("chart-zoom-in").click();
+  await expect(reset).toBeVisible();
+  await expect(zoomOut).toBeEnabled();
+
+  await reset.click();
+  await expect(reset).toHaveCount(0, { timeout: 5000 });
+  await expect(zoomOut).toBeDisabled();
 });

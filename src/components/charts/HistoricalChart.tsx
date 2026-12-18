@@ -14,6 +14,7 @@ import {
 import { featureFlags } from "../../config/featureFlags";
 import { useTranslation } from "react-i18next";
 import ExportMenu from "./ExportMenu";
+import ChartToolbar from "./controls/ChartToolbar";
 import ChartWheelHint from "./ChartWheelHint";
 import { useCtrlWheelZoom } from "./hooks/useCtrlWheelZoom";
 import { useHistoricalChartData } from "./hooks/useHistoricalChartData";
@@ -149,7 +150,8 @@ const HistoricalChart: React.FC<HistoricalChartProps> = ({
   }, [isLandscapeMobile, isMobile]);
 
   // Utiliser le hook pour gérer le graphique amCharts
-  const { chartRef, rootRef } = useAmChartsChart({
+  const { chartRef, rootRef, isZoomed, zoomIn, zoomOut, resetZoom } =
+    useAmChartsChart({
     containerRef,
     containerId: containerIdRef.current,
     chartData,
@@ -252,17 +254,21 @@ const HistoricalChart: React.FC<HistoricalChartProps> = ({
   }
 
   return (
-    <div ref={wheelZoomRef} className="flex flex-col h-full relative">
-      <div
-        className="absolute top-2 right-2 z-20"
-        data-export-ignore="true"
-      >
-        <ExportMenu
-          hasData={chartData.length > 0}
-          onExportPNG={handleExportPNG}
-          onExportCSV={handleExportCSV}
-        />
-      </div>
+    <div ref={wheelZoomRef} className="flex flex-col h-full relative gap-1">
+      {/* Zoom et téléchargement au-dessus du tracé, jamais sur les courbes. */}
+      <ChartToolbar
+        isZoomed={isZoomed}
+        onZoomIn={zoomIn}
+        onZoomOut={zoomOut}
+        onReset={resetZoom}
+        exportMenu={
+          <ExportMenu
+            hasData={chartData.length > 0}
+            onExportPNG={handleExportPNG}
+            onExportCSV={handleExportCSV}
+          />
+        }
+      />
 
       {/* Graphique (zoom Y via rail fin à gauche de l'axe) */}
       <div className="flex-1 min-h-0">

@@ -94,6 +94,34 @@
       "background": "Fondo de color de los umbrales",
       "backgroundDescription": "Desactívelo si le cuesta distinguir los colores: las curvas se muestran sobre fondo blanco.",
       "mismatch": "Umbrales de calidad no mostrados: los contaminantes elegidos no tienen la misma escala."
+    },
+    "period": {
+      "label": "Periodo",
+      "presets": {
+        "3h": "Últimas 3 horas",
+        "24h": "Últimas 24 horas",
+        "7d": "Últimos 7 días",
+        "30d": "Últimos 30 días",
+        "90d": "Últimos 3 meses",
+        "365d": "Últimos 12 meses"
+      },
+      "presetsShort": {
+        "3h": "3 h",
+        "24h": "24 h",
+        "7d": "7 días",
+        "30d": "30 días",
+        "90d": "3 meses",
+        "365d": "12 meses"
+      },
+      "custom": "Personalizado",
+      "customEllipsis": "Personalizado…",
+      "customDescription": "Elegir las fechas de inicio y fin"
+    },
+    "toolbar": {
+      "label": "Herramientas del gráfico",
+      "zoomIn": "Acercar",
+      "zoomOut": "Alejar",
+      "reset": "Mostrar todo"
     }
   },
   "controls": {

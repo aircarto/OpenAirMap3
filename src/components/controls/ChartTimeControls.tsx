@@ -1,17 +1,13 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { ToggleGroup, ToggleGroupItem } from '../ui/button-group';
 import { cn } from '../../lib/utils';
-import HistoricalTimeRangeSelector from './HistoricalTimeRangeSelector';
 import {
   formatTimeRangeSummary,
   type TimeRange,
 } from '../../utils/historicalTimeRange';
-import {
-  chartSegmentGroupClass,
-  chartSegmentItemClass,
-} from './chartSegmentStyles';
 import type { ChartTimeNotice } from './useChartTimeControls';
+import ChartPeriodPicker from '../charts/controls/ChartPeriodPicker';
+import ChartValuesMenu from '../charts/controls/ChartValuesMenu';
 
 export interface ChartTimeStepOption {
   key: string;
@@ -32,13 +28,15 @@ export interface ChartTimeControlsProps {
   timeStepHint?: React.ReactNode;
   /** Réglage adapté au dernier choix, avec de quoi l'annuler. */
   notice?: ChartTimeNotice | null;
+  /** Menu Options de la source, en bout de ligne. */
+  options?: React.ReactNode;
   className?: string;
 }
 
 /**
- * Barre plate période + valeurs (2 rangées), sans cartes bordées.
- * Toujours visible sous le graphique — fond opaque pour éviter tout
- * chevauchement avec le canvas amcharts.
+ * Réglages du graphique, au-dessus du tracé : une ligne de trois menus
+ * compacts [Période] [Valeurs] [Options], la période affichée écrite en
+ * clair, puis le message éventuel du « dernier choix gagne ».
  */
 const ChartTimeControls: React.FC<ChartTimeControlsProps> = ({
   timeRange,
@@ -49,6 +47,7 @@ const ChartTimeControls: React.FC<ChartTimeControlsProps> = ({
   disabled = false,
   timeStepHint,
   notice,
+  options,
   className,
 }) => {
   const { t, i18n } = useTranslation();
@@ -56,72 +55,36 @@ const ChartTimeControls: React.FC<ChartTimeControlsProps> = ({
   return (
     <div
       className={cn(
-        'chart-time-controls relative z-10 shrink-0 space-y-2 bg-white rtl-on-ar',
+        'chart-time-controls shrink-0 space-y-1.5 rtl-on-ar',
         className
       )}
       data-testid="chart-time-controls"
     >
-      <div>
-        <HistoricalTimeRangeSelector
+      <div className="flex items-stretch gap-1.5">
+        <ChartPeriodPicker
           timeRange={timeRange}
           onTimeRangeChange={onTimeRangeChange}
           disabled={disabled}
-          variant="toolbar"
         />
-        <p
-          className="mt-1 text-[11px] text-[color:var(--fg-muted)] sm:text-xs"
-          data-testid="chart-period-summary"
-        >
-          {t('chart.timeControls.periodSummary', {
-            range: formatTimeRangeSummary(timeRange, i18n.language || 'fr'),
-          })}
-        </p>
+        <ChartValuesMenu
+          timeStep={timeStep}
+          options={timeStepOptions}
+          onTimeStepChange={onTimeStepChange}
+          disabled={disabled}
+        />
+        {options ? <div className="flex flex-none">{options}</div> : null}
       </div>
 
-      <fieldset className="min-w-0 border-0 p-0">
-        <legend className="mb-1 px-0 text-[11px] font-medium uppercase tracking-wide text-[color:var(--fg-muted)]">
-          {t('chart.values.label')}
-        </legend>
-        <ToggleGroup
-          type="single"
-          value={timeStep}
-          onValueChange={(value) => {
-            if (disabled || !value) return;
-            const option = timeStepOptions.find((o) => o.key === value);
-            if (option?.disabled) return;
-            onTimeStepChange(value);
-          }}
-          className={chartSegmentGroupClass}
-        >
-          {timeStepOptions.map((option) => (
-            <ToggleGroupItem
-              key={option.key}
-              value={option.key}
-              data-time-step={option.key}
-              disabled={disabled || option.disabled}
-              title={option.title ?? option.label}
-              className={cn(
-                chartSegmentItemClass,
-                (disabled || option.disabled) && 'opacity-40'
-              )}
-            >
-              {option.shortLabel ? (
-                <>
-                  <span className="time-step-button-full truncate">
-                    {option.label}
-                  </span>
-                  <span className="time-step-button-short truncate">
-                    {option.shortLabel}
-                  </span>
-                </>
-              ) : (
-                <span className="truncate">{option.label}</span>
-              )}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
-        {timeStepHint ? <div className="mt-1.5">{timeStepHint}</div> : null}
-      </fieldset>
+      <p
+        className="text-[11px] text-[color:var(--fg-muted)] sm:text-xs"
+        data-testid="chart-period-summary"
+      >
+        {t('chart.timeControls.periodSummary', {
+          range: formatTimeRangeSummary(timeRange, i18n.language || 'fr'),
+        })}
+      </p>
+
+      {timeStepHint ? <div>{timeStepHint}</div> : null}
 
       {/* Région annoncée toujours présente : un lecteur d'écran n'annonce que
           les changements d'une région déjà dans la page. */}

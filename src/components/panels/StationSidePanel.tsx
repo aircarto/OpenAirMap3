@@ -20,7 +20,7 @@ import {
 import PollutantChips from "../charts/controls/PollutantChips";
 import ChartHistoricalBanner from "../charts/controls/ChartHistoricalBanner";
 import {
-  getCustomRangeISO,
+  resolveTimeRange,
   type TimeRange,
 } from "../../utils/historicalTimeRange";
 import ExpertMenu from "../controls/ExpertMenu";
@@ -417,43 +417,6 @@ const StationSidePanel: React.FC<StationSidePanelProps> = ({
   // ce qui provoquait la disparition silencieuse de la courbe.
   const requestIdRef = useRef(0);
 
-  const getDateRange = (
-    timeRange: TimeRange
-  ): { startDate: string; endDate: string } => {
-    const now = new Date();
-    const endDate = now.toISOString();
-
-    // Si c'est une plage personnalisée, utiliser les dates fournies
-    if (timeRange.type === "custom" && timeRange.custom) {
-      return getCustomRangeISO(timeRange.custom);
-    }
-
-    // Sinon, utiliser les périodes prédéfinies
-    let startDate: Date;
-
-    switch (timeRange.preset) {
-      case "3h":
-        startDate = new Date(now.getTime() - 3 * 60 * 60 * 1000);
-        break;
-      case "24h":
-        startDate = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-        break;
-      case "7d":
-        startDate = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-        break;
-      case "30d":
-        startDate = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
-        break;
-      default:
-        startDate = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-    }
-
-    return {
-      startDate: startDate.toISOString(),
-      endDate,
-    };
-  };
-
   const getEffectiveDateRange = useCallback(
     (timeRange: TimeRange): { startDate: string; endDate: string } => {
       if (historicalMode) {
@@ -463,7 +426,7 @@ const StationSidePanel: React.FC<StationSidePanelProps> = ({
         };
       }
 
-      return getDateRange(timeRange);
+      return resolveTimeRange(timeRange);
     },
     [historicalMode]
   );
@@ -902,7 +865,7 @@ const StationSidePanel: React.FC<StationSidePanelProps> = ({
                 <ChartHistoricalBanner onGoLive={onHistoricalGoLive} />
               ) : null}
 
-              {/* Polluants et options — ligne compacte */}
+              {/* Polluants affichés */}
               <div className="flex shrink-0 items-end gap-2">
                 <PollutantChips
                   mode="multiple"
@@ -913,7 +876,19 @@ const StationSidePanel: React.FC<StationSidePanelProps> = ({
                   onToggle={handlePollutantToggle}
                   disabled={isHistoricalLocked || chartControlsDisabled}
                 />
-                <div className="flex-none [&_button]:h-8">
+              </div>
+
+              {/* Période, valeurs et options : la question posée au
+                  graphique, réglée avant de le lire. */}
+              <ChartTimeControls
+                timeRange={state.chartControls.timeRange}
+                onTimeRangeChange={timeControls.onTimeRangeChange}
+                timeStep={state.chartControls.timeStep}
+                onTimeStepChange={timeControls.onTimeStepChange}
+                disabled={isHistoricalLocked || chartControlsDisabled}
+                timeStepOptions={timeControls.timeStepOptions}
+                notice={timeControls.notice}
+                options={
                   <ExpertMenu
                     showModeling={showModeling}
                     onModelingChange={handleModelingChange}
@@ -923,8 +898,8 @@ const StationSidePanel: React.FC<StationSidePanelProps> = ({
                     }
                     historicalLocked={isHistoricalLocked}
                   />
-                </div>
-              </div>
+                }
+              />
 
               {/* Une erreur remplace le graphique seulement : les choix de
                   polluants et de période restent disponibles pour réessayer. */}
@@ -965,16 +940,6 @@ const StationSidePanel: React.FC<StationSidePanelProps> = ({
                   xAxisMax={historicalMode?.endDate}
                 />
               )}
-
-              <ChartTimeControls
-                timeRange={state.chartControls.timeRange}
-                onTimeRangeChange={timeControls.onTimeRangeChange}
-                timeStep={state.chartControls.timeStep}
-                onTimeStepChange={timeControls.onTimeStepChange}
-                disabled={isHistoricalLocked || chartControlsDisabled}
-                timeStepOptions={timeControls.timeStepOptions}
-                notice={timeControls.notice}
-              />
             </>
           )}
         </div>

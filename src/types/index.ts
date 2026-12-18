@@ -1,3 +1,5 @@
+import type { TimeRange } from "../utils/historicalTimeRange";
+
 // Types pour les sources de données
 export interface SubSource {
   name: string;
@@ -390,16 +392,7 @@ export interface StationInfo {
 
 export interface ChartControls {
   selectedPollutants: string[];
-  timeRange: {
-    type: "preset" | "custom";
-    preset?: "3h" | "24h" | "7d" | "30d";
-    custom?: {
-      startDate: string;
-      endDate: string;
-      startTime?: string;
-      endTime?: string;
-    };
-  };
+  timeRange: TimeRange;
   timeStep: string;
 }
 
@@ -419,16 +412,7 @@ export interface ComparisonState {
   comparedStations: StationInfo[];
   comparisonData: Record<string, Record<string, HistoricalDataPoint[]>>;
   selectedPollutant: string;
-  timeRange: {
-    type: "preset" | "custom";
-    preset?: "3h" | "24h" | "7d" | "30d";
-    custom?: {
-      startDate: string;
-      endDate: string;
-      startTime?: string;
-      endTime?: string;
-    };
-  };
+  timeRange: TimeRange;
   timeStep: string;
   loading: boolean;
   /** Échec du chargement de toutes les stations (le message est traduit par le panneau). */

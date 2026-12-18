@@ -94,6 +94,34 @@
       "background": "Threshold colour bands",
       "backgroundDescription": "Turn off if you have trouble telling colours apart: curves are then shown on a white background.",
       "mismatch": "Air quality thresholds not shown: the selected pollutants do not share the same scale."
+    },
+    "period": {
+      "label": "Period",
+      "presets": {
+        "3h": "Last 3 hours",
+        "24h": "Last 24 hours",
+        "7d": "Last 7 days",
+        "30d": "Last 30 days",
+        "90d": "Last 3 months",
+        "365d": "Last 12 months"
+      },
+      "presetsShort": {
+        "3h": "3 h",
+        "24h": "24 h",
+        "7d": "7 days",
+        "30d": "30 days",
+        "90d": "3 months",
+        "365d": "12 months"
+      },
+      "custom": "Custom",
+      "customEllipsis": "Custom…",
+      "customDescription": "Choose start and end dates"
+    },
+    "toolbar": {
+      "label": "Chart tools",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "reset": "Show all"
     }
   },
   "controls": {

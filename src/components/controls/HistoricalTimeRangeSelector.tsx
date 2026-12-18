@@ -9,10 +9,7 @@ import { ToggleGroup, ToggleGroupItem } from "../ui/button-group";
 import { cn } from "../../lib/utils";
 import type { TimeRange } from "../../utils/historicalTimeRange";
 import { toLocalDateInput } from "../../utils/dateUtils";
-import {
-  chartSegmentGroupClass,
-  chartSegmentItemClass,
-} from "./chartSegmentStyles";
+import CustomTimeRangeForm from "./CustomTimeRangeForm";
 
 interface HistoricalTimeRangeSelectorProps {
   timeRange: TimeRange;
@@ -35,11 +32,6 @@ interface HistoricalTimeRangeSelectorProps {
    * hôte.
    */
   customRangePresentation?: "popover" | "inline";
-  /**
-   * `"toolbar"` : en-tête compact pour la barre plate sous le graphique
-   * (ChartTimeControls). `"default"` conserve l'en-tête classique, avec icône.
-   */
-  variant?: "default" | "toolbar";
 }
 
 type Preset = NonNullable<TimeRange["preset"]>;
@@ -62,41 +54,13 @@ const HistoricalTimeRangeSelector: React.FC<
   className = "",
   disabled = false,
   customRangePresentation = "popover",
-  variant = "default",
 }) => {
   const { t, i18n } = useTranslation();
-  const isToolbar = variant === "toolbar";
   const [isCustomOpen, setIsCustomOpen] = useState(false);
   const isInlineCustomRange = customRangePresentation === "inline";
   const customRangeId = useId();
 
-  const [customStartDate, setCustomStartDate] = useState("");
-  const [customEndDate, setCustomEndDate] = useState("");
-  const [customStartTime, setCustomStartTime] = useState("00:00");
-  const [customEndTime, setCustomEndTime] = useState("23:59");
-  // Reste affiché jusqu'à la correction : un message qui s'efface seul peut
-  // disparaître avant d'avoir été lu (WCAG 2.2.1).
-  const [validationError, setValidationError] = useState<string | null>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
-
-  // Initialiser les dates personnalisées si elles existent
-  useEffect(() => {
-    if (timeRange.type === "custom" && timeRange.custom) {
-      setCustomStartDate(timeRange.custom.startDate);
-      setCustomEndDate(timeRange.custom.endDate);
-      setCustomStartTime(timeRange.custom.startTime ?? "00:00");
-      setCustomEndTime(timeRange.custom.endTime ?? "23:59");
-    } else {
-      // Initialiser avec des valeurs par défaut (dernières 24h)
-      const now = new Date();
-      const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-
-      setCustomStartDate(toLocalDateInput(yesterday));
-      setCustomEndDate(toLocalDateInput(now));
-      setCustomStartTime("00:00");
-      setCustomEndTime("23:59");
-    }
-  }, [timeRange]);
 
   // Fermeture au clic extérieur, réservée au rendu superposé. En `inline` le bloc
   // est dans le flux : il ne masque rien, donc rien ne justifie de le refermer
@@ -123,7 +87,6 @@ const HistoricalTimeRangeSelector: React.FC<
     if (disabled) {
       return;
     }
-    setValidationError(null);
     onTimeRangeChange({
       type: "preset",
       preset,
@@ -135,57 +98,6 @@ const HistoricalTimeRangeSelector: React.FC<
       return;
     }
     setIsCustomOpen(!isCustomOpen);
-  };
-
-  const handleCustomDateChange = (type: "start" | "end", value: string) => {
-    if (disabled) {
-      return;
-    }
-    if (type === "start") {
-      setCustomStartDate(value);
-    } else {
-      setCustomEndDate(value);
-    }
-    // Ne pas charger automatiquement les données
-    // L'utilisateur devra cliquer sur "Charger les données"
-  };
-
-  const handleCustomTimeChange = (type: "start" | "end", value: string) => {
-    if (disabled) {
-      return;
-    }
-    if (type === "start") {
-      setCustomStartTime(value);
-    } else {
-      setCustomEndTime(value);
-    }
-  };
-
-  const handleLoadCustomRange = () => {
-    if (disabled) {
-      return;
-    }
-    if (!customStartDate || !customEndDate) {
-      setValidationError(t("historical.selectStartAndEndDate"));
-      return;
-    }
-
-    if (customEndDate < customStartDate) {
-      setValidationError(t("historical.validationEndAfterStart"));
-      return;
-    }
-
-    setValidationError(null);
-    onTimeRangeChange({
-      type: "custom",
-      custom: {
-        startDate: customStartDate,
-        endDate: customEndDate,
-        startTime: customStartTime,
-        endTime: customEndTime,
-      },
-    });
-    setIsCustomOpen(false);
   };
 
   const handleQuickSelect = (option: { type: "days" | "months"; value: number }) => {
@@ -208,12 +120,6 @@ const HistoricalTimeRangeSelector: React.FC<
 
     const startDateStr = toLocalDateInput(start);
     const endDateStr = toLocalDateInput(end);
-
-    setValidationError(null);
-    setCustomStartDate(startDateStr);
-    setCustomEndDate(endDateStr);
-    setCustomStartTime("00:00");
-    setCustomEndTime("23:59");
 
     onTimeRangeChange({
       type: "custom",
@@ -253,46 +159,27 @@ const HistoricalTimeRangeSelector: React.FC<
 
   const isCustomSelected = timeRange.type === "custom";
 
-  // Rangée date + heure. En `inline` la largeur utile tombe à ~270 px : le champ
-  // `time` en `w-24` ne laisserait que ~168 px au champ date, sous la largeur
-  // intrinsèque d'un sélecteur de date natif. Un `flex-wrap` et une largeur
-  // plancher les empilent plutôt que de les écraser — et contrairement à un
-  // `sm:`, cela dépend de la place réelle et non de la taille de la fenêtre.
-  const dateTimeRowClass = isInlineCustomRange
-    ? "flex flex-wrap gap-2"
-    : "flex gap-2";
-  const dateFieldClass = cn(
-    "flex-1 px-2 py-1 text-xs border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500",
-    isInlineCustomRange ? "min-w-[9.5rem]" : "min-w-0"
-  );
-
   return (
     <div className={`relative rtl-on-ar ${className}`} ref={dropdownRef}>
-      {isToolbar ? (
-        <div className="mb-1 text-[11px] font-medium uppercase tracking-wide text-[color:var(--fg-muted)]">
+      <div className="mb-2.5 flex items-center space-x-2 sm:mb-3">
+        <svg
+          className="h-4 w-4 flex-shrink-0 text-gray-600"
+          fill="none"
+          stroke="currentColor"
+          viewBox="0 0 24 24"
+          aria-hidden="true"
+        >
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth={2}
+            d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"
+          />
+        </svg>
+        <span className="text-sm font-medium text-gray-700">
           {t("historical.periodLabel")}
-        </div>
-      ) : (
-        <div className="mb-2.5 flex items-center space-x-2 sm:mb-3">
-          <svg
-            className="h-4 w-4 flex-shrink-0 text-gray-600"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"
-            />
-          </svg>
-          <span className="text-sm font-medium text-gray-700">
-            {t("historical.periodLabel")}
-          </span>
-        </div>
-      )}
+        </span>
+      </div>
 
       {/* Boutons des périodes prédéfinies */}
       <ToggleGroup
@@ -303,16 +190,14 @@ const HistoricalTimeRangeSelector: React.FC<
             handlePresetChange(value as Preset);
           }
         }}
-        className={cn(
-          isToolbar ? cn(chartSegmentGroupClass, "mb-1.5") : "mb-2 w-full"
-        )}
+        className="mb-2 w-full"
       >
         {PRESETS.map((key) => (
           <ToggleGroupItem
             key={key}
             value={key}
             disabled={disabled}
-            className={isToolbar ? chartSegmentItemClass : "min-w-0 text-xs"}
+            className="min-w-0 text-xs"
           >
             {t(`historical.preset${key}`)}
           </ToggleGroupItem>
@@ -328,19 +213,10 @@ const HistoricalTimeRangeSelector: React.FC<
         aria-controls={customRangeId}
         className={cn(
           "w-full text-left transition-colors motion-reduce:transition-none",
-          isToolbar
-            ? cn(
-                "flex h-8 items-center justify-between rounded-lg border px-2.5 text-[11px] sm:text-xs",
-                isCustomSelected
-                  ? "border-[rgb(16_32_56_/_0.12)] bg-white text-[color:var(--fg)] shadow-sm"
-                  : "border-transparent bg-[rgb(16_32_56_/_0.04)] text-[color:var(--fg-muted)] hover:bg-[rgb(16_32_56_/_0.07)]"
-              )
-            : cn(
-                "min-h-11 rounded-md border px-2.5 py-1.5 text-xs",
-                isCustomSelected
-                  ? "border-blue-200 bg-blue-50 text-blue-700"
-                  : "border-gray-200 bg-gray-50 text-gray-700 hover:bg-gray-100"
-              )
+          "min-h-11 rounded-md border px-2.5 py-1.5 text-xs",
+          isCustomSelected
+            ? "border-blue-200 bg-blue-50 text-blue-700"
+            : "border-gray-200 bg-gray-50 text-gray-700 hover:bg-gray-100"
         )}
       >
         <div className="flex items-center justify-between">
@@ -426,89 +302,17 @@ const HistoricalTimeRangeSelector: React.FC<
               <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-2">
                 {t("historical.customPeriod")}
               </div>
-              <div className="space-y-2">
-                <div>
-                  <label className="block text-xs text-gray-600 mb-1">
-                    {t("historical.startDate")}
-                  </label>
-                  <div className={dateTimeRowClass}>
-                    <input
-                      type="date"
-                      value={customStartDate}
-                      onChange={(e) =>
-                        handleCustomDateChange("start", e.target.value)
-                      }
-                      disabled={disabled}
-                      className={dateFieldClass}
-                      max={
-                        customEndDate || toLocalDateInput(new Date())
-                      }
-                    />
-                    <input
-                      type="time"
-                      value={customStartTime}
-                      onChange={(e) =>
-                        handleCustomTimeChange("start", e.target.value)
-                      }
-                      disabled={disabled}
-                      className="w-24 px-2 py-1 text-xs border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
-                    />
-                  </div>
-                </div>
-                <div>
-                  <label className="block text-xs text-gray-600 mb-1">
-                    {t("historical.endDate")}
-                  </label>
-                  <div className={dateTimeRowClass}>
-                    <input
-                      type="date"
-                      value={customEndDate}
-                      onChange={(e) =>
-                        handleCustomDateChange("end", e.target.value)
-                      }
-                      disabled={disabled}
-                      className={dateFieldClass}
-                      min={customStartDate}
-                      max={toLocalDateInput(new Date())}
-                    />
-                    <input
-                      type="time"
-                      value={customEndTime}
-                      onChange={(e) =>
-                        handleCustomTimeChange("end", e.target.value)
-                      }
-                      disabled={disabled}
-                      className="w-24 px-2 py-1 text-xs border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
-                    />
-                  </div>
-                </div>
-                <p className="text-[10px] text-gray-500">
-                  {t("historical.localTimeHint")}
-                </p>
-              </div>
-
-              {/* Bouton Charger les données */}
-              <button
-                type="button"
-                onClick={handleLoadCustomRange}
-                disabled={disabled || !customStartDate || !customEndDate}
-                aria-disabled={disabled || !customStartDate || !customEndDate}
-                className={`w-full mt-3 px-3 py-2 text-xs font-medium rounded-md transition-all duration-200 ${
-                  customStartDate && customEndDate
-                    ? "bg-blue-600 text-white hover:bg-blue-700 shadow-sm"
-                    : "bg-gray-200 text-gray-400 cursor-not-allowed"
-                }`}
-              >
-                {t("historical.loadData")}
-              </button>
+              <CustomTimeRangeForm
+                timeRange={timeRange}
+                disabled={disabled}
+                narrow={isInlineCustomRange}
+                onApply={(range) => {
+                  onTimeRangeChange(range);
+                  setIsCustomOpen(false);
+                }}
+              />
             </div>
           </div>
-        </div>
-      )}
-      {/* Message d'erreur de validation */}
-      {validationError && (
-        <div role="alert" className="mt-2 rounded-md border border-red-200 bg-red-50 p-2">
-          <p className="text-xs text-red-700">{validationError}</p>
         </div>
       )}
     </div>

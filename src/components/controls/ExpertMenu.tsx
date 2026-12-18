@@ -86,22 +86,22 @@ const ExpertMenu: React.FC<ExpertMenuProps> = ({
         <button
           type="button"
           className={cn(
-            "relative flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium transition-all duration-200",
-            "bg-gradient-to-br from-gray-50 to-white border-gray-200/60 text-gray-800",
-            "hover:from-gray-100 hover:to-gray-50 hover:border-gray-300 hover:shadow-sm",
-            "focus:outline-none focus:ring-2 focus:ring-[#4271B3]/20 focus:border-[#4271B3]",
-            "backdrop-blur-sm"
+            "relative flex h-11 items-center gap-1.5 rounded-[var(--r-sm)] border border-[rgb(16_32_56_/_0.12)] bg-white px-2.5 text-[13px] font-semibold text-[color:var(--fg)]",
+            "transition-colors motion-reduce:transition-none hover:bg-[rgb(16_32_56_/_0.03)]",
+            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4271B3] data-[state=open]:border-[#4271B3]"
           )}
           aria-label={t("controls.advancedOptions")}
+          title={t("controls.advancedOptions")}
           data-testid="expert-menu-trigger"
         >
           {/* Icône d'engrenage */}
           <svg
-            className="h-4 w-4 text-gray-600"
+            className="h-4 w-4 shrink-0 text-[color:var(--fg-muted)]"
             fill="none"
             stroke="currentColor"
             viewBox="0 0 24 24"
             strokeWidth={2}
+            aria-hidden="true"
           >
             <path
               strokeLinecap="round"
@@ -114,29 +114,27 @@ const ExpertMenu: React.FC<ExpertMenuProps> = ({
               d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
             />
           </svg>
-          <span className="hidden sm:inline">{t("controls.advancedOptions")}</span>
-          <span className="sm:hidden">{t("controls.advancedOptionsShort")}</span>
-          
+          {/* Libellé masqué quand la barre est étroite : l'engrenage suffit. */}
+          <span className="time-step-button-full">
+            {t("controls.advancedOptionsShort")}
+          </span>
+
           {/* Indicateur d'options actives */}
           {activeOptionsCount > 0 && (
-            <span className="ml-auto flex h-5 w-5 items-center justify-center rounded-full bg-[#4271B3] text-xs font-semibold text-white">
+            <span className="flex h-[18px] w-[18px] items-center justify-center rounded-full bg-[#4271B3] text-[11px] font-semibold text-white">
               {activeOptionsCount}
             </span>
           )}
-          
-          {/* Flèche */}
+
           <svg
-            className="h-4 w-4 text-gray-600"
+            className="h-3.5 w-3.5 shrink-0 text-[color:var(--fg-muted)]"
             fill="none"
             stroke="currentColor"
             viewBox="0 0 24 24"
             strokeWidth={2}
+            aria-hidden="true"
           >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="M19 9l-7 7-7-7"
-            />
+            <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
           </svg>
         </button>
       </DropdownMenuTrigger>
