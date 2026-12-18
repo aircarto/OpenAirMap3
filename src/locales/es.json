@@ -273,9 +273,9 @@
         "buttonAria": "Más información sobre los niveles de corrección",
         "title": "Niveles de corrección",
         "level1Title": "Corrección nivel 1",
-        "level1Body": "",
+        "level1Body": "A las mediciones del microsensor se les aplica una corrección lineal, determinada durante el periodo de intercomparación entre el microsensor y una estación de referencia.",
         "level2Title": "Corrección nivel 2",
-        "level2Body": ""
+        "level2Body": "La corrección de nivel 1 se complementa con un ajuste dinámico, calculado a partir de las mediciones de un par estación de referencia/microsensor. El coeficiente corrector se actualiza cada hora."
       },
       "sourceLabel": "Microsensor cualificado AtmoSud",
       "temporalEvolutionAtmoMicro": "Evolución temporal",

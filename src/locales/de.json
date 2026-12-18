@@ -273,9 +273,9 @@
         "buttonAria": "Mehr über die Korrekturstufen erfahren",
         "title": "Korrekturstufen",
         "level1Title": "Korrektur Stufe 1",
-        "level1Body": "",
+        "level1Body": "Auf die Messwerte des Mikrosensors wird eine lineare Korrektur angewendet, die während des Vergleichszeitraums zwischen dem Mikrosensor und einer Referenzstation ermittelt wurde.",
         "level2Title": "Korrektur Stufe 2",
-        "level2Body": ""
+        "level2Body": "Die Korrektur der Stufe 1 wird durch eine dynamische Anpassung ergänzt, die aus den Messwerten eines Paares aus Referenzstation und Mikrosensor berechnet wird. Der Korrekturkoeffizient wird stündlich aktualisiert."
       },
       "sourceLabel": "AtmoSud-qualifizierter Mikrosensor",
       "temporalEvolutionAtmoMicro": "Zeitliche Entwicklung",

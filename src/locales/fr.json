@@ -278,9 +278,9 @@
         "buttonAria": "En savoir plus sur les niveaux de correction",
         "title": "Niveaux de correction",
         "level1Title": "Correction niveau 1",
-        "level1Body": "",
+        "level1Body": "Une correction linéaire, déterminée lors de la période d'intercomparaison entre le microcapteur et une station de référence, est appliquée aux mesures du microcapteur.",
         "level2Title": "Correction niveau 2",
-        "level2Body": ""
+        "level2Body": "La correction de niveau 1 est complétée par un ajustement dynamique, calculé à partir des mesures d'un couple station de référence/microcapteur. Le coefficient correctif est actualisé toutes les heures."
       },
       "sourceLabel": "Microcapteur qualifié AtmoSud",
       "temporalEvolutionAtmoMicro": "Évolution temporelle",

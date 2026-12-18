@@ -273,9 +273,9 @@
         "buttonAria": "Learn more about correction levels",
         "title": "Correction levels",
         "level1Title": "Level 1 correction",
-        "level1Body": "",
+        "level1Body": "A linear correction, determined during a co-location period between the micro-sensor and a reference station, is applied to the micro-sensor's measurements.",
         "level2Title": "Level 2 correction",
-        "level2Body": ""
+        "level2Body": "The level 1 correction is supplemented by a dynamic adjustment, calculated from the measurements of a reference station/micro-sensor pair. The correction coefficient is updated every hour."
       },
       "sourceLabel": "AtmoSud qualified micro-sensor",
       "temporalEvolutionAtmoMicro": "Temporal evolution",
