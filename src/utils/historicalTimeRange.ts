@@ -365,6 +365,19 @@ export const formatTimeRangeSummary = (
     start = new Date(now.getTime() - hours * 60 * 60 * 1000);
   }
 
+  return formatDateRangeSummary(start, end, locale);
+};
+
+/**
+ * Intervalle de dates écrit en clair, dans la langue de l'interface. Les
+ * heures ne figurent que sur deux jours au plus : au-delà, elles encombrent
+ * sans rien apprendre.
+ */
+export const formatDateRangeSummary = (
+  start: Date,
+  end: Date,
+  locale: string
+): string => {
   const withTime = end.getTime() - start.getTime() <= 2 * 24 * 60 * 60 * 1000;
   const format = new Intl.DateTimeFormat(locale, {
     day: 'numeric',
