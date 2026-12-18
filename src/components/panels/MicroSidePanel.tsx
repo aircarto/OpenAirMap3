@@ -14,7 +14,13 @@ import { DataServiceFactory } from "../../services/DataServiceFactory";
 import { getSensorModelImage } from "../../constants/sensorModels";
 import PanelChartBlock from "../charts/PanelChartBlock";
 import ChartTimeControls from "../controls/ChartTimeControls";
-import { getMaxHistoryDays, getCustomRangeISO, type TimeRange } from "../../utils/historicalTimeRange";
+import { useChartTimeStepOptions } from "../controls/useChartTimeStepOptions";
+import {
+  adjustTimeRangeForTimeStep,
+  getMaxHistoryDays,
+  getCustomRangeISO,
+  type TimeRange,
+} from "../../utils/historicalTimeRange";
 import ExpertMenu from "../controls/ExpertMenu";
 import { cn } from "../../lib/utils";
 import { sources } from "../../constants/sources";
@@ -49,12 +55,6 @@ interface MicroSidePanelProps {
 }
 
 const MICRO_TIME_STEP_PRIORITY = ["heure", "quartHeure", "instantane"] as const;
-const MICRO_TIME_STEP_OPTIONS = [
-  { key: "instantane", labelKey: "timeStepScan", shortLabelKey: "timeStepScan" },
-  { key: "quartHeure", labelKey: "timeStep15min", shortLabelKey: "timeStep15min" },
-  { key: "heure", labelKey: "timeStep1h", shortLabelKey: "timeStep1h" },
-  { key: "jour", labelKey: "timeStep1j", shortLabelKey: "timeStep1j" },
-] as const;
 const ATMOMICRO_DISCOVER_URL =
   "https://www.atmosud.org/article/utiliser-mon-microcapteur-citoyen";
 
@@ -774,7 +774,7 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
 
     // Vérifier et ajuster la période si nécessaire selon le pas de temps actuel
     const { adjustedRange: validatedTimeRange, wasAdjusted } =
-      adjustTimeRangeIfNeeded(timeRange, currentTimeStep);
+      adjustTimeRangeForTimeStep(timeRange, currentTimeStep);
 
     // Si la période a été ajustée, afficher un message d'information
     let infoMessage: string | null = null;
@@ -843,94 +843,6 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
     });
   };
 
-  // Vérifier si un pas de temps est valide selon la période actuelle
-  const isTimeStepValidForCurrentRange = (timeStep: string): boolean => {
-    const maxDays = getMaxHistoryDays(timeStep);
-    if (!maxDays) return true; // Pas de limite, toujours valide
-
-    const timeRange = state.chartControls.timeRange;
-    let currentDays: number;
-
-    if (timeRange.type === "preset" && timeRange.preset) {
-      const presetDays = {
-        "3h": 0.125,
-        "24h": 1,
-        "7d": 7,
-        "30d": 30,
-      }[timeRange.preset];
-      currentDays = presetDays;
-    } else if (timeRange.type === "custom" && timeRange.custom) {
-      const startDate = new Date(timeRange.custom.startDate);
-      const endDate = new Date(timeRange.custom.endDate);
-      currentDays = Math.ceil(
-        (endDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24)
-      );
-    } else {
-      return true; // Pas de période définie, considérer comme valide
-    }
-
-    return currentDays <= maxDays;
-  };
-
-  // Ajuster automatiquement la période si elle dépasse la limite du pas de temps
-  const adjustTimeRangeIfNeeded = (
-    timeRange: TimeRange,
-    timeStep: string
-  ): { adjustedRange: TimeRange; wasAdjusted: boolean } => {
-    const maxDays = getMaxHistoryDays(timeStep);
-    if (!maxDays) return { adjustedRange: timeRange, wasAdjusted: false };
-
-    const now = new Date();
-    let adjustedRange = { ...timeRange };
-    let wasAdjusted = false;
-
-    if (timeRange.type === "preset" && timeRange.preset) {
-      const presetDays = {
-        "3h": 0.125,
-        "24h": 1,
-        "7d": 7,
-        "30d": 30,
-      }[timeRange.preset];
-
-      if (presetDays > maxDays) {
-        // Convertir en période personnalisée limitée
-        const maxStartDate = new Date(
-          now.getTime() - maxDays * 24 * 60 * 60 * 1000
-        );
-        adjustedRange = {
-          type: "custom",
-          custom: {
-            startDate: maxStartDate.toISOString().split("T")[0],
-            endDate: now.toISOString().split("T")[0],
-          },
-        };
-        wasAdjusted = true;
-      }
-    } else if (timeRange.type === "custom" && timeRange.custom) {
-      const startDate = new Date(timeRange.custom.startDate);
-      const endDate = new Date(timeRange.custom.endDate);
-      const daysDiff = Math.ceil(
-        (endDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24)
-      );
-
-      if (daysDiff > maxDays) {
-        const maxStartDate = new Date(
-          endDate.getTime() - maxDays * 24 * 60 * 60 * 1000
-        );
-        adjustedRange = {
-          type: "custom",
-          custom: {
-            startDate: maxStartDate.toISOString().split("T")[0],
-            endDate: timeRange.custom.endDate,
-          },
-        };
-        wasAdjusted = true;
-      }
-    }
-
-    return { adjustedRange, wasAdjusted };
-  };
-
   const handleTimeStepChange = (timeStep: string) => {
     if (isHistoricalLocked) {
       return;
@@ -950,7 +862,7 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
 
     // Ajuster la période si nécessaire
     const { adjustedRange: adjustedTimeRange, wasAdjusted } =
-      adjustTimeRangeIfNeeded(state.chartControls.timeRange, timeStep);
+      adjustTimeRangeForTimeStep(state.chartControls.timeRange, timeStep);
 
     // Si la période a été ajustée, afficher un message d'information
     let infoMessage: string | null = null;
@@ -1035,6 +947,17 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
       return `scan:${days}j`;
     }
   };
+
+  // Pas de temps proposés. Le Scan porte la cadence réelle du capteur quand
+  // elle est connue (ex. « scan 2min »).
+  const { timeStepOptions, timeStepHint } = useChartTimeStepOptions({
+    timeRange: state.chartControls.timeRange,
+    isTimeStepAvailable: isTimeStepSupportedByAtmoMicro,
+    labelOverride: (timeStep) =>
+      timeStep === "instantane" && sensorTimeStep !== null
+        ? { label: formatTimeStep(sensorTimeStep) }
+        : undefined,
+  });
 
   // Fonction pour rendre le contenu du panel
   const renderPanelContent = () => {
@@ -1426,83 +1349,8 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
                 timeStep={state.chartControls.timeStep}
                 onTimeStepChange={handleTimeStepChange}
                 disabled={isHistoricalLocked || chartControlsDisabled}
-                timeStepOptions={MICRO_TIME_STEP_OPTIONS.map(
-                  ({ key, labelKey, shortLabelKey }) => {
-                    const isDisabledByRange =
-                      !isTimeStepValidForCurrentRange(key);
-                    const isDisabledBySupport =
-                      !isTimeStepSupportedByAtmoMicro(key);
-                    const maxDays = getMaxHistoryDays(key);
-                    const label = t(`panels.stationSidePanel.${labelKey}`);
-                    const shortLabel = t(
-                      `panels.stationSidePanel.${shortLabelKey}`
-                    );
-                    // Le pas « instantané » porte la cadence réelle du capteur
-                    // quand elle est connue (ex. « scan 2min »).
-                    const displayLabel =
-                      key === "instantane" && sensorTimeStep !== null
-                        ? formatTimeStep(sensorTimeStep)
-                        : label;
-                    const displayShort =
-                      key === "instantane" && sensorTimeStep !== null
-                        ? formatTimeStep(sensorTimeStep)
-                        : shortLabel;
-
-                    let tooltip = displayLabel;
-                    if (isDisabledByRange && maxDays) {
-                      tooltip = t(
-                        "panels.stationSidePanel.timeStepRangeLimit",
-                        { maxDays }
-                      );
-                    } else if (isDisabledBySupport) {
-                      tooltip = t(
-                        "historical.timeStepNotSupported"
-                      );
-                    }
-
-                    return {
-                      key,
-                      label: displayLabel,
-                      shortLabel: displayShort,
-                      disabled: isDisabledByRange || isDisabledBySupport,
-                      title: tooltip,
-                    };
-                  }
-                )}
-                timeStepHint={(() => {
-                  const disabledByRange = MICRO_TIME_STEP_OPTIONS.filter(
-                    ({ key }) => !isTimeStepValidForCurrentRange(key)
-                  );
-
-                  if (disabledByRange.length === 0) return null;
-
-                  const timeStepLabels = disabledByRange
-                    .map(({ key, labelKey }) => {
-                      const maxDays = getMaxHistoryDays(key);
-                      if (!maxDays) return null;
-                      const daysText =
-                        maxDays === 60
-                          ? t("panels.comparisonSidePanel.twoMonths")
-                          : maxDays === 180
-                          ? t("panels.comparisonSidePanel.sixMonths")
-                          : t("panels.comparisonSidePanel.daysUnit", {
-                              count: maxDays,
-                            });
-                      return `${t(`panels.stationSidePanel.${labelKey}`)} (max: ${daysText})`;
-                    })
-                    .filter(Boolean);
-
-                  return (
-                    <div className="rounded-[var(--r-sm)] border border-amber-200 bg-amber-50 p-2">
-                      <p className="text-[11px] text-amber-700 sm:text-xs">
-                        {t(
-                          "panels.stationSidePanel.timeStepsDisabledByRange",
-                          { labels: timeStepLabels.join(", ") }
-                        )}
-                      </p>
-                    </div>
-                  );
-                })()}
+                timeStepOptions={timeStepOptions}
+                timeStepHint={timeStepHint}
               />
             </>
           )}

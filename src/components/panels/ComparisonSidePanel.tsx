@@ -12,8 +12,9 @@ import type { AtmoMicroService } from "../../services/AtmoMicroService";
 import { DataServiceFactory } from "../../services/DataServiceFactory";
 import PanelChartBlock from "../charts/PanelChartBlock";
 import ChartTimeControls from "../controls/ChartTimeControls";
+import { useChartTimeStepOptions } from "../controls/useChartTimeStepOptions";
 import {
-  getMaxHistoryDays,
+  adjustTimeRangeForTimeStep,
   isoRangeToCustomTimeRange,
   type TimeRange,
 } from "../../utils/historicalTimeRange";
@@ -360,99 +361,13 @@ const ComparisonSidePanel: React.FC<ComparisonSidePanelProps> = ({
     );
   };
 
-  // Vérifier si un pas de temps est valide selon la période actuelle
-  const isTimeStepValidForCurrentRange = (timeStep: string): boolean => {
-    const maxDays = getMaxHistoryDays(timeStep);
-    if (!maxDays) return true; // Pas de limite, toujours valide
-
-    const timeRange = comparisonState.timeRange;
-    let currentDays: number;
-
-    if (timeRange.type === "preset" && timeRange.preset) {
-      const presetDays = {
-        "3h": 0.125,
-        "24h": 1,
-        "7d": 7,
-        "30d": 30,
-      }[timeRange.preset];
-      currentDays = presetDays;
-    } else if (timeRange.type === "custom" && timeRange.custom) {
-      const startDate = new Date(timeRange.custom.startDate);
-      const endDate = new Date(timeRange.custom.endDate);
-      currentDays = Math.ceil(
-        (endDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24)
-      );
-    } else {
-      return true; // Pas de période définie, considérer comme valide
-    }
-
-    return currentDays <= maxDays;
-  };
-
-  // Ajuster automatiquement la période si elle dépasse la limite du pas de temps
-  const adjustTimeRangeIfNeeded = (
-    timeRange: TimeRange,
-    timeStep: string
-  ): { adjustedRange: TimeRange; wasAdjusted: boolean } => {
-    const maxDays = getMaxHistoryDays(timeStep);
-    if (!maxDays) return { adjustedRange: timeRange, wasAdjusted: false };
-
-    const now = new Date();
-    let adjustedRange = { ...timeRange };
-
-    if (timeRange.type === "preset" && timeRange.preset) {
-      const presetDays = {
-        "3h": 0.125,
-        "24h": 1,
-        "7d": 7,
-        "30d": 30,
-      }[timeRange.preset];
-
-      if (presetDays && presetDays > maxDays) {
-        // Ajuster vers une période custom limitée
-        const maxStartDate = new Date(now);
-        maxStartDate.setDate(maxStartDate.getDate() - maxDays);
-        adjustedRange = {
-          type: "custom",
-          custom: {
-            startDate: maxStartDate.toISOString().split("T")[0],
-            endDate: now.toISOString().split("T")[0],
-          },
-        };
-        return { adjustedRange, wasAdjusted: true };
-      }
-    } else if (timeRange.type === "custom" && timeRange.custom) {
-      const startDate = new Date(timeRange.custom.startDate);
-      const endDate = new Date(timeRange.custom.endDate);
-      const daysDiff = Math.ceil(
-        (endDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24)
-      );
-
-      if (daysDiff > maxDays) {
-        // Ajuster la date de début pour respecter la limite
-        const maxStartDate = new Date(endDate);
-        maxStartDate.setDate(maxStartDate.getDate() - maxDays);
-        adjustedRange = {
-          type: "custom",
-          custom: {
-            startDate: maxStartDate.toISOString().split("T")[0],
-            endDate: timeRange.custom.endDate,
-          },
-        };
-        return { adjustedRange, wasAdjusted: true };
-      }
-    }
-
-    return { adjustedRange, wasAdjusted: false };
-  };
-
   const handleTimeRangeChange = (timeRange: TimeRange) => {
     if (isHistoricalLocked) {
       return;
     }
 
     // Vérifier et ajuster la période si nécessaire selon le pas de temps actuel
-    const { adjustedRange: validatedTimeRange } = adjustTimeRangeIfNeeded(
+    const { adjustedRange: validatedTimeRange } = adjustTimeRangeForTimeStep(
       timeRange,
       comparisonState.timeStep
     );
@@ -558,7 +473,7 @@ const ComparisonSidePanel: React.FC<ComparisonSidePanelProps> = ({
     }
 
     // Ajuster la période si nécessaire
-    const { adjustedRange: adjustedTimeRange } = adjustTimeRangeIfNeeded(
+    const { adjustedRange: adjustedTimeRange } = adjustTimeRangeForTimeStep(
       comparisonState.timeRange,
       timeStep
     );
@@ -585,7 +500,7 @@ const ComparisonSidePanel: React.FC<ComparisonSidePanelProps> = ({
     if (!isTimeStepSupportedByComparedStations(currentTimeStep)) {
       const fallbackTimeStep = getComparisonFallbackTimeStep();
       if (fallbackTimeStep !== currentTimeStep) {
-        const { adjustedRange: adjustedTimeRange } = adjustTimeRangeIfNeeded(
+        const { adjustedRange: adjustedTimeRange } = adjustTimeRangeForTimeStep(
           comparisonState.timeRange,
           fallbackTimeStep
         );
@@ -606,6 +521,12 @@ const ComparisonSidePanel: React.FC<ComparisonSidePanelProps> = ({
     isTimeStepSupportedByComparedStations,
     onLoadComparisonData,
   ]);
+
+  // Pas de temps proposés : ceux que toutes les stations comparées fournissent.
+  const { timeStepOptions, timeStepHint } = useChartTimeStepOptions({
+    timeRange: comparisonState.timeRange,
+    isTimeStepAvailable: isTimeStepSupportedByComparedStations,
+  });
 
   // Fonction pour rendre le contenu du panel
   const renderPanelContent = () => {
@@ -1025,80 +946,8 @@ const ComparisonSidePanel: React.FC<ComparisonSidePanelProps> = ({
                 timeStep={comparisonState.timeStep}
                 onTimeStepChange={handleTimeStepChange}
                 disabled={isHistoricalLocked || chartControlsDisabled}
-                timeStepOptions={COMPARISON_TIME_STEP_OPTIONS.map(
-                  ({ key, labelKey }) => {
-                    const isDisabledByRange =
-                      !isTimeStepValidForCurrentRange(key);
-                    const isDisabledBySupport =
-                      !isTimeStepSupportedByComparedStations(key);
-                    const maxDays = getMaxHistoryDays(key);
-                    const label = t(`panels.comparisonSidePanel.${labelKey}`);
-
-                    let title = label;
-                    if (isDisabledByRange && maxDays) {
-                      title = t(
-                        "panels.stationSidePanel.timeStepRangeLimit",
-                        { maxDays }
-                      );
-                    } else if (isDisabledBySupport) {
-                      title = t(
-                        "historical.timeStepNotSupported"
-                      );
-                    }
-
-                    return {
-                      key,
-                      label,
-                      disabled: isDisabledByRange || isDisabledBySupport,
-                      title,
-                    };
-                  }
-                )}
-                timeStepHint={(() => {
-                  const disabledByRange = COMPARISON_TIME_STEP_OPTIONS.filter(
-                    ({ key }) => !isTimeStepValidForCurrentRange(key)
-                  );
-
-                  if (disabledByRange.length === 0) return null;
-
-                  const timeStepLabels = disabledByRange
-                    .map(({ key, labelKey }) => {
-                      const maxDays = getMaxHistoryDays(key);
-                      if (!maxDays) return null;
-                      const daysText =
-                        maxDays === 60
-                          ? t("panels.comparisonSidePanel.twoMonths")
-                          : maxDays === 180
-                          ? t("panels.comparisonSidePanel.sixMonths")
-                          : t("panels.comparisonSidePanel.daysUnit", {
-                              count: maxDays,
-                            });
-                      return `${t(
-                        `panels.comparisonSidePanel.${labelKey}`
-                      )} (max ${daysText})`;
-                    })
-                    .filter(Boolean);
-
-                  return (
-                    <div className="rounded-[var(--r-sm)] border border-amber-200 bg-amber-50 p-2">
-                      <p className="text-[11px] text-amber-700 sm:text-xs">
-                        <span className="font-medium">
-                          {t("panels.comparisonSidePanel.limitationLabel")}
-                        </span>{" "}
-                        {t(
-                          "panels.stationSidePanel.timeStepsDisabledByRange",
-                          {
-                            labels: timeStepLabels.join(
-                              t(
-                                "panels.comparisonSidePanel.timeStepLabelsSeparator"
-                              )
-                            ),
-                          }
-                        )}
-                      </p>
-                    </div>
-                  );
-                })()}
+                timeStepOptions={timeStepOptions}
+                timeStepHint={timeStepHint}
               />
             </>
           )}
