@@ -25,34 +25,68 @@ describe("ChartThresholdLegend", () => {
     expect(screen.getByText("Bon")).toBeInTheDocument();
   });
 
-  it("reste masquée si les polluants n'ont pas les mêmes seuils", () => {
-    const { container } = renderLegend(
+  it("dit pourquoi il n'y a pas de seuils quand les polluants n'ont pas la même échelle", () => {
+    renderLegend(
       <ChartThresholdLegend
         selectedPollutants={["pm25", "pm10"]}
         source="atmoRef"
       />
     );
-    expect(container).toBeEmptyDOMElement();
+    expect(screen.queryByTestId("chart-threshold-legend")).toBeNull();
+    expect(screen.getByTestId("chart-thresholds-mismatch")).toHaveTextContent(
+      i18n.t("chart.thresholds.mismatch")
+    );
   });
 
-  it("reste masquée en mode daltonien et sans données", () => {
-    const { rerender, container } = renderLegend(
+  it("garde l'échelle pour des polluants aux mêmes seuils (PM1 et PM2.5)", () => {
+    renderLegend(
+      <ChartThresholdLegend
+        selectedPollutants={["pm1", "pm25"]}
+        source="atmoMicro"
+      />
+    );
+    expect(screen.getByTestId("chart-threshold-legend")).toBeInTheDocument();
+    expect(screen.queryByTestId("chart-thresholds-mismatch")).toBeNull();
+  });
+
+  it("porte le réglage du fond coloré, et reste affichée fond masqué", () => {
+    const changes: boolean[] = [];
+    const { rerender } = renderLegend(
       <ChartThresholdLegend
         selectedPollutants={["pm25"]}
         source="atmoRef"
-        hidden
+        backgroundShown
+        onBackgroundShownChange={(shown) => changes.push(shown)}
       />
     );
-    expect(container).toBeEmptyDOMElement();
+    const toggle = screen.getByRole("switch", {
+      name: i18n.t("chart.thresholds.background"),
+    });
+    expect(toggle).toHaveAttribute("aria-checked", "true");
+    toggle.click();
+    expect(changes).toEqual([false]);
 
     rerender(
       <I18nextProvider i18n={i18n}>
         <ChartThresholdLegend
           selectedPollutants={["pm25"]}
           source="atmoRef"
-          hasData={false}
+          backgroundShown={false}
+          onBackgroundShownChange={() => {}}
         />
       </I18nextProvider>
+    );
+    expect(screen.getByTestId("chart-threshold-legend")).toBeInTheDocument();
+    expect(screen.getByRole("switch")).toHaveAttribute("aria-checked", "false");
+  });
+
+  it("reste masquée sans données", () => {
+    const { container } = renderLegend(
+      <ChartThresholdLegend
+        selectedPollutants={["pm25"]}
+        source="atmoRef"
+        hasData={false}
+      />
     );
     expect(container).toBeEmptyDOMElement();
   });

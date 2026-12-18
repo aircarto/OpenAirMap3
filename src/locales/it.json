@@ -80,7 +80,20 @@
       "timeStepAdapted": "«{{from}}» copre al massimo {{max}} giorni: visualizzazione in «{{to}}».",
       "timeRangeShortened": "«{{step}}» copre al massimo {{max}} giorni: periodo ridotto a {{max}} giorni.",
       "undo": "Annulla",
-      "dismiss": "Chiudi il messaggio"
+      "dismiss": "Chiudi il messaggio",
+      "switchedToHourlyForModeling": "La modellizzazione AZUR esiste solo in valori orari: visualizzazione in «Orari»."
+    },
+    "pollutants": {
+      "atLeastOne": "Mantieni almeno un inquinante visualizzato."
+    },
+    "historicalBanner": {
+      "message": "Periodo e valori seguono la barra storica.",
+      "goLive": "Torna alla diretta"
+    },
+    "thresholds": {
+      "background": "Sfondo colorato delle soglie",
+      "backgroundDescription": "Disattivalo se distingui male i colori: le curve vengono mostrate su sfondo bianco.",
+      "mismatch": "Soglie di qualità non mostrate: gli inquinanti scelti non hanno la stessa scala."
     }
   },
   "controls": {
@@ -122,17 +135,21 @@
     "advancedOptionsShort": "Opzioni",
     "modelingAzur": "Modellizzazione AZUR",
     "modelingAzurDescription": "Mostra le previsioni di modellizzazione sul grafico",
-    "rawData": "Dati grezzi",
-    "rawDataDescription": "Mostra i dati non corretti sul grafico",
-    "correctionLevels": "Dettaglio livelli di correzione",
-    "correctionLevelsDescription": "Sovrappone grezzo, correzione livello 1 e correzione livello 2 sul grafico",
-    "thresholdBackgroundDisabled": "Nascondi lo sfondo colorato delle soglie",
-    "thresholdBackgroundDisabledDescription": "Utile se distingui male i colori: le curve appaiono su sfondo bianco",
     "specialSourcesActive": "Almeno una fonte attiva",
     "visibleOnMap": "Visibile sulla mappa",
     "hiddenOnMap": "Nascosto sulla mappa",
     "active": "Attivo",
-    "inactive": "Inattivo"
+    "inactive": "Inattivo",
+    "correction": {
+      "label": "Correzione",
+      "corrected": "Corretti",
+      "correctedDescription": "Valori del sensore corretti rispetto a una stazione di riferimento (predefinito)",
+      "raw": "Corretti + grezzi",
+      "rawDescription": "Aggiunge i valori del sensore prima della correzione",
+      "levels": "Dettaglio delle correzioni",
+      "levelsDescription": "Sovrappone grezzo, correzione di livello 1 e di livello 2"
+    },
+    "modelingSwitchesToHourly": "Passa il grafico ai valori orari"
   },
   "historical": {
     "periodLabel": "Periodo",
@@ -245,10 +262,6 @@
       "pollutantsDisplayed": "Inquinanti visualizzati",
       "selectedCount": "{{count}} selezionato",
       "selectedCount_other": "{{count}} selezionati",
-      "atLeastOnePollutant": "Almeno un inquinante deve rimanere selezionato",
-      "pollutantNotAvailable": "Questo inquinante non è disponibile per questa stazione",
-      "notAvailable": "Non disponibile",
-      "modelingOnlyHourly": "Disponibile solo per il passo temporale orario",
       "historicalDataLoadError": "Errore nel caricamento dei dati storici"
     },
     "downloadChart": "Scarica il grafico",
@@ -515,7 +528,6 @@
       "sourceOther": "Altra fonte",
       "dataComparisonTitle": "Confronto dati",
       "pollutantCompared": "Inquinante confrontato",
-      "rawData": "Dati grezzi",
       "scanModeTitle": "Modalità Scan – Risoluzioni temporali variabili",
       "scanModeDescription": "Ogni fonte mostra la sua risoluzione reale: stazioni di riferimento ogni 15 min, microsensori tra 1 e 5 min a seconda del sensore. Le differenze di densità dei punti sono normali.",
       "loadError": "Impossibile caricare i dati di confronto. Cambia periodo o inquinante per riprovare.",

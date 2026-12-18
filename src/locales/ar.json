@@ -80,7 +80,20 @@
       "timeStepAdapted": "«{{from}}» يغطي {{max}} يومًا كحد أقصى: تم التحويل إلى «{{to}}».",
       "timeRangeShortened": "«{{step}}» يغطي {{max}} يومًا كحد أقصى: تم تقصير الفترة إلى {{max}} يومًا.",
       "undo": "تراجع",
-      "dismiss": "إغلاق الرسالة"
+      "dismiss": "إغلاق الرسالة",
+      "switchedToHourlyForModeling": "نمذجة AZUR متاحة بالقيم الساعية فقط: تم التحويل إلى «ساعية»."
+    },
+    "pollutants": {
+      "atLeastOne": "أبقِ ملوثًا واحدًا على الأقل معروضًا."
+    },
+    "historicalBanner": {
+      "message": "الفترة والقيم تتبع الشريط الزمني التاريخي.",
+      "goLive": "العودة إلى البث المباشر"
+    },
+    "thresholds": {
+      "background": "خلفية ملونة للعتبات",
+      "backgroundDescription": "عطّلها إذا كنت تجد صعوبة في التمييز بين الألوان: تُعرض المنحنيات على خلفية بيضاء.",
+      "mismatch": "عتبات الجودة غير معروضة: الملوثات المختارة ليس لها المقياس نفسه."
     }
   },
   "controls": {
@@ -122,17 +135,21 @@
     "advancedOptionsShort": "خيارات",
     "modelingAzur": "نموذج AZUR",
     "modelingAzurDescription": "عرض توقعات النمذجة على الرسم البياني",
-    "rawData": "البيانات الخام",
-    "rawDataDescription": "عرض البيانات غير المصححة على الرسم البياني",
-    "correctionLevels": "تفاصيل مستويات التصحيح",
-    "correctionLevelsDescription": "عرض الخام وتصحيح المستوى 1 وتصحيح المستوى 2 على الرسم البياني",
-    "thresholdBackgroundDisabled": "إخفاء الخلفية الملونة للعتبات",
-    "thresholdBackgroundDisabledDescription": "مفيد إذا كان التمييز بين الألوان صعبًا: تظهر المنحنيات على خلفية بيضاء",
     "specialSourcesActive": "مصدر واحد نشط على الأقل",
     "visibleOnMap": "مرئي على الخريطة",
     "hiddenOnMap": "مخفي على الخريطة",
     "active": "نشط",
-    "inactive": "غير نشط"
+    "inactive": "غير نشط",
+    "correction": {
+      "label": "التصحيح",
+      "corrected": "مصحَّحة",
+      "correctedDescription": "قيم المستشعر مصحَّحة بالاستناد إلى محطة مرجعية (افتراضي)",
+      "raw": "مصحَّحة + خام",
+      "rawDescription": "يضيف قيم المستشعر قبل التصحيح",
+      "levels": "تفاصيل التصحيحات",
+      "levelsDescription": "يعرض الخام وتصحيح المستوى 1 وتصحيح المستوى 2 معًا"
+    },
+    "modelingSwitchesToHourly": "يحوّل الرسم البياني إلى القيم الساعية"
   },
   "historical": {
     "periodLabel": "الفترة",
@@ -245,10 +262,6 @@
       "pollutantsDisplayed": "الملوثات المعروضة",
       "selectedCount": "{{count}} محدد",
       "selectedCount_other": "{{count}} محدد",
-      "atLeastOnePollutant": "يجب أن يبقى ملوث واحد على الأقل محدداً",
-      "pollutantNotAvailable": "هذا الملوث غير متاح لهذه المحطة",
-      "notAvailable": "غير متاح",
-      "modelingOnlyHourly": "متاح فقط للخطوة الساعية",
       "historicalDataLoadError": "خطأ في تحميل البيانات التاريخية"
     },
     "downloadChart": "تنزيل الرسم البياني",
@@ -515,7 +528,6 @@
       "sourceOther": "مصدر آخر",
       "dataComparisonTitle": "مقارنة البيانات",
       "pollutantCompared": "الملوث المقارن",
-      "rawData": "البيانات الخام",
       "scanModeTitle": "وضع المسح – دقات زمنية متغيرة",
       "scanModeDescription": "كل مصدر يعرض دقته الفعلية: المحطات المرجعية كل 15 دقيقة، المقاييس المصغرة بين 1 و5 دقائق حسب المقياس. الاختلافات في كثافة النقاط طبيعية.",
       "loadError": "تعذّر تحميل بيانات المقارنة. غيّر الفترة أو الملوّث لإعادة المحاولة.",

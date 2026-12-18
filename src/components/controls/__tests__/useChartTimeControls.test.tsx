@@ -35,8 +35,9 @@ const setup = (
     ({ selection }: { selection: ChartTimeSelection }) =>
       useChartTimeControls({
         ...selection,
-        onApply: (next) => {
-          onApply(next);
+        onApply: (next, options) => {
+          if (options) onApply(next, options);
+          else onApply(next);
           hook.rerender({ selection: next });
         },
         ...params,
@@ -235,5 +236,25 @@ describe("useChartTimeControls", () => {
     );
     act(() => hook.result.current.onTimeStepChange("jour"));
     expect(onApply).not.toHaveBeenCalled();
+  });
+
+  it("une option qui exige l'horaire y fait passer, avec son message et Annuler", () => {
+    const { hook, onApply } = setup({ timeRange: WEEK, timeStep: "quartHeure" });
+    act(() =>
+      hook.result.current.switchTimeStep("heure", "modélisation : horaire", {
+        loadModeling: true,
+      })
+    );
+    expect(onApply).toHaveBeenLastCalledWith(
+      { timeRange: WEEK, timeStep: "heure" },
+      { loadModeling: true }
+    );
+    expect(hook.result.current.notice?.message).toBe("modélisation : horaire");
+
+    act(() => hook.result.current.notice!.onUndo());
+    expect(onApply).toHaveBeenLastCalledWith({
+      timeRange: WEEK,
+      timeStep: "quartHeure",
+    });
   });
 });

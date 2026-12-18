@@ -80,7 +80,20 @@
       "timeStepAdapted": "“{{from}}” covers {{max}} days at most: switched to “{{to}}”.",
       "timeRangeShortened": "“{{step}}” covers {{max}} days at most: period shortened to {{max}} days.",
       "undo": "Undo",
-      "dismiss": "Dismiss message"
+      "dismiss": "Dismiss message",
+      "switchedToHourlyForModeling": "AZUR modelling only exists as hourly values: switched to “Hourly”."
+    },
+    "pollutants": {
+      "atLeastOne": "Keep at least one pollutant displayed."
+    },
+    "historicalBanner": {
+      "message": "Period and values follow the history timeline.",
+      "goLive": "Back to live"
+    },
+    "thresholds": {
+      "background": "Threshold colour bands",
+      "backgroundDescription": "Turn off if you have trouble telling colours apart: curves are then shown on a white background.",
+      "mismatch": "Air quality thresholds not shown: the selected pollutants do not share the same scale."
     }
   },
   "controls": {
@@ -122,17 +135,21 @@
     "advancedOptionsShort": "Options",
     "modelingAzur": "AZUR modeling",
     "modelingAzurDescription": "Show modeling forecasts on the chart",
-    "rawData": "Raw data",
-    "rawDataDescription": "Show uncorrected data on the chart",
-    "correctionLevels": "Correction level detail",
-    "correctionLevelsDescription": "Overlay raw, level 1 and level 2 corrections on the chart",
-    "thresholdBackgroundDisabled": "Hide colored threshold background",
-    "thresholdBackgroundDisabledDescription": "Useful if colors are hard to tell apart: curves are shown on a white background",
     "specialSourcesActive": "At least one active source",
     "visibleOnMap": "Visible on the map",
     "hiddenOnMap": "Hidden on the map",
     "active": "On",
-    "inactive": "Off"
+    "inactive": "Off",
+    "correction": {
+      "label": "Correction",
+      "corrected": "Corrected",
+      "correctedDescription": "Sensor values corrected against a reference station (default)",
+      "raw": "Corrected + raw",
+      "rawDescription": "Adds the sensor values before correction",
+      "levels": "Correction details",
+      "levelsDescription": "Overlays raw, level 1 and level 2 corrections"
+    },
+    "modelingSwitchesToHourly": "Switches the chart to hourly values"
   },
   "historical": {
     "periodLabel": "Period",
@@ -245,10 +262,6 @@
       "pollutantsDisplayed": "Displayed pollutants",
       "selectedCount": "{{count}} selected",
       "selectedCount_other": "{{count}} selected",
-      "atLeastOnePollutant": "At least one pollutant must remain selected",
-      "pollutantNotAvailable": "This pollutant is not available for this station",
-      "notAvailable": "Not available",
-      "modelingOnlyHourly": "Available only for hourly time step",
       "historicalDataLoadError": "Error loading historical data"
     },
     "downloadChart": "Download chart",
@@ -516,7 +529,6 @@
       "sourceOther": "Other source",
       "dataComparisonTitle": "Data comparison",
       "pollutantCompared": "Compared pollutant",
-      "rawData": "Raw data",
       "scanModeTitle": "Scan mode – Variable temporal resolutions",
       "scanModeDescription": "Each source displays its actual resolution: reference stations every 15 min, microsensors between 1 and 5 min depending on the sensor. Differences in point density are normal.",
       "loadError": "Unable to load comparison data. Change the period or pollutant to try again.",

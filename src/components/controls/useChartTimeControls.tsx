@@ -32,6 +32,12 @@ export interface ChartTimeNotice {
   onDismiss: () => void;
 }
 
+/** Précisions transmises telles quelles à `onApply`. */
+export interface ChartTimeApplyOptions {
+  /** Charger aussi la modélisation AZUR (elle vient d'être activée). */
+  loadModeling?: boolean;
+}
+
 interface ChartTimeStepLabel {
   label: string;
   shortLabel?: string;
@@ -42,7 +48,10 @@ export interface UseChartTimeControlsParams extends ChartTimeSelection {
    * Applique une sélection : mise à jour de l'état du panneau et chargement
    * des données. Appelée avec une sélection toujours cohérente.
    */
-  onApply: (selection: ChartTimeSelection) => void;
+  onApply: (
+    selection: ChartTimeSelection,
+    options?: ChartTimeApplyOptions
+  ) => void;
   /** Mode historique : la frise pilote la période, les choix sont ignorés. */
   locked?: boolean;
   /** Pas que la source ne propose jamais : ils ne sont pas affichés. */
@@ -134,19 +143,21 @@ export const useChartTimeControls = ({
 
   const apply = (
     resolution: TimeControlsResolution,
-    previous: ChartTimeSelection
+    previous: ChartTimeSelection,
+    reason?: { message: string; options?: ChartTimeApplyOptions }
   ) => {
     const next = { timeRange: resolution.timeRange, timeStep: resolution.timeStep };
     appliedRef.current = next;
 
-    let message: string | null = null;
-    if (resolution.adapted === 'timeStep') {
+    // Changement demandé par une autre option : son propre message suffit.
+    let message: string | null = reason?.message ?? null;
+    if (!reason && resolution.adapted === 'timeStep') {
       message = t('chart.timeControls.timeStepAdapted', {
         from: getLabel(previous.timeStep as ChartTimeStepKey).label,
         to: getLabel(resolution.timeStep as ChartTimeStepKey).label,
         max: getMaxHistoryDays(previous.timeStep),
       });
-    } else if (resolution.adapted === 'timeRange') {
+    } else if (!reason && resolution.adapted === 'timeRange') {
       message = t('chart.timeControls.timeRangeShortened', {
         step: getLabel(resolution.timeStep as ChartTimeStepKey).label,
         max: getMaxHistoryDays(resolution.timeStep),
@@ -155,7 +166,7 @@ export const useChartTimeControls = ({
     // Le choix de l'utilisateur est respecté : seul le réglage adapté mérite
     // un message. Un choix sans adaptation efface le message précédent.
     setNotice(message ? { message, previous } : null);
-    onApply(next);
+    onApply(next, reason?.options);
   };
 
   const onTimeRangeChange = (nextRange: TimeRange) => {
@@ -172,6 +183,24 @@ export const useChartTimeControls = ({
     if (!availableSteps.includes(nextStep as ChartTimeStepKey)) return;
     const previous = { timeRange, timeStep };
     apply(resolveTimeStepChoice(timeRange, nextStep), previous);
+  };
+
+  /**
+   * Une autre option a besoin d'un pas précis (la modélisation AZUR n'existe
+   * qu'en valeurs horaires) : on y passe, avec un message et Annuler, comme
+   * pour un conflit entre période et valeurs.
+   */
+  const switchTimeStep = (
+    nextStep: ChartTimeStepKey,
+    message: string,
+    options?: ChartTimeApplyOptions
+  ) => {
+    if (locked) return;
+    const previous = { timeRange, timeStep };
+    apply(resolveTimeStepChoice(timeRange, nextStep), previous, {
+      message,
+      options,
+    });
   };
 
   const dismissNotice = useCallback(() => setNotice(null), []);
@@ -191,6 +220,7 @@ export const useChartTimeControls = ({
     timeStepOptions,
     onTimeRangeChange,
     onTimeStepChange,
+    switchTimeStep,
     notice: chartTimeNotice,
   };
 };
