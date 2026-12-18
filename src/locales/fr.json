@@ -122,6 +122,10 @@
       "zoomIn": "Zoomer",
       "zoomOut": "Dézoomer",
       "reset": "Tout afficher"
+    },
+    "session": {
+      "label": "Session",
+      "sensorGroup": "Capteur {{sensorId}}"
     }
   },
   "controls": {
@@ -480,16 +484,10 @@
       "chartFocusAnnouncement": "Graphique : session {{sessionId}}"
     },
     "mobileAirDetail": {
-      "pollutantsDisplayed": "Polluants affichés ({{count}})",
-      "sessionsAvailable": "Sessions disponibles ({{count}})",
       "sessionLabel": "Session {{sessionId}}",
-      "currentBadge": "Actuelle",
       "pointsCount": "{{count}} points",
       "pointsCount_other": "{{count}} points",
       "temporalEvolution": "Évolution temporelle",
-      "pollutantNotSupported": "Polluant non supporté",
-      "pollutantsCannotBeDisplayed": "Les polluants sélectionnés ne peuvent pas être affichés.",
-      "onlyPmSupported": "Seuls PM₁, PM₂.₅ et PM₁₀ sont supportés par MobileAir.",
       "concentration": "Concentration",
       "highlightedPoint": "Point mis en surbrillance",
       "timeLabel": "Heure:",
@@ -511,7 +509,8 @@
       "showPhoto": "Voir la photo",
       "hidePhoto": "Masquer la photo",
       "photoAlt": "Photo du signalement",
-      "modeLabel": "Mode :"
+      "modeLabel": "Mode :",
+      "pollutantNotMeasured": "La carte affiche {{pollutant}}, que MobileAir ne mesure pas : seules les particules (PM₁, PM₂.₅, PM₁₀) sont disponibles."
     },
     "purpleAirSidePanel": {
       "sensorLabel": "Capteur PurpleAir #{{id}}",

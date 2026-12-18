@@ -122,6 +122,10 @@
       "zoomIn": "Zoom in",
       "zoomOut": "Zoom out",
       "reset": "Show all"
+    },
+    "session": {
+      "label": "Session",
+      "sensorGroup": "Sensor {{sensorId}}"
     }
   },
   "controls": {
@@ -475,16 +479,10 @@
       "chartFocusAnnouncement": "Chart: session {{sessionId}}"
     },
     "mobileAirDetail": {
-      "pollutantsDisplayed": "Pollutants displayed ({{count}})",
-      "sessionsAvailable": "Available sessions ({{count}})",
       "sessionLabel": "Session {{sessionId}}",
-      "currentBadge": "Current",
       "pointsCount": "{{count}} point",
       "pointsCount_other": "{{count}} points",
       "temporalEvolution": "Temporal evolution",
-      "pollutantNotSupported": "Pollutant not supported",
-      "pollutantsCannotBeDisplayed": "Selected pollutants cannot be displayed.",
-      "onlyPmSupported": "Only PM₁, PM₂.₅ and PM₁₀ are supported by MobileAir.",
       "concentration": "Concentration",
       "highlightedPoint": "Highlighted point",
       "timeLabel": "Time:",
@@ -506,7 +504,8 @@
       "showPhoto": "Show photo",
       "hidePhoto": "Hide photo",
       "photoAlt": "Report photo",
-      "modeLabel": "Mode:"
+      "modeLabel": "Mode:",
+      "pollutantNotMeasured": "The map shows {{pollutant}}, which MobileAir does not measure: only particulate matter (PM₁, PM₂.₅, PM₁₀) is available."
     },
     "purpleAirSidePanel": {
       "sensorLabel": "PurpleAir sensor #{{id}}",

@@ -122,6 +122,10 @@
       "zoomIn": "تكبير",
       "zoomOut": "تصغير",
       "reset": "عرض الكل"
+    },
+    "session": {
+      "label": "الجلسة",
+      "sensorGroup": "المستشعر {{sensorId}}"
     }
   },
   "controls": {
@@ -475,16 +479,10 @@
       "chartFocusAnnouncement": "الرسم البياني: الجلسة {{sessionId}}"
     },
     "mobileAirDetail": {
-      "pollutantsDisplayed": "الملوثات المعروضة ({{count}})",
-      "sessionsAvailable": "الجلسات المتاحة ({{count}})",
       "sessionLabel": "الجلسة {{sessionId}}",
-      "currentBadge": "الحالية",
       "pointsCount": "{{count}} نقطة",
       "pointsCount_other": "{{count}} نقاط",
       "temporalEvolution": "التطور الزمني",
-      "pollutantNotSupported": "الملوث غير مدعوم",
-      "pollutantsCannotBeDisplayed": "الملوثات المحددة لا يمكن عرضها.",
-      "onlyPmSupported": "فقط PM₁ وPM₂.₅ وPM₁₀ مدعومة من MobileAir.",
       "concentration": "التركيز",
       "highlightedPoint": "النقطة المميزة",
       "timeLabel": "الوقت:",
@@ -506,7 +504,8 @@
       "showPhoto": "Show photo",
       "hidePhoto": "Hide photo",
       "photoAlt": "Report photo",
-      "modeLabel": "Mode:"
+      "modeLabel": "Mode:",
+      "pollutantNotMeasured": "تعرض الخريطة {{pollutant}}، وهو ما لا يقيسه MobileAir: الجسيمات فقط (PM₁ وPM₂.₅ وPM₁₀) متاحة."
     },
     "purpleAirSidePanel": {
       "sensorLabel": "مقياس PurpleAir #{{id}}",
