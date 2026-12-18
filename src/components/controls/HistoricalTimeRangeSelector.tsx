@@ -10,7 +10,7 @@ import { useTranslation } from "react-i18next";
 import { ToggleGroup, ToggleGroupItem } from "../ui/button-group";
 import { cn } from "../../lib/utils";
 import type { TimeRange } from "../../utils/historicalTimeRange";
-import { getMaxHistoryDays } from "../../utils/historicalTimeRange";
+import { getMaxHistoryDays, PRESET_DAYS } from "../../utils/historicalTimeRange";
 import { toLocalDateInput } from "../../utils/dateUtils";
 import {
   chartSegmentGroupClass,
@@ -52,20 +52,6 @@ const getDaysDifference = (startDate: string, endDate: string): number => {
   const end = new Date(endDate);
   const diffTime = Math.abs(end.getTime() - start.getTime());
   return Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-};
-
-// Fonction pour calculer le nombre de jours pour un preset
-const getPresetDays = (preset: "3h" | "24h" | "7d" | "30d"): number => {
-  switch (preset) {
-    case "3h":
-      return 0.125; // ~0.125 jour
-    case "24h":
-      return 1;
-    case "7d":
-      return 7;
-    case "30d":
-      return 30;
-  }
 };
 
 const HistoricalTimeRangeSelector: React.FC<
@@ -176,7 +162,7 @@ const HistoricalTimeRangeSelector: React.FC<
 
     // Vérifier la période actuelle
     if (timeRange.type === "preset" && timeRange.preset) {
-      const presetDays = getPresetDays(timeRange.preset);
+      const presetDays = PRESET_DAYS[timeRange.preset];
       if (presetDays > maxDays) {
         flashValidationError(
           t("historical.presetExceedsLimit", {
@@ -254,7 +240,7 @@ const HistoricalTimeRangeSelector: React.FC<
   // Vérifier si un preset est valide selon la limite
   const isPresetValid = (preset: "3h" | "24h" | "7d" | "30d"): boolean => {
     if (!maxDays) return true; // Pas de limite
-    const presetDays = getPresetDays(preset);
+    const presetDays = PRESET_DAYS[preset];
     return presetDays <= maxDays;
   };
 

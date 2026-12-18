@@ -171,3 +171,114 @@ export const getMaxHistoryDays = (timeStep?: string): number | null => {
       return null;
   }
 };
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Durée de chaque préréglage, en jours (3 h = 0,125 jour). */
+export const PRESET_DAYS: Record<NonNullable<TimeRange['preset']>, number> = {
+  '3h': PRESET_HOURS['3h'] / 24,
+  '24h': PRESET_HOURS['24h'] / 24,
+  '7d': PRESET_HOURS['7d'] / 24,
+  '30d': PRESET_HOURS['30d'] / 24,
+};
+
+/**
+ * Nombre de jours entre deux dates `YYYY-MM-DD`.
+ *
+ * `new Date("YYYY-MM-DD")` lit la date à minuit UTC : l'écart est un multiple
+ * exact de 24 h, sans effet des changements d'heure.
+ */
+const getCustomRangeDays = (startDate: string, endDate: string): number =>
+  Math.ceil(
+    (new Date(endDate).getTime() - new Date(startDate).getTime()) / DAY_MS
+  );
+
+/**
+ * Durée d'une période en jours, ou `null` si la période n'est pas définie
+ * (préréglage absent, plage personnalisée absente).
+ */
+export const getTimeRangeDays = (timeRange: TimeRange): number | null => {
+  if (timeRange.type === 'preset' && timeRange.preset) {
+    return PRESET_DAYS[timeRange.preset];
+  }
+  if (timeRange.type === 'custom' && timeRange.custom) {
+    return getCustomRangeDays(
+      timeRange.custom.startDate,
+      timeRange.custom.endDate
+    );
+  }
+  return null;
+};
+
+/**
+ * Le pas de temps est-il utilisable sur cette période ? Un pas sans limite
+ * (`getMaxHistoryDays` nul) et une période non définie le sont toujours.
+ */
+export const isTimeStepValidForRange = (
+  timeStep: string,
+  timeRange: TimeRange
+): boolean => {
+  const maxDays = getMaxHistoryDays(timeStep);
+  if (!maxDays) return true;
+
+  const days = getTimeRangeDays(timeRange);
+  if (days === null) return true;
+
+  return days <= maxDays;
+};
+
+/**
+ * Raccourcit la période si elle dépasse la limite du pas de temps.
+ *
+ * Un préréglage trop long devient une plage personnalisée qui finit
+ * aujourd'hui. Une plage personnalisée trop longue garde sa date de fin et
+ * avance sa date de début. Dans les deux cas, les heures repartent des
+ * valeurs par défaut (00:00 et 23:59).
+ */
+export const adjustTimeRangeForTimeStep = (
+  timeRange: TimeRange,
+  timeStep: string,
+  now: Date = new Date()
+): { adjustedRange: TimeRange; wasAdjusted: boolean } => {
+  const maxDays = getMaxHistoryDays(timeStep);
+  if (!maxDays) return { adjustedRange: timeRange, wasAdjusted: false };
+
+  if (timeRange.type === 'preset' && timeRange.preset) {
+    if (PRESET_DAYS[timeRange.preset] <= maxDays) {
+      return { adjustedRange: timeRange, wasAdjusted: false };
+    }
+    const maxStartDate = new Date(now.getTime() - maxDays * DAY_MS);
+    return {
+      adjustedRange: {
+        type: 'custom',
+        custom: {
+          startDate: maxStartDate.toISOString().split('T')[0],
+          endDate: now.toISOString().split('T')[0],
+        },
+      },
+      wasAdjusted: true,
+    };
+  }
+
+  if (timeRange.type === 'custom' && timeRange.custom) {
+    const { startDate, endDate } = timeRange.custom;
+    if (getCustomRangeDays(startDate, endDate) <= maxDays) {
+      return { adjustedRange: timeRange, wasAdjusted: false };
+    }
+    const maxStartDate = new Date(
+      new Date(endDate).getTime() - maxDays * DAY_MS
+    );
+    return {
+      adjustedRange: {
+        type: 'custom',
+        custom: {
+          startDate: maxStartDate.toISOString().split('T')[0],
+          endDate,
+        },
+      },
+      wasAdjusted: true,
+    };
+  }
+
+  return { adjustedRange: timeRange, wasAdjusted: false };
+};

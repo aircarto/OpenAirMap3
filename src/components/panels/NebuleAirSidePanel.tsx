@@ -17,7 +17,13 @@ import { ModelingService } from "../../services/ModelingService";
 import { DataServiceFactory } from "../../services/DataServiceFactory";
 import PanelChartBlock from "../charts/PanelChartBlock";
 import ChartTimeControls from "../controls/ChartTimeControls";
-import { getMaxHistoryDays, getCustomRangeISO, type TimeRange } from "../../utils/historicalTimeRange";
+import { useChartTimeStepOptions } from "../controls/useChartTimeStepOptions";
+import {
+  adjustTimeRangeForTimeStep,
+  getMaxHistoryDays,
+  getCustomRangeISO,
+  type TimeRange,
+} from "../../utils/historicalTimeRange";
 import { cn } from "../../lib/utils";
 import ExpertMenu from "../controls/ExpertMenu";
 import SidePanelShell, {
@@ -752,7 +758,7 @@ const NebuleAirSidePanel: React.FC<NebuleAirSidePanelProps> = ({
 
     // Vérifier et ajuster la période si nécessaire selon le pas de temps actuel
     const { adjustedRange: validatedTimeRange, wasAdjusted } =
-      adjustTimeRangeIfNeeded(timeRange, currentTimeStep);
+      adjustTimeRangeForTimeStep(timeRange, currentTimeStep);
 
     // Si la période a été ajustée, afficher un message d'information
     let infoMessage: string | null = null;
@@ -800,94 +806,6 @@ const NebuleAirSidePanel: React.FC<NebuleAirSidePanelProps> = ({
     }
   };
 
-  // Vérifier si un pas de temps est valide selon la période actuelle
-  const isTimeStepValidForCurrentRange = (timeStep: string): boolean => {
-    const maxDays = getMaxHistoryDays(timeStep);
-    if (!maxDays) return true; // Pas de limite, toujours valide
-
-    const timeRange = state.chartControls.timeRange;
-    let currentDays: number;
-
-    if (timeRange.type === "preset" && timeRange.preset) {
-      const presetDays = {
-        "3h": 0.125,
-        "24h": 1,
-        "7d": 7,
-        "30d": 30,
-      }[timeRange.preset];
-      currentDays = presetDays;
-    } else if (timeRange.type === "custom" && timeRange.custom) {
-      const startDate = new Date(timeRange.custom.startDate);
-      const endDate = new Date(timeRange.custom.endDate);
-      currentDays = Math.ceil(
-        (endDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24)
-      );
-    } else {
-      return true; // Pas de période définie, considérer comme valide
-    }
-
-    return currentDays <= maxDays;
-  };
-
-  // Ajuster automatiquement la période si elle dépasse la limite du pas de temps
-  const adjustTimeRangeIfNeeded = (
-    timeRange: TimeRange,
-    timeStep: string
-  ): { adjustedRange: TimeRange; wasAdjusted: boolean } => {
-    const maxDays = getMaxHistoryDays(timeStep);
-    if (!maxDays) return { adjustedRange: timeRange, wasAdjusted: false };
-
-    const now = new Date();
-    let adjustedRange = { ...timeRange };
-    let wasAdjusted = false;
-
-    if (timeRange.type === "preset" && timeRange.preset) {
-      const presetDays = {
-        "3h": 0.125,
-        "24h": 1,
-        "7d": 7,
-        "30d": 30,
-      }[timeRange.preset];
-
-      if (presetDays > maxDays) {
-        // Convertir en période personnalisée limitée
-        const maxStartDate = new Date(
-          now.getTime() - maxDays * 24 * 60 * 60 * 1000
-        );
-        adjustedRange = {
-          type: "custom",
-          custom: {
-            startDate: maxStartDate.toISOString().split("T")[0],
-            endDate: now.toISOString().split("T")[0],
-          },
-        };
-        wasAdjusted = true;
-      }
-    } else if (timeRange.type === "custom" && timeRange.custom) {
-      const startDate = new Date(timeRange.custom.startDate);
-      const endDate = new Date(timeRange.custom.endDate);
-      const daysDiff = Math.ceil(
-        (endDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24)
-      );
-
-      if (daysDiff > maxDays) {
-        const maxStartDate = new Date(
-          endDate.getTime() - maxDays * 24 * 60 * 60 * 1000
-        );
-        adjustedRange = {
-          type: "custom",
-          custom: {
-            startDate: maxStartDate.toISOString().split("T")[0],
-            endDate: timeRange.custom.endDate,
-          },
-        };
-        wasAdjusted = true;
-      }
-    }
-
-    return { adjustedRange, wasAdjusted };
-  };
-
   const supportedTimeSteps = useMemo(() => {
     return getSupportedTimeStepsForPollutants(
       state.chartControls.selectedPollutants
@@ -915,7 +833,7 @@ const NebuleAirSidePanel: React.FC<NebuleAirSidePanelProps> = ({
 
     // Ajuster la période si nécessaire
     const { adjustedRange: adjustedTimeRange, wasAdjusted } =
-      adjustTimeRangeIfNeeded(state.chartControls.timeRange, timeStep);
+      adjustTimeRangeForTimeStep(state.chartControls.timeRange, timeStep);
 
     // Si la période a été ajustée, afficher un message d'information
     let infoMessage: string | null = null;
@@ -1011,6 +929,14 @@ const NebuleAirSidePanel: React.FC<NebuleAirSidePanelProps> = ({
       return t("panels.nebuleAirSidePanel.lastSeenEmission", { date: dateStr });
     }
   };
+
+  // Pas de temps proposés : ceux que tous les polluants affichés fournissent.
+  const { timeStepOptions, timeStepHint } = useChartTimeStepOptions({
+    timeRange: state.chartControls.timeRange,
+    isTimeStepAvailable: (timeStep) => supportedTimeSteps.includes(timeStep),
+    unavailableTitle: () =>
+      t("panels.nebuleAirSidePanel.timeStepNotSupported"),
+  });
 
   // Fonction pour rendre le contenu du panel
   const renderPanelContent = () => {
@@ -1377,77 +1303,10 @@ const NebuleAirSidePanel: React.FC<NebuleAirSidePanelProps> = ({
                 timeStep={state.chartControls.timeStep}
                 onTimeStepChange={handleTimeStepChange}
                 disabled={isHistoricalLocked || chartControlsDisabled}
-                timeStepOptions={[
-                  { key: 'instantane', labelKey: 'timeStepScan' },
-                  { key: 'quartHeure', labelKey: 'timeStep15min' },
-                  { key: 'heure', labelKey: 'timeStep1h' },
-                  { key: 'jour', labelKey: 'timeStep1j' },
-                ].map(({ key, labelKey }) => {
-                  const isDisabledBySupport =
-                    !supportedTimeSteps.includes(key);
-                  const isDisabledByRange =
-                    !isTimeStepValidForCurrentRange(key);
-                  const maxDays = getMaxHistoryDays(key);
-                  const label = t(`panels.stationSidePanel.${labelKey}`);
-                  let title = label;
-                  if (isDisabledByRange && maxDays) {
-                    title = t('panels.stationSidePanel.timeStepRangeLimit', {
-                      maxDays,
-                    });
-                  } else if (isDisabledBySupport) {
-                    title = t(
-                      'panels.nebuleAirSidePanel.timeStepNotSupported'
-                    );
-                  }
-                  return {
-                    key,
-                    label,
-                    disabled: isDisabledBySupport || isDisabledByRange,
-                    title,
-                  };
-                })}
+                timeStepOptions={timeStepOptions}
                 timeStepHint={
                   <>
-                    {(() => {
-                      const disabledByRange = [
-                        { key: 'instantane', labelKey: 'timeStepScan' },
-                        { key: 'quartHeure', labelKey: 'timeStep15min' },
-                        { key: 'heure', labelKey: 'timeStep1h' },
-                        { key: 'jour', labelKey: 'timeStep1j' },
-                      ].filter(({ key }) => {
-                        const isDisabledBySupport =
-                          !supportedTimeSteps.includes(key);
-                        const isDisabledByRange =
-                          !isTimeStepValidForCurrentRange(key);
-                        return !isDisabledBySupport && isDisabledByRange;
-                      });
-                      if (disabledByRange.length === 0) return null;
-                      const timeStepLabels = disabledByRange
-                        .map(({ key, labelKey }) => {
-                          const maxDays = getMaxHistoryDays(key);
-                          if (!maxDays) return null;
-                          const daysText =
-                            maxDays === 60
-                              ? t('panels.comparisonSidePanel.twoMonths')
-                              : maxDays === 180
-                                ? t('panels.comparisonSidePanel.sixMonths')
-                                : t('panels.comparisonSidePanel.daysUnit', {
-                                    count: maxDays,
-                                  });
-                          return `${t(`panels.stationSidePanel.${labelKey}`)} (max ${daysText})`;
-                        })
-                        .filter(Boolean);
-                      return (
-                        <div className="rounded-[var(--r-sm)] border border-amber-200 bg-amber-50 p-2">
-                          <p className="text-[11px] text-amber-700 sm:text-xs">
-                            {t(
-                              'panels.stationSidePanel.timeStepsDisabledByRange',
-                              { labels: timeStepLabels.join(', ') }
-                            )}
-                          </p>
-                        </div>
-                      );
-                    })()}
+                    {timeStepHint}
                     {hasRestrictedTimeSteps &&
                     restrictedPollutants.length > 0 ? (
                       <p className="mt-1.5 text-[11px] text-[color:var(--fg-muted)] sm:text-xs">

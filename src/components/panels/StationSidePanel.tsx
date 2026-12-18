@@ -12,7 +12,13 @@ import { ModelingService } from "../../services/ModelingService";
 import { DataServiceFactory } from "../../services/DataServiceFactory";
 import PanelChartBlock from "../charts/PanelChartBlock";
 import ChartTimeControls from "../controls/ChartTimeControls";
-import { getMaxHistoryDays, getCustomRangeISO, type TimeRange } from "../../utils/historicalTimeRange";
+import { useChartTimeStepOptions } from "../controls/useChartTimeStepOptions";
+import {
+  adjustTimeRangeForTimeStep,
+  getMaxHistoryDays,
+  getCustomRangeISO,
+  type TimeRange,
+} from "../../utils/historicalTimeRange";
 import ExpertMenu from "../controls/ExpertMenu";
 import { cn } from "../../lib/utils";
 import SidePanelShell, {
@@ -737,7 +743,7 @@ const StationSidePanel: React.FC<StationSidePanelProps> = ({
 
     // Vérifier et ajuster la période si nécessaire selon le pas de temps actuel
     const { adjustedRange: validatedTimeRange, wasAdjusted } =
-      adjustTimeRangeIfNeeded(timeRange, currentTimeStep);
+      adjustTimeRangeForTimeStep(timeRange, currentTimeStep);
 
     // Si la période a été ajustée, afficher un message d'information
     let infoMessage: string | null = null;
@@ -783,94 +789,6 @@ const StationSidePanel: React.FC<StationSidePanelProps> = ({
     }
   };
 
-  // Vérifier si un pas de temps est valide selon la période actuelle
-  const isTimeStepValidForCurrentRange = (timeStep: string): boolean => {
-    const maxDays = getMaxHistoryDays(timeStep);
-    if (!maxDays) return true; // Pas de limite, toujours valide
-
-    const timeRange = state.chartControls.timeRange;
-    let currentDays: number;
-
-    if (timeRange.type === "preset" && timeRange.preset) {
-      const presetDays = {
-        "3h": 0.125,
-        "24h": 1,
-        "7d": 7,
-        "30d": 30,
-      }[timeRange.preset];
-      currentDays = presetDays;
-    } else if (timeRange.type === "custom" && timeRange.custom) {
-      const startDate = new Date(timeRange.custom.startDate);
-      const endDate = new Date(timeRange.custom.endDate);
-      currentDays = Math.ceil(
-        (endDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24)
-      );
-    } else {
-      return true; // Pas de période définie, considérer comme valide
-    }
-
-    return currentDays <= maxDays;
-  };
-
-  // Ajuster automatiquement la période si elle dépasse la limite du pas de temps
-  const adjustTimeRangeIfNeeded = (
-    timeRange: TimeRange,
-    timeStep: string
-  ): { adjustedRange: TimeRange; wasAdjusted: boolean } => {
-    const maxDays = getMaxHistoryDays(timeStep);
-    if (!maxDays) return { adjustedRange: timeRange, wasAdjusted: false };
-
-    const now = new Date();
-    let adjustedRange = { ...timeRange };
-    let wasAdjusted = false;
-
-    if (timeRange.type === "preset" && timeRange.preset) {
-      const presetDays = {
-        "3h": 0.125,
-        "24h": 1,
-        "7d": 7,
-        "30d": 30,
-      }[timeRange.preset];
-
-      if (presetDays > maxDays) {
-        // Convertir en période personnalisée limitée
-        const maxStartDate = new Date(
-          now.getTime() - maxDays * 24 * 60 * 60 * 1000
-        );
-        adjustedRange = {
-          type: "custom",
-          custom: {
-            startDate: maxStartDate.toISOString().split("T")[0],
-            endDate: now.toISOString().split("T")[0],
-          },
-        };
-        wasAdjusted = true;
-      }
-    } else if (timeRange.type === "custom" && timeRange.custom) {
-      const startDate = new Date(timeRange.custom.startDate);
-      const endDate = new Date(timeRange.custom.endDate);
-      const daysDiff = Math.ceil(
-        (endDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24)
-      );
-
-      if (daysDiff > maxDays) {
-        const maxStartDate = new Date(
-          endDate.getTime() - maxDays * 24 * 60 * 60 * 1000
-        );
-        adjustedRange = {
-          type: "custom",
-          custom: {
-            startDate: maxStartDate.toISOString().split("T")[0],
-            endDate: timeRange.custom.endDate,
-          },
-        };
-        wasAdjusted = true;
-      }
-    }
-
-    return { adjustedRange, wasAdjusted };
-  };
-
   const handleTimeStepChange = (timeStep: string) => {
     if (isHistoricalLocked) {
       return;
@@ -885,7 +803,7 @@ const StationSidePanel: React.FC<StationSidePanelProps> = ({
 
     // Ajuster la période si nécessaire
     const { adjustedRange: adjustedTimeRange, wasAdjusted } =
-      adjustTimeRangeIfNeeded(state.chartControls.timeRange, timeStep);
+      adjustTimeRangeForTimeStep(state.chartControls.timeRange, timeStep);
 
     // Si la période a été ajustée, afficher un message d'information
     let infoMessage: string | null = null;
@@ -933,6 +851,21 @@ const StationSidePanel: React.FC<StationSidePanelProps> = ({
       );
     }
   };
+
+  // Pas de temps proposés. La station de référence n'a pas de Scan distinct
+  // du quart d'heure : l'option reste grisée sous le libellé « Scan : 15 min ».
+  const { timeStepOptions, timeStepHint } = useChartTimeStepOptions({
+    timeRange: state.chartControls.timeRange,
+    isTimeStepAvailable: (timeStep) => timeStep !== "instantane",
+    unavailableTitle: () => t("panels.stationSidePanel.timeStepScan15min"),
+    labelOverride: (timeStep) =>
+      timeStep === "instantane"
+        ? {
+            label: t("panels.stationSidePanel.timeStepScan15min"),
+            shortLabel: t("panels.stationSidePanel.timeStepScan"),
+          }
+        : undefined,
+  });
 
   // Fonction pour rendre le contenu du panel
   const renderPanelContent = () => {
@@ -1299,86 +1232,8 @@ const StationSidePanel: React.FC<StationSidePanelProps> = ({
                 timeStep={state.chartControls.timeStep}
                 onTimeStepChange={handleTimeStepChange}
                 disabled={isHistoricalLocked || chartControlsDisabled}
-                timeStepOptions={[
-                  {
-                    key: 'instantane',
-                    label: t('panels.stationSidePanel.timeStepScan15min'),
-                    shortLabel: t('panels.stationSidePanel.timeStepScan'),
-                    disabled: true,
-                    title: t('panels.stationSidePanel.timeStepScan15min'),
-                  },
-                  {
-                    key: 'quartHeure',
-                    label: t('panels.stationSidePanel.timeStep15min'),
-                    shortLabel: t('panels.stationSidePanel.timeStep15min'),
-                    disabled: !isTimeStepValidForCurrentRange('quartHeure'),
-                    title: !isTimeStepValidForCurrentRange('quartHeure')
-                      ? t('panels.stationSidePanel.timeStepRangeLimit', {
-                          maxDays: getMaxHistoryDays('quartHeure'),
-                        })
-                      : t('panels.stationSidePanel.timeStep15min'),
-                  },
-                  {
-                    key: 'heure',
-                    label: t('panels.stationSidePanel.timeStep1h'),
-                    shortLabel: t('panels.stationSidePanel.timeStep1h'),
-                    disabled: !isTimeStepValidForCurrentRange('heure'),
-                    title: !isTimeStepValidForCurrentRange('heure')
-                      ? t('panels.stationSidePanel.timeStepRangeLimit', {
-                          maxDays: getMaxHistoryDays('heure'),
-                        })
-                      : t('panels.stationSidePanel.timeStep1h'),
-                  },
-                  {
-                    key: 'jour',
-                    label: t('panels.stationSidePanel.timeStep1j'),
-                    shortLabel: t('panels.stationSidePanel.timeStep1j'),
-                    disabled: !isTimeStepValidForCurrentRange('jour'),
-                    title: !isTimeStepValidForCurrentRange('jour')
-                      ? t('panels.stationSidePanel.timeStepRangeLimit', {
-                          maxDays: getMaxHistoryDays('jour'),
-                        })
-                      : t('panels.stationSidePanel.timeStep1j'),
-                  },
-                ]}
-                timeStepHint={(() => {
-                  const disabledByRange = [
-                    { key: 'quartHeure', labelKey: 'timeStep15min' },
-                    { key: 'heure', labelKey: 'timeStep1h' },
-                    { key: 'jour', labelKey: 'timeStep1j' },
-                  ].filter(
-                    ({ key }) => !isTimeStepValidForCurrentRange(key)
-                  );
-
-                  if (disabledByRange.length === 0) return null;
-
-                  const timeStepLabels = disabledByRange
-                    .map(({ key, labelKey }) => {
-                      const maxDays = getMaxHistoryDays(key);
-                      if (!maxDays) return null;
-                      const daysText =
-                        maxDays === 60
-                          ? t('panels.comparisonSidePanel.twoMonths')
-                          : maxDays === 180
-                            ? t('panels.comparisonSidePanel.sixMonths')
-                            : t('panels.comparisonSidePanel.daysUnit', {
-                                count: maxDays,
-                              });
-                      return `${t(`panels.stationSidePanel.${labelKey}`)} (max ${daysText})`;
-                    })
-                    .filter(Boolean);
-
-                  return (
-                    <div className="rounded-[var(--r-sm)] border border-amber-200 bg-amber-50 p-2">
-                      <p className="text-[11px] text-amber-700 sm:text-xs">
-                        {t(
-                          'panels.stationSidePanel.timeStepsDisabledByRange',
-                          { labels: timeStepLabels.join(', ') }
-                        )}
-                      </p>
-                    </div>
-                  );
-                })()}
+                timeStepOptions={timeStepOptions}
+                timeStepHint={timeStepHint}
               />
             </>
           )}
