@@ -1702,7 +1702,11 @@ const AppContent: React.FC = () => {
           tone: "error" as const,
           message: `${t("common.error")} : ${mapDataError}`,
         },
-        mobileAirLiveNotice && {
+        // Live masqué pour ce polluant : « Aucun MobileAir en direct » ou
+        // « 3 MobileAir en direct » contrediraient la notice ci-dessus.
+        mobileAirLiveNotice &&
+          mobileAirPollutantNoticeKey !==
+            "panels.mobileAirSelection.pollutantHiddenLive" && {
           id: mobileAirLiveNotice.id,
           tone: mobileAirLiveNotice.tone,
           busy: mobileAirLiveNotice.busy,
