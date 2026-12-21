@@ -4,7 +4,10 @@ import {
   MobileAirRoute,
   MobileAirDataPoint,
 } from "../../types";
-import { getMobileAirPollutant } from "../../utils/mobileAirPollutant";
+import {
+  getMobileAirPollutant,
+  getMobileAirValue,
+} from "../../utils/mobileAirPollutant";
 import { pollutants } from "../../constants/pollutants";
 import {
   getQualityColor,
@@ -143,10 +146,7 @@ const MobileAirRoutes: React.FC<MobileAirRoutesProps> = memo(
         const nextPoint = sortedPoints[i + 1];
 
         // Obtenir la valeur du polluant pour le point actuel
-        const pollutantKey = getPollutantKey(selectedPollutant);
-        const rawValue = currentPoint[
-          pollutantKey as keyof typeof currentPoint
-        ] as number;
+        const rawValue = getMobileAirValue(currentPoint, selectedPollutant);
 
         // Forcer les valeurs négatives à 0 avant de calculer les couleurs
         const correctedValue = ensureNonNegativeValue(rawValue);
@@ -167,16 +167,6 @@ const MobileAirRoutes: React.FC<MobileAirRoutesProps> = memo(
       }
 
       return segments;
-    };
-
-    // Fonction pour obtenir la clé du polluant dans les données
-    const getPollutantKey = (pollutant: string): string => {
-      const mapping: Record<string, string> = {
-        pm1: "PM1",
-        pm25: "PM25",
-        pm10: "PM10",
-      };
-      return mapping[pollutant] || "PM25";
     };
 
     return (
@@ -211,10 +201,7 @@ const MobileAirRoutes: React.FC<MobileAirRoutesProps> = memo(
             const displayPoint =
               route.points[route.points.length - 1] ?? route.points[0];
             if (!displayPoint) return null;
-            const pollutantKey = getPollutantKey(selectedPollutant);
-            const rawValue = displayPoint[
-              pollutantKey as keyof MobileAirDataPoint
-            ] as number;
+            const rawValue = getMobileAirValue(displayPoint, selectedPollutant);
             const correctedValue = ensureNonNegativeValue(rawValue) || 0;
             const color = getQualityColor(
               correctedValue,
@@ -321,10 +308,7 @@ const MobileAirRoutes: React.FC<MobileAirRoutesProps> = memo(
 
               {/* Points cliquables — pane au-dessus du trait */}
               {route.points.map((point, index) => {
-                const pollutantKey = getPollutantKey(selectedPollutant);
-                const rawValue = point[
-                  pollutantKey as keyof MobileAirDataPoint
-                ] as number;
+                const rawValue = getMobileAirValue(point, selectedPollutant);
                 const correctedValue = ensureNonNegativeValue(rawValue) || 0;
                 const color = getQualityColor(
                   correctedValue,

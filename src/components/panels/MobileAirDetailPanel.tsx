@@ -8,6 +8,7 @@ import {
 import {
   MOBILEAIR_POLLUTANTS,
   getMobileAirPollutant,
+  getMobileAirValue,
   isMeasuredByMobileAir,
 } from "../../utils/mobileAirPollutant";
 import { pollutants } from "../../constants/pollutants";
@@ -172,17 +173,6 @@ const MobileAirDetailPanel: React.FC<MobileAirDetailPanelProps> = ({
         : [...prev, pollutantCode]
     );
   }, []);
-
-  // Fonction pour obtenir la clé du polluant dans les données
-  const getPollutantKey = (pollutant: string): string => {
-    const mapping: Record<string, string> = {
-      pm1: "PM1",
-      pm25: "PM25",
-      pm10: "PM10",
-    };
-    return mapping[pollutant] || "PM25";
-  };
-
 
   // Fonction pour formater la durée
   const formatDuration = (minutes: number): string => {
@@ -382,9 +372,8 @@ const MobileAirDetailPanel: React.FC<MobileAirDetailPanelProps> = ({
 
         // Ajouter la valeur pour chaque polluant sélectionné
         localSelectedPollutants.forEach((pollutantCode) => {
-          const pollutantKey = getPollutantKey(pollutantCode);
-          const value = point[pollutantKey as keyof MobileAirDataPoint] as number;
-          if (value != null && !isNaN(value)) {
+          const value = getMobileAirValue(point, pollutantCode);
+          if (value !== null) {
             dataPoint[pollutantCode] = value;
           }
         });
@@ -921,10 +910,7 @@ const MobileAirDetailPanel: React.FC<MobileAirDetailPanelProps> = ({
                 <div className="space-y-1 mt-1">
                   {localSelectedPollutants.map((pollutantCode, index) => {
                     const config = pollutants[pollutantCode];
-                    const pollutantKey = getPollutantKey(pollutantCode);
-                    const value = hoveredPoint[
-                      pollutantKey as keyof MobileAirDataPoint
-                    ] as number;
+                    const value = getMobileAirValue(hoveredPoint, pollutantCode);
                         
                     return (
                       <div key={pollutantCode} className="flex items-center gap-2">
@@ -948,10 +934,7 @@ const MobileAirDetailPanel: React.FC<MobileAirDetailPanelProps> = ({
               {localSelectedPollutants.length > 0 && (
                 <div className="space-y-1 mt-1">
                   {localSelectedPollutants.map((pollutantCode, index) => {
-                    const pollutantKey = getPollutantKey(pollutantCode);
-                    const value = hoveredPoint[
-                      pollutantKey as keyof MobileAirDataPoint
-                    ] as number;
+                    const value = getMobileAirValue(hoveredPoint, pollutantCode);
                         
                     return (
                       <div key={pollutantCode} className="flex items-center gap-2">

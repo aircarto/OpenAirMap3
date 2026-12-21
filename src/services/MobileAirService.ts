@@ -15,6 +15,7 @@ import { MOBILEAIR_LIVE_SOURCE } from "../constants/mobileAir";
 import { isDevRuntime } from "../lib/env";
 import {
   getMobileAirPollutant,
+  getMobileAirValue,
   isMeasuredByMobileAir,
 } from "../utils/mobileAirPollutant";
 
@@ -266,10 +267,9 @@ export class MobileAirService extends BaseDataService {
       );
 
       // Calculer les statistiques pour le polluant sélectionné
-      const pollutantKey = this.getPollutantKey(pollutant);
       const values = points
-        .map((p) => p[pollutantKey as keyof MobileAirDataPoint] as number)
-        .filter((v) => v != null && !isNaN(v));
+        .map((p) => getMobileAirValue(p, pollutant))
+        .filter((v): v is number => v !== null);
 
       if (values.length === 0) return;
 
@@ -334,7 +334,6 @@ export class MobileAirService extends BaseDataService {
       return [];
     }
 
-    const pollutantKey = this.getPollutantKey(pollutant);
     const devices: MeasurementDevice[] = [];
 
     for (const sensor of liveSensors) {
@@ -349,11 +348,7 @@ export class MobileAirService extends BaseDataService {
         continue;
       }
 
-      const rawValue = lastPoint[
-        pollutantKey as keyof MobileAirDataPoint
-      ] as number;
-      const value =
-        typeof rawValue === "number" && !Number.isNaN(rawValue) ? rawValue : 0;
+      const value = getMobileAirValue(lastPoint, pollutant) ?? 0;
       const pollutantConfig = pollutants[pollutant];
       const qualityLevel = pollutantConfig
         ? this.getQualityLevel(value, pollutantConfig.thresholds)
@@ -457,37 +452,6 @@ export class MobileAirService extends BaseDataService {
       return Number(value) as MobileAirMovingMode;
     }
     return null;
-  }
-
-  private getPollutantKey(pollutant: string): string {
-    const mapping: Record<string, string> = {
-      pm1: "PM1",
-      pm25: "PM25",
-      pm10: "PM10",
-    };
-    return mapping[pollutant] || "PM25";
-  }
-
-  private createSensorDevice(
-    sensor: MobileAirSensor,
-    pollutant: string
-  ): MeasurementDevice {
-    // Utiliser la dernière valeur disponible pour ce polluant
-    const pollutantKey = this.getPollutantKey(pollutant);
-    const value = sensor[pollutantKey as keyof MobileAirSensor] as string;
-    const numericValue = value ? parseFloat(value) : 0;
-
-    return this.createDevice(
-      sensor.sensorId,
-      `MobileAir ${sensor.sensorToken}`,
-      parseFloat(sensor.latitude) || 0,
-      parseFloat(sensor.longitude) || 0,
-      pollutant,
-      numericValue,
-      "µg/m³",
-      sensor.time,
-      sensor.connected ? "active" : "inactive"
-    );
   }
 
   private createRouteDevice(
