@@ -763,14 +763,17 @@ export interface MobileAirLiveSensor {
   points: MobileAirDataPoint[];
 }
 
-// Mapping des polluants MobileAir vers nos codes
-export const MOBILEAIR_POLLUTANT_MAPPING: Record<string, string> = {
+// Mapping des champs de l'API MobileAir vers nos codes de polluants. Seule
+// source de vérité : chaque clé doit exister dans MobileAirDataPoint (vérifié
+// à la compilation). Pour un nouveau polluant (NO₂…), ajouter le champ au type
+// puis ici ; utils/mobileAirPollutant.ts en dérive le reste.
+export const MOBILEAIR_POLLUTANT_MAPPING = {
   PM1: "pm1",
   PM25: "pm25",
   PM10: "pm10",
   // Note: MobileAir ne mesure que les particules fines (PM1, PM2.5, PM10)
   // Les autres polluants (NO2, O3, SO2) ne sont pas disponibles
-};
+} as const satisfies Partial<Record<keyof MobileAirDataPoint, string>>;
 
 // Mapping des pas de temps MobileAir vers les paramètres d'API
 export const MOBILEAIR_TIMESTEP_MAPPING: Record<string, string> = {
