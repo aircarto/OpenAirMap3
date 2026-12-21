@@ -76,6 +76,7 @@ import {
   type TimeBarCustomRange,
 } from "./utils/mapInstant";
 import { withMissingDevicesAsInactive } from "./utils/instantSnapshot";
+import { isMeasuredByMobileAir } from "./utils/mobileAirPollutant";
 import {
   extendSignalAirFetchStart,
   filterReportsByDisplayWindow,
@@ -1642,6 +1643,16 @@ const AppContent: React.FC = () => {
     atmoMicroMaintenanceBanner.enabled &&
     !isAtmoMicroBannerDismissed;
 
+  // MobileAir ne mesure que les particules. Pour un autre polluant, les trajets
+  // passent en PM2.5 et les marqueurs en direct sont masqués : on le dit.
+  const mobileAirPollutantNoticeKey = isMeasuredByMobileAir(selectedPollutant)
+    ? null
+    : isMobileAirMobilityMode
+      ? "panels.mobileAirSelection.pollutantFallbackRoutes"
+      : mobileAirLiveEnabled && selectedTimeStep === "instantane"
+        ? "panels.mobileAirSelection.pollutantHiddenLive"
+        : null;
+
   // Notices de niveau application, transmises à la pile unique de la carte.
   // Elles étaient auparavant trois blocs absolus distincts posés dans <main>,
   // dont deux se superposaient à `top-4 right-4`.
@@ -1672,6 +1683,15 @@ const AppContent: React.FC = () => {
                 })`
               : undefined,
         },
+        mobileAirPollutantNoticeKey && {
+          id: "mobileair-pollutant-not-measured",
+          tone: "neutral" as const,
+          message: t(mobileAirPollutantNoticeKey, {
+            pollutant: t(`pollutants.${selectedPollutant}`, {
+              defaultValue: selectedPollutant,
+            }),
+          }),
+        },
         azurUnavailable && {
           id: "azur-unavailable",
           tone: "neutral" as const,
@@ -1682,7 +1702,11 @@ const AppContent: React.FC = () => {
           tone: "error" as const,
           message: `${t("common.error")} : ${mapDataError}`,
         },
-        mobileAirLiveNotice && {
+        // Live masqué pour ce polluant : « Aucun MobileAir en direct » ou
+        // « 3 MobileAir en direct » contrediraient la notice ci-dessus.
+        mobileAirLiveNotice &&
+          mobileAirPollutantNoticeKey !==
+            "panels.mobileAirSelection.pollutantHiddenLive" && {
           id: mobileAirLiveNotice.id,
           tone: mobileAirLiveNotice.tone,
           busy: mobileAirLiveNotice.busy,
@@ -1700,6 +1724,8 @@ const AppContent: React.FC = () => {
       mapLoading,
       devices.length,
       loadingSources,
+      mobileAirPollutantNoticeKey,
+      selectedPollutant,
       azurUnavailable,
       mapDataError,
       mobileAirLiveNotice,

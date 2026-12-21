@@ -4,8 +4,12 @@ import {
   MobileAirRoute,
   MobileAirDataPoint,
   MobileAirMatchedReport,
-  MOBILEAIR_POLLUTANT_MAPPING,
 } from "../../types";
+import {
+  MOBILEAIR_POLLUTANTS,
+  getMobileAirPollutant,
+  isMeasuredByMobileAir,
+} from "../../utils/mobileAirPollutant";
 import { pollutants } from "../../constants/pollutants";
 import {
   getQualityColor,
@@ -78,12 +82,6 @@ interface MobileAirDetailPanelProps {
   matchedReports?: MobileAirMatchedReport[];
 }
 
-/** Polluants mesurés par MobileAir : les particules seulement. */
-const MOBILEAIR_POLLUTANTS = Object.values(MOBILEAIR_POLLUTANT_MAPPING);
-
-const measuredOrDefault = (pollutantCode: string): string =>
-  MOBILEAIR_POLLUTANTS.includes(pollutantCode) ? pollutantCode : "pm25";
-
 const MobileAirDetailPanel: React.FC<MobileAirDetailPanelProps> = ({
   isOpen,
   selectedRoute,
@@ -120,7 +118,7 @@ const MobileAirDetailPanel: React.FC<MobileAirDetailPanelProps> = ({
   // Un polluant que MobileAir ne mesure pas (NO₂, O₃…) ouvre le graphique en
   // PM2.5, avec une note neutre : ce n'est pas une erreur.
   const [localSelectedPollutants, setLocalSelectedPollutants] = useState<string[]>(
-    () => [measuredOrDefault(initialPollutant)]
+    () => [getMobileAirPollutant(initialPollutant)]
   );
   const [thresholdBackgroundShown, setThresholdBackgroundShown] =
     useThresholdBackgroundPreference();
@@ -159,7 +157,7 @@ const MobileAirDetailPanel: React.FC<MobileAirDetailPanelProps> = ({
       routeIdRef.current = currentRouteId;
       
       // Repartir du polluant de la carte (PM2.5 s'il n'est pas mesuré)
-      setLocalSelectedPollutants([measuredOrDefault(initialPollutant)]);
+      setLocalSelectedPollutants([getMobileAirPollutant(initialPollutant)]);
     }
   }, [isOpen, selectedRoute, activeRoute, initialPollutant]);
 
@@ -730,7 +728,7 @@ const MobileAirDetailPanel: React.FC<MobileAirDetailPanelProps> = ({
     return null;
   }
 
-  const unmeasuredPollutant = MOBILEAIR_POLLUTANTS.includes(initialPollutant)
+  const unmeasuredPollutant = isMeasuredByMobileAir(initialPollutant)
     ? null
     : initialPollutant;
 

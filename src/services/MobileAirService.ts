@@ -7,13 +7,16 @@ import {
   MobileAirLiveSensor,
   MobileAirContextRaw,
   MobileAirMovingMode,
-  MOBILEAIR_POLLUTANT_MAPPING,
   MOBILEAIR_TIMESTEP_MAPPING,
 } from "../types";
 import { pollutants } from "../constants/pollutants";
 import { resolveSessionMoving } from "../constants/mobileAirMoving";
 import { MOBILEAIR_LIVE_SOURCE } from "../constants/mobileAir";
 import { isDevRuntime } from "../lib/env";
+import {
+  getMobileAirPollutant,
+  isMeasuredByMobileAir,
+} from "../utils/mobileAirPollutant";
 
 export class MobileAirService extends BaseDataService {
   private readonly baseUrl = this.getApiBaseUrl();
@@ -64,12 +67,9 @@ export class MobileAirService extends BaseDataService {
         return [];
       }
 
-      // Vérifier si le polluant est supporté par MobileAir
-      const supportedPollutants = Object.values(MOBILEAIR_POLLUTANT_MAPPING);
-      if (!supportedPollutants.includes(params.pollutant)) {
-        console.warn(`Polluant ${params.pollutant} non supporté par MobileAir`);
-        return [];
-      }
+      // MobileAir ne mesure que les particules : pour un autre polluant, les
+      // trajets restent chargés en PM2.5 (la carte le signale).
+      const pollutant = getMobileAirPollutant(params.pollutant);
 
       // Récupérer la liste des capteurs si pas encore fait
       if (this.sensors.length === 0) {
@@ -79,7 +79,7 @@ export class MobileAirService extends BaseDataService {
       // Si des capteurs spécifiques sont sélectionnés, récupérer leurs données
       if (params.selectedSensors && params.selectedSensors.length > 0) {
         return await this.fetchSensorData({
-          pollutant: params.pollutant,
+          pollutant,
           timeStep: params.timeStep,
           selectedSensors: params.selectedSensors,
           mobileAirPeriod: params.mobileAirPeriod,
@@ -97,7 +97,7 @@ export class MobileAirService extends BaseDataService {
           latitude: 43.7102, // Nice
           longitude: 7.262,
           source: this.sourceCode,
-          pollutant: params.pollutant,
+          pollutant,
           value: 0,
           unit: "µg/m³",
           timestamp: new Date().toISOString(),
@@ -328,6 +328,12 @@ export class MobileAirService extends BaseDataService {
     liveSensors: MobileAirLiveSensor[],
     pollutant: string
   ): MeasurementDevice[] {
+    // Mêlés aux autres sources sous la légende du polluant de la carte : une
+    // valeur PM2.5 colorée sur l'échelle du NO₂ serait fausse, on n'affiche rien.
+    if (!isMeasuredByMobileAir(pollutant)) {
+      return [];
+    }
+
     const pollutantKey = this.getPollutantKey(pollutant);
     const devices: MeasurementDevice[] = [];
 

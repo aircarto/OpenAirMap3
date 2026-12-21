@@ -85,6 +85,7 @@ import {
   createRemoveStationFromComparisonHandler,
 } from "./handlers/comparisonHandlers";
 import { trackEvent, trackFeatureUsage } from "../../services/analyticsService";
+import { getMobileAirPollutant } from "../../utils/mobileAirPollutant";
 import { featureFlags } from "../../config/featureFlags";
 import { advertisingConfig } from "../../config/advertisingConfig";
 
@@ -1362,7 +1363,13 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
           isHotspotsBeyondRetention={isHotspotsBeyondRetention}
           isWildfireVisible={isWildfireVisible}
           shouldShowStandardLegend={shouldShowStandardLegend}
-          selectedPollutant={selectedPollutant}
+          selectedPollutant={
+            // En mobilité, la carte n'affiche que les trajets MobileAir : la
+            // légende et le compteur suivent le polluant qu'ils montrent.
+            selectedMobileAirSensors.length > 0
+              ? getMobileAirPollutant(selectedPollutant)
+              : selectedPollutant
+          }
           isComparisonPanelVisible={isComparisonPanelVisible}
           mapLayers={mapLayers}
           wildfire={wildfire}

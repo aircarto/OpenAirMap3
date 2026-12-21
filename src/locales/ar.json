@@ -447,7 +447,9 @@
       "liveMobilityHint": "Live is disabled in mobility measurement mode.",
       "liveLoading": "Looking for live MobileAir sensors…",
       "liveEmpty": "No geolocated live MobileAir right now (15 min window).",
-      "liveReady": "{{count}} live MobileAir on the map."
+      "liveReady": "{{count}} live MobileAir on the map.",
+      "pollutantFallbackRoutes": "لا يقيس MobileAir ‏{{pollutant}}: تُعرض المسارات بقيم PM₂.₅.",
+      "pollutantHiddenLive": "لا يقيس MobileAir ‏{{pollutant}}: أجهزة الاستشعار المباشرة مخفية."
     },
     "mobileAirManage": {
       "panelTitle": "مسارات MobileAir",

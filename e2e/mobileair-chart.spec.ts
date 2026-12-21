@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { seedToursCompleted } from "./tourSetup";
 import { appUrl } from "./appUrl";
 
@@ -10,10 +10,11 @@ import { appUrl } from "./appUrl";
  * Les données sont réelles : le capteur le plus récemment actif est chargé sur
  * 30 jours. S'il n'a aucune session, seul ce cas est ignoré.
  */
-test("MobileAir : puces, menu Session, zoom et seuils", async ({ page }) => {
-  test.setTimeout(180000);
+
+/** Charge ce capteur et renvoie le panneau MobileAir. */
+const loadLatestSensor = async (page: Page, pollutant: string) => {
   await seedToursCompleted(page);
-  await page.goto(appUrl({ pollutant: "pm25" }));
+  await page.goto(appUrl({ pollutant }));
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible({
     timeout: 20000,
   });
@@ -42,6 +43,13 @@ test("MobileAir : puces, menu Session, zoom et seuils", async ({ page }) => {
   } catch {
     test.skip(true, "Aucune session MobileAir sur les 30 derniers jours");
   }
+  return panel;
+};
+
+test("MobileAir : puces, menu Session, zoom et seuils", async ({ page }) => {
+  test.setTimeout(180000);
+  const panel = await loadLatestSensor(page, "pm25");
+  const sessionTrigger = panel.getByTestId("chart-session-trigger");
 
   // Réglages au-dessus du graphique, dans l'ordre des autres panneaux.
   const chips = panel.getByTestId("pollutant-chips");
@@ -90,4 +98,31 @@ test("MobileAir : puces, menu Session, zoom et seuils", async ({ page }) => {
   await expect(reset).toBeVisible();
   await reset.click();
   await expect(reset).toHaveCount(0, { timeout: 5000 });
+});
+
+/**
+ * MobileAir ne mesure que les particules. Avec NO₂ sur la carte, les trajets
+ * restent affichés en PM2.5 : légende PM2.5, notice neutre sur la carte, note
+ * dans le panneau. Avant, le service renvoyait une liste vide et tout disparaissait.
+ */
+test("MobileAir : polluant non mesuré affiché en PM2.5", async ({ page }) => {
+  test.setTimeout(180000);
+  const panel = await loadLatestSensor(page, "no2");
+
+  await expect(
+    page.locator('[data-notice-id="mobileair-pollutant-not-measured"]')
+  ).toBeVisible();
+  await expect(page.getByTestId("map-legend")).toHaveAttribute(
+    "data-pollutant",
+    "pm25"
+  );
+  // Trajet ou point isolé (mesure fixe) : l'un des volets MobileAir est dessiné.
+  await expect(
+    page.locator('[class*="leaflet-mobileair-"] path').first()
+  ).toBeAttached();
+
+  await expect(panel.getByTestId("mobileair-pollutant-not-measured")).toBeVisible();
+  await expect(
+    panel.getByTestId("pollutant-chips").locator('[data-pollutant="pm25"]')
+  ).toHaveAttribute("aria-checked", "true");
 });
