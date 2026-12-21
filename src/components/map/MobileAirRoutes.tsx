@@ -3,8 +3,8 @@ import { Polyline, CircleMarker, useMap } from "react-leaflet";
 import {
   MobileAirRoute,
   MobileAirDataPoint,
-  MOBILEAIR_POLLUTANT_MAPPING,
 } from "../../types";
+import { getMobileAirPollutant } from "../../utils/mobileAirPollutant";
 import { pollutants } from "../../constants/pollutants";
 import {
   getQualityColor,
@@ -66,7 +66,7 @@ const isSameRoute = (
 const MobileAirRoutes: React.FC<MobileAirRoutesProps> = memo(
   ({
     routes,
-    selectedPollutant,
+    selectedPollutant: mapPollutant,
     onPointClick,
     onPointHover,
     onRouteClick,
@@ -75,15 +75,10 @@ const MobileAirRoutes: React.FC<MobileAirRoutesProps> = memo(
     focusedRoute = null,
     previewedRoute = null,
   }) => {
-    // Vérifier si le polluant est supporté par MobileAir
-    const isPollutantSupported = Object.values(
-      MOBILEAIR_POLLUTANT_MAPPING
-    ).includes(selectedPollutant);
+    // MobileAir ne mesure que les particules : pour un autre polluant de la
+    // carte, les trajets sont colorés en PM2.5 (légende et notice suivent).
+    const selectedPollutant = getMobileAirPollutant(mapPollutant);
 
-    // Si le polluant n'est pas supporté, ne rien afficher
-    if (!isPollutantSupported) {
-      return null;
-    }
     // Fonction pour comparer deux points avec une tolérance appropriée
     // Doit être identique à celle dans MobileAirDetailPanel pour la cohérence
     const isSamePoint = (

@@ -71,18 +71,34 @@ describe("MobileAirService", () => {
     });
   });
 
-  it("retourne un tableau vide pour un polluant non supporté", async () => {
-    const fetchSensorsSpy = vi.spyOn(service as any, "fetchSensors");
-
+  it("charge les parcours en PM2.5 pour un polluant non mesuré", async () => {
     (service as any).sensors = [buildSensor()];
+    vi.spyOn(service as any, "makeRequest").mockResolvedValue([
+      buildDataPoint({ sessionId: 42, PM25: 14.2 }),
+    ]);
 
     const result = await service.fetchData({
       ...baseParams,
-      pollutant: "so2",
+      pollutant: "no2",
+      selectedSensors: ["mob-001"],
     });
 
-    expect(result).toEqual([]);
-    expect(fetchSensorsSpy).not.toHaveBeenCalled();
+    expect(result).toHaveLength(1);
+    expect(result[0]).toMatchObject({ pollutant: "pm25", source: "mobileair" });
+    expect((result[0] as any).mobileAirRoute.points).toHaveLength(1);
+  });
+
+  it("garde le placeholder en PM2.5 pour un polluant non mesuré", async () => {
+    vi.spyOn(service as any, "fetchSensors").mockResolvedValue(undefined);
+    (service as any).sensors = [buildSensor()];
+
+    const result = await service.fetchData({ ...baseParams, pollutant: "so2" });
+
+    expect(result).toHaveLength(1);
+    expect(result[0]).toMatchObject({
+      id: "mobileair-placeholder",
+      pollutant: "pm25",
+    });
   });
 
   describe("ensureSensorsLoaded", () => {
@@ -429,6 +445,9 @@ describe("MobileAirService", () => {
     expect(devices[0].latitude).toBe(43.32);
     expect(devices[0].longitude).toBe(5.42);
     expect((devices[0] as any).mobileAirLive.points).toHaveLength(3);
+
+    // Mêlés aux autres sources sous l'échelle du NO₂ : rien plutôt que faux.
+    expect(service.createLiveDevices(live, "no2")).toEqual([]);
   });
 
   it("fetchContext appelle get_context avec capteur_id", async () => {

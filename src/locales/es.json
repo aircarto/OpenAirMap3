@@ -447,7 +447,9 @@
       "liveMobilityHint": "Live is disabled in mobility measurement mode.",
       "liveLoading": "Looking for live MobileAir sensors…",
       "liveEmpty": "No geolocated live MobileAir right now (15 min window).",
-      "liveReady": "{{count}} live MobileAir on the map."
+      "liveReady": "{{count}} live MobileAir on the map.",
+      "pollutantFallbackRoutes": "MobileAir no mide {{pollutant}}: los recorridos se muestran en PM₂.₅.",
+      "pollutantHiddenLive": "MobileAir no mide {{pollutant}}: sus sensores en directo están ocultos."
     },
     "mobileAirManage": {
       "panelTitle": "Recorridos MobileAir",

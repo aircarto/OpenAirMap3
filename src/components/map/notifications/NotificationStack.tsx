@@ -64,6 +64,7 @@ export const NotificationStack: React.FC<NotificationStackProps> = ({
       {visible.map((notice) => (
         <div
           key={notice.id}
+          data-notice-id={notice.id}
           {...(notice.tone === "error" ? { role: "alert" } : {})}
           className={cn(
             "glass-3 pointer-events-auto flex w-full max-w-[22rem] items-start gap-2 border-l-[3px] px-3 py-2",
