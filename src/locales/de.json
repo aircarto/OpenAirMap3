@@ -122,6 +122,10 @@
       "zoomIn": "Vergrößern",
       "zoomOut": "Verkleinern",
       "reset": "Alles anzeigen"
+    },
+    "session": {
+      "label": "Messfahrt",
+      "sensorGroup": "Sensor {{sensorId}}"
     }
   },
   "controls": {
@@ -475,16 +479,10 @@
       "chartFocusAnnouncement": "Diagramm: Sitzung {{sessionId}}"
     },
     "mobileAirDetail": {
-      "pollutantsDisplayed": "Angezeigte Schadstoffe ({{count}})",
-      "sessionsAvailable": "Verfügbare Sitzungen ({{count}})",
       "sessionLabel": "Sitzung {{sessionId}}",
-      "currentBadge": "Aktuell",
       "pointsCount": "{{count}} Punkt",
       "pointsCount_other": "{{count}} Punkte",
       "temporalEvolution": "Zeitliche Entwicklung",
-      "pollutantNotSupported": "Schadstoff nicht unterstützt",
-      "pollutantsCannotBeDisplayed": "Die gewählten Schadstoffe können nicht angezeigt werden.",
-      "onlyPmSupported": "MobileAir unterstützt nur PM₁, PM₂.₅ und PM₁₀.",
       "concentration": "Konzentration",
       "highlightedPoint": "Hervorgehobener Punkt",
       "timeLabel": "Zeit:",
@@ -506,7 +504,8 @@
       "showPhoto": "Show photo",
       "hidePhoto": "Hide photo",
       "photoAlt": "Report photo",
-      "modeLabel": "Mode:"
+      "modeLabel": "Mode:",
+      "pollutantNotMeasured": "Die Karte zeigt {{pollutant}}, das MobileAir nicht misst: Nur Feinstaub (PM₁, PM₂.₅, PM₁₀) ist verfügbar."
     },
     "purpleAirSidePanel": {
       "sensorLabel": "PurpleAir-Sensor #{{id}}",
