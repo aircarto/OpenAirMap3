@@ -15,6 +15,7 @@ import type {
 } from "../constants/mobileAir";
 import { MOBILEAIR_LIVE_SOURCE } from "../constants/mobileAir";
 import { MobileAirService } from "../services/MobileAirService";
+import { isMeasuredByMobileAir } from "../utils/mobileAirPollutant";
 import { OAM_AUTH_CHANGED_EVENT } from "../auth/authEvents";
 
 interface UseAirQualityDataProps {
@@ -98,10 +99,13 @@ export const useAirQualityData = ({
   const fetchRequestIdRef = useRef(0);
 
   const hasMobileAirSensors = selectedMobileAirSensors.length > 0;
+  // MobileAir ne mesure que les particules : pour NO₂, O₃… ses marqueurs en
+  // direct seraient masqués (voir createLiveDevices), inutile d'appeler l'API.
   const shouldFetchLive =
     mobileAirLiveEnabled &&
     selectedTimeStep === "instantane" &&
-    !hasMobileAirSensors;
+    !hasMobileAirSensors &&
+    isMeasuredByMobileAir(selectedPollutant);
 
   const fetchData = useCallback(async () => {
     const requestId = ++fetchRequestIdRef.current;
@@ -129,6 +133,17 @@ export const useAirQualityData = ({
       // fermeture serait annulée alors que la même panne continue.
       if (!mappedSources.includes("atmoMicro")) {
         setAtmoMicroOutage(false);
+      }
+
+      // Live coupé (désactivé, autre pas de temps, mobilité, polluant non
+      // mesuré) : retirer ses marqueurs dès maintenant, avant les sorties
+      // anticipées ci-dessous, sinon ceux d'un autre polluant resteraient.
+      if (!shouldFetchLive) {
+        setDevices((prev) =>
+          prev.some((d) => d.source === MOBILEAIR_LIVE_SOURCE)
+            ? prev.filter((d) => d.source !== MOBILEAIR_LIVE_SOURCE)
+            : prev
+        );
       }
 
       // Déclarer avant toute utilisation (évite "can't access lexical declaration before initialization")
@@ -546,10 +561,6 @@ export const useAirQualityData = ({
             err
           );
         }
-      } else {
-        setDevices((prev) =>
-          prev.filter((d) => d.source !== MOBILEAIR_LIVE_SOURCE)
-        );
       }
     } catch (err) {
       setError(
@@ -578,7 +589,6 @@ export const useAirQualityData = ({
     mobileAirPartialRefetchSensors,
     mobileAirPartialRefetchToken,
     signalAirOptions,
-    mobileAirLiveEnabled,
   ]);
 
   // Mettre à jour la référence quand fetchData change
@@ -619,15 +629,10 @@ export const useAirQualityData = ({
       intervalRef.current = null;
     }
 
-    const liveOnlyRefresh =
-      mobileAirLiveEnabled &&
-      selectedTimeStep === "instantane" &&
-      !hasMobileAirSensors;
-
     // Ne pas démarrer l'auto-refresh si désactivé et aucune source / live
     if (
       !autoRefreshEnabled ||
-      (selectedSources.length === 0 && !liveOnlyRefresh)
+      (selectedSources.length === 0 && !shouldFetchLive)
     ) {
       return;
     }
@@ -669,8 +674,7 @@ export const useAirQualityData = ({
     autoRefreshEnabled,
     fetchData,
     fetchParamsKey,
-    mobileAirLiveEnabled,
-    hasMobileAirSensors,
+    shouldFetchLive,
   ]);
 
   // Effet pour le chargement initial
