@@ -98,7 +98,6 @@ const ComparisonSidePanel: React.FC<ComparisonSidePanelProps> = ({
   const effectiveTimeStep = historicalMode
     ? historicalMode.timeStep
     : comparisonState.timeStep;
-  const [hasCorrectedData, setHasCorrectedData] = useState(false);
   const [showRawData, setShowRawData] = useState(false);
   const hasInitializedPollutant = useRef(false);
   const atmoMicroService = useRef(
@@ -163,19 +162,6 @@ const ComparisonSidePanel: React.FC<ComparisonSidePanelProps> = ({
       .map(([pollutantCode]) => pollutantCode);
   };
 
-  // Vérifier si au moins une station est un microcapteur (atmoMicro)
-  const hasAtmoMicroStation = (): boolean => {
-    return comparisonState.comparedStations.some(
-      (station) => station.source === "atmoMicro"
-    );
-  };
-
-  // Vérifier si on peut afficher le bouton données brutes
-  // Seulement si : au moins une station atmoMicro ET pas de temps = "heure"
-  const canShowRawDataButton = (): boolean => {
-    return hasAtmoMicroStation() && comparisonState.timeStep === "heure";
-  };
-
   const getSupportedTimeStepsBySource = (sourceCode: string): string[] => {
     if (sourceCode === "atmoRef" || sourceCode === "atmoMicro") {
       return sources[sourceCode].supportedTimeSteps || [];
@@ -228,10 +214,27 @@ const ComparisonSidePanel: React.FC<ComparisonSidePanelProps> = ({
   // lancer un second chargement pendant qu'un autre est en cours.
   const chartControlsDisabled = comparisonState.loading;
 
-  // Handler pour mettre à jour l'état des données corrigées
-  const handleHasCorrectedDataChange = (hasCorrected: boolean) => {
-    setHasCorrectedData(hasCorrected);
-  };
+  // Choix « Correction » (corrigées / corrigées + brutes) : seulement si un
+  // microcapteur comparé a, dans les données affichées, des valeurs corrigées
+  // ET des valeurs brutes, à tous les pas de temps (l'API renvoie value_raw
+  // quand on le demande). Sans l'une ou l'autre (créneaux vides, période sans
+  // mesure), le choix n'aurait rien à tracer.
+  const canChooseCorrection = useMemo(() => {
+    const pollutantData =
+      comparisonState.comparisonData[comparisonState.selectedPollutant] ?? {};
+    return comparisonState.comparedStations.some((station) => {
+      if (station.source !== "atmoMicro") return false;
+      const points = pollutantData[station.id] ?? [];
+      return (
+        points.some((point) => point.corrected_value !== undefined) &&
+        points.some((point) => point.raw_value !== undefined)
+      );
+    });
+  }, [
+    comparisonState.comparisonData,
+    comparisonState.selectedPollutant,
+    comparisonState.comparedStations,
+  ]);
 
   // Mettre à jour l'état quand les props changent
   useEffect(() => {
@@ -286,7 +289,6 @@ const ComparisonSidePanel: React.FC<ComparisonSidePanelProps> = ({
 
       // Réinitialiser la taille du panel
       // Réinitialiser l'état des données brutes
-      setHasCorrectedData(false);
       setShowRawData(false);
     } else {
       // Réinitialiser le flag quand le panel se ferme
@@ -367,10 +369,6 @@ const ComparisonSidePanel: React.FC<ComparisonSidePanelProps> = ({
   // Applique une période et un pas de temps déjà rendus cohérents par
   // useChartTimeControls, puis recharge les données.
   const applyTimeSelection = ({ timeRange, timeStep }: ChartTimeSelection) => {
-    // Les données brutes ne se comparent qu'au pas horaire.
-    if (timeStep !== "heure") {
-      setShowRawData(false);
-    }
     onLoadComparisonData(
       comparisonState.comparedStations,
       comparisonState.selectedPollutant,
@@ -716,8 +714,7 @@ const ComparisonSidePanel: React.FC<ComparisonSidePanelProps> = ({
                 timeStepOptions={timeControls.timeStepOptions}
                 notice={timeControls.notice}
                 options={
-                  // Correction : seulement avec un microcapteur, au pas horaire
-                  canShowRawDataButton() && hasCorrectedData ? (
+                  canChooseCorrection ? (
                     <ExpertMenu
                       correctionMode={showRawData ? "raw" : "corrected"}
                       onCorrectionModeChange={(mode) =>
@@ -794,7 +791,6 @@ const ComparisonSidePanel: React.FC<ComparisonSidePanelProps> = ({
                     source="comparison"
                     stations={comparisonState.comparedStations}
                     timeStep={comparisonState.timeStep}
-                    onHasCorrectedDataChange={handleHasCorrectedDataChange}
                     showRawData={showRawData}
                     locationStays={chartLocationStays}
                     highlightedLocationId={highlightedLocationId}
