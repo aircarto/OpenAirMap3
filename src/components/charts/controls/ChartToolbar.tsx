@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "../../../lib/utils";
 
@@ -51,9 +51,49 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
   exportMenu,
 }) => {
   const { t } = useTranslation();
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  const zoomInRef = useRef<HTMLButtonElement>(null);
+  /** Le focus clavier est dans la barre (ou y était quand un bouton a disparu). */
+  const hasFocusRef = useRef(false);
+
+  // « Tout afficher » disparaît et « zoom − » se désactive une fois le
+  // graphique dézoomé : s'ils avaient le focus, il retomberait sur la page.
+  // On le garde dans la barre, sur « zoom + ».
+  useEffect(() => {
+    if (isZoomed || !hasFocusRef.current) return;
+    const active = document.activeElement;
+    const lost =
+      !active ||
+      active === document.body ||
+      (active instanceof HTMLButtonElement && active.disabled);
+    if (lost || !toolbarRef.current?.contains(active)) {
+      zoomInRef.current?.focus({ preventScroll: true });
+    }
+  }, [isZoomed]);
 
   return (
     <div
+      ref={toolbarRef}
+      onFocus={() => {
+        hasFocusRef.current = true;
+      }}
+      onBlur={(event) => {
+        const next = event.relatedTarget as Node | null;
+        if (next) {
+          if (!event.currentTarget.contains(next)) hasFocusRef.current = false;
+          return;
+        }
+        // Sans cible : soit le bouton vient d'être retiré ou désactivé (on
+        // rendra le focus), soit l'utilisateur a cliqué une zone non
+        // focalisable, le graphique par exemple (il est vraiment parti).
+        const left = event.target;
+        window.setTimeout(() => {
+          const gone =
+            !left.isConnected ||
+            (left instanceof HTMLButtonElement && left.disabled);
+          if (!gone) hasFocusRef.current = false;
+        }, 0);
+      }}
       role="toolbar"
       aria-label={t("chart.toolbar.label")}
       className="flex shrink-0 items-center justify-end gap-1"
@@ -99,6 +139,7 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
         <ZoomIcon />
       </button>
       <button
+        ref={zoomInRef}
         type="button"
         onClick={onZoomIn}
         aria-label={t("chart.toolbar.zoomIn")}

@@ -57,4 +57,27 @@ describe("ChartValuesMenu", () => {
     expect(daily).toHaveAttribute("aria-disabled", "true");
     expect(daily).toHaveTextContent("Pas disponible pour ce polluant");
   });
+
+  it("un choix indisponible reste atteignable aux flèches et ne s'applique pas", async () => {
+    const onTimeStepChange = vi.fn();
+    render(
+      <ChartValuesMenu
+        timeStep="heure"
+        options={OPTIONS}
+        onTimeStepChange={onTimeStepChange}
+      />
+    );
+    screen.getByTestId("chart-values-trigger").focus();
+    await userEvent.keyboard("{Enter}");
+    const daily = screen.getAllByRole("menuitemradio")[2];
+    // Premier choix → Horaires → Journalières : le choix indisponible n'est
+    // pas sauté.
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}");
+    expect(daily).toHaveFocus();
+    expect(daily).not.toHaveAttribute("data-disabled");
+
+    await userEvent.keyboard("{Enter}");
+    expect(onTimeStepChange).not.toHaveBeenCalled();
+    expect(screen.getByTestId("chart-values-menu")).toBeInTheDocument();
+  });
 });

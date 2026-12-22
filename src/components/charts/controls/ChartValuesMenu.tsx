@@ -83,14 +83,34 @@ const ChartValuesMenu: React.FC<ChartValuesMenuProps> = ({
             <DropdownMenuRadioItem
               key={option.key}
               value={option.key}
-              disabled={option.disabled}
+              // Pas de `disabled` Radix : un choix désactivé est sauté aux
+              // flèches, et sa raison n'était jamais lue au clavier ni par un
+              // lecteur d'écran. Il reste atteignable, annoncé indisponible,
+              // et le valider ne fait rien (le menu reste ouvert).
+              aria-disabled={option.disabled || undefined}
+              onSelect={(event) => {
+                if (option.disabled) event.preventDefault();
+              }}
               data-time-step={option.key}
-              className="cursor-pointer py-2 pe-3 ps-8"
+              data-unavailable={option.disabled ? "true" : undefined}
+              className={cn(
+                "py-2 pe-3 ps-8",
+                option.disabled ? "cursor-not-allowed" : "cursor-pointer"
+              )}
             >
               <span className="flex flex-col gap-0.5">
-                <span className="text-[13px]">{option.label}</span>
+                <span
+                  className={cn(
+                    "text-[13px]",
+                    option.disabled && "text-[color:var(--fg-muted)] line-through decoration-[rgb(16_32_56_/_0.35)]"
+                  )}
+                >
+                  {option.label}
+                </span>
                 {option.disabled && option.title ? (
-                  <span className="text-[11px] text-gray-500">{option.title}</span>
+                  <span className="text-[11px] text-[color:var(--fg-muted)]">
+                    {option.title}
+                  </span>
                 ) : null}
               </span>
             </DropdownMenuRadioItem>

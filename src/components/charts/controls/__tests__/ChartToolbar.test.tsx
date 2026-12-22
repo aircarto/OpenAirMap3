@@ -51,4 +51,59 @@ describe("ChartToolbar", () => {
     expect(onReset).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("button", { name: "export" })).toBeVisible();
   });
+
+  it("« Tout afficher » au clavier : le focus reste dans la barre", async () => {
+    const Harness = () => {
+      const [zoomed, setZoomed] = React.useState(true);
+      return (
+        <>
+          <button type="button">ailleurs</button>
+          <ChartToolbar
+            isZoomed={zoomed}
+            onZoomIn={() => setZoomed(true)}
+            onZoomOut={vi.fn()}
+            onReset={() => setZoomed(false)}
+          />
+        </>
+      );
+    };
+    render(<Harness />);
+    const reset = screen.getByTestId("chart-zoom-reset");
+    reset.focus();
+    await userEvent.keyboard("{Enter}");
+
+    expect(screen.queryByTestId("chart-zoom-reset")).not.toBeInTheDocument();
+    expect(screen.getByTestId("chart-zoom-in")).toHaveFocus();
+  });
+
+  it("ne vole pas le focus parti ailleurs au dézoom", async () => {
+    const { rerender } = render(
+      <>
+        <button type="button">ailleurs</button>
+        <ChartToolbar
+          isZoomed
+          onZoomIn={vi.fn()}
+          onZoomOut={vi.fn()}
+          onReset={vi.fn()}
+        />
+      </>
+    );
+    screen.getByTestId("chart-zoom-in").focus();
+    const elsewhere = screen.getByRole("button", { name: "ailleurs" });
+    elsewhere.focus();
+    expect(elsewhere).toHaveFocus();
+
+    rerender(
+      <>
+        <button type="button">ailleurs</button>
+        <ChartToolbar
+          isZoomed={false}
+          onZoomIn={vi.fn()}
+          onZoomOut={vi.fn()}
+          onReset={vi.fn()}
+        />
+      </>
+    );
+    expect(elsewhere).toHaveFocus();
+  });
 });
