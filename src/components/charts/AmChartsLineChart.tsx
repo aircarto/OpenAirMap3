@@ -175,6 +175,10 @@ const AmChartsLineChart: React.FC<AmChartsLineChartProps> = ({
       })
     );
     chartRef.current = chart;
+    // Le bouton rond de dézoom d'amCharts se posait sur les courbes, parfois
+    // dès l'ouverture (l'axe vertical n'est pas toujours à pleine échelle) :
+    // la barre d'outils au-dessus du tracé le remplace (« Tout afficher »).
+    chart.zoomOutButton.set("forceHidden", true);
 
     // Créer l'axe X (dates)
     const xAxis = chart.xAxes.push(
