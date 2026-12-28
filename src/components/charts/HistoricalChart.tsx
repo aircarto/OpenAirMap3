@@ -40,6 +40,8 @@ export interface HistoricalChartProps {
   xAxisMax?: string;
   locationStays?: DeviceLocationStay[];
   highlightedLocationId?: string | null;
+  /** Action proposée quand il n'y a aucune mesure (ex. élargir la période). */
+  emptyAction?: { label: string; onClick: () => void } | null;
 }
 
 const HistoricalChart: React.FC<HistoricalChartProps> = ({
@@ -60,6 +62,7 @@ const HistoricalChart: React.FC<HistoricalChartProps> = ({
   xAxisMax,
   locationStays = [],
   highlightedLocationId = null,
+  emptyAction = null,
 }) => {
   // État pour détecter le mode paysage sur mobile
   const [isLandscapeMobile, setIsLandscapeMobile] = useState(false);
@@ -246,9 +249,19 @@ const HistoricalChart: React.FC<HistoricalChartProps> = ({
     return (
       <div
         data-testid="chart-no-data"
-        className="flex h-full items-center justify-center text-[color:var(--fg-muted)]"
+        className="flex h-full flex-col items-center justify-center gap-3 px-4 text-center text-[color:var(--fg-muted)]"
       >
         <p>{t("chart.noData")}</p>
+        {emptyAction ? (
+          <button
+            type="button"
+            onClick={emptyAction.onClick}
+            data-testid="chart-no-data-action"
+            className="min-h-11 rounded-[var(--r-sm)] border border-[rgb(16_32_56_/_0.12)] bg-white px-4 text-sm font-medium text-[#4271B3] transition-colors hover:bg-[#eaf0f8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4271B3] motion-reduce:transition-none"
+          >
+            {emptyAction.label}
+          </button>
+        ) : null}
       </div>
     );
   }

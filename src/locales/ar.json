@@ -62,6 +62,7 @@
     "n2Suffix": "(تصحيح المستوى 2)",
     "thresholdLegendAria": "عتبات الجودة ({{unit}})",
     "noData": "لا توجد قياسات في هذه الفترة",
+    "widenPeriod": "توسيع إلى آخر 30 يومًا",
     "wheelZoomHint": "{{key}} + عجلة الفأرة للتكبير",
     "values": {
       "label": "القيم",
@@ -327,8 +328,7 @@
       "sensorAlt": "مقياس {{model}}",
       "infoCardTitle": "معلومات",
       "infoCardComingSoon": "قم بتجهيز نفسك بجهاز قياس مصغر وانضم إلى شبكة المراقبة التشاركية.",
-      "buttonDiscover": "اكتشف",
-      "noDataForPeriod": "لا توجد قياسات في الفترة المحددة. جرّب فترة أطول أو تحقق مما إذا كان المستشعر قد نُقل."
+      "buttonDiscover": "اكتشف"
     },
     "nebuleAirSidePanel": {
       "sourceLabel": "NebuleAir AirCarto",

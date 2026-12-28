@@ -782,6 +782,7 @@ const ComparisonSidePanel: React.FC<ComparisonSidePanelProps> = ({
                   )}
                   <PanelChartBlock
                     loading={comparisonState.loading}
+                    emptyAction={timeControls.emptyAction}
                     data={
                       comparisonState.comparisonData[
                         comparisonState.selectedPollutant
