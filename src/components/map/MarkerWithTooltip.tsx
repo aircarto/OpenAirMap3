@@ -5,6 +5,7 @@ import L from "leaflet";
 import { MeasurementDevice } from "../../types";
 import { pollutants } from "../../constants/pollutants";
 import { formatTooltipDate } from "../../utils/dateUtils";
+import { getNoValueReasonKey } from "../../utils/deviceEmission";
 import { featureFlags } from "../../config/featureFlags";
 import { isValidLatLngPosition } from "./utils/mapIconUtils";
 
@@ -71,6 +72,8 @@ const MarkerTooltipContent: React.FC<{
 
   const formattedDate = formatTooltipDate(device.timestamp, t, i18n.language);
   
+  const noValueReasonKey = getNoValueReasonKey(device);
+
   // Obtenir le modèle du capteur
   let sensorModel: string | null = null;
   if (sensorMetadata?.sensorModel) {
@@ -119,8 +122,16 @@ const MarkerTooltipContent: React.FC<{
           </div>
         )}
         <div style={{ marginBottom: 4, fontSize: 10 }}>
-          <span style={{ fontWeight: 500 }}>{t("tooltip.lastUpdate")}</span> {formattedDate}
+          <span style={{ fontWeight: 500 }}>{t(noValueReasonKey ? "tooltip.lastEmission" : "tooltip.lastUpdate")}</span> {formattedDate}
         </div>
+        {noValueReasonKey && (
+          // Leaflet met ses infobulles en `nowrap` : largeur fixe pour aller à la ligne.
+          <div style={{ marginBottom: 4, fontSize: 10, width: 200, whiteSpace: "normal" }}>
+            {t(noValueReasonKey, {
+              pollutant: pollutants[device.pollutant]?.name || device.pollutant,
+            })}
+          </div>
+        )}
         {normalizedPollutants.length > 0 && (
           <div style={{ marginTop: 4, paddingTop: 4, borderTop: "1px solid rgba(0,0,0,0.1)" }}>
             <div style={{ fontWeight: 500, marginBottom: 2, fontSize: 10 }}>{t("tooltip.measuredPollutants")}</div>

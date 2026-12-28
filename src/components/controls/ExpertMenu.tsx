@@ -7,58 +7,78 @@ import {
   DropdownMenuCheckboxItem,
   DropdownMenuSeparator,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
 } from "../ui/dropdown-menu";
 import { cn } from "../../lib/utils";
 
+/**
+ * Valeurs d'un microcapteur : corrigées seules (défaut), corrigées et brutes
+ * superposées, ou détail des niveaux de correction N1/N2. Trois états d'une
+ * même question, d'où un groupe radio plutôt que deux cases.
+ */
+export type CorrectionMode = "corrected" | "raw" | "levels";
+
 interface ExpertMenuProps {
-  // Options de modélisation
+  // Modélisation AZUR, uniquement au pas horaire
   showModeling?: boolean;
   onModelingChange?: (checked: boolean) => void;
   loadingModeling?: boolean;
-  modelingDisabled?: boolean;
-  modelingDisabledReason?: string;
+  /**
+   * Le pas affiché n'est pas horaire : l'option reste proposée, et l'activer
+   * fait passer le graphique en valeurs horaires (le dernier choix gagne).
+   */
+  modelingSwitchesToHourly?: boolean;
 
-  // Options de données brutes
-  showRawData?: boolean;
-  onRawDataChange?: (checked: boolean) => void;
-  rawDataAvailable?: boolean;
+  // Correction des microcapteurs
+  correctionMode?: CorrectionMode;
+  onCorrectionModeChange?: (mode: CorrectionMode) => void;
+  /** Modes proposés ; le groupe n'apparaît qu'à partir de deux. */
+  correctionModes?: CorrectionMode[];
 
-  // Détail des niveaux de correction N1/N2 (AtmoMicro)
-  showCorrectionLevels?: boolean;
-  onCorrectionLevelsChange?: (checked: boolean) => void;
-
-  // Option fond coloré par seuil (mode daltoniens)
-  hideThresholdBackgroundForColorblind?: boolean;
-  onHideThresholdBackgroundForColorblindChange?: (checked: boolean) => void;
-
-  // Mode historique : seule l'option "données brutes" reste active
+  // Mode historique : la modélisation suit la frise, la correction reste libre
   historicalLocked?: boolean;
 }
+
+const CORRECTION_LABEL_KEYS: Record<
+  CorrectionMode,
+  { label: string; description: string }
+> = {
+  corrected: {
+    label: "controls.correction.corrected",
+    description: "controls.correction.correctedDescription",
+  },
+  raw: {
+    label: "controls.correction.raw",
+    description: "controls.correction.rawDescription",
+  },
+  levels: {
+    label: "controls.correction.levels",
+    description: "controls.correction.levelsDescription",
+  },
+};
 
 const ExpertMenu: React.FC<ExpertMenuProps> = ({
   showModeling = false,
   onModelingChange,
   loadingModeling = false,
-  modelingDisabled = false,
-  modelingDisabledReason,
-  showRawData = false,
-  onRawDataChange,
-  rawDataAvailable = false,
-  showCorrectionLevels = false,
-  onCorrectionLevelsChange,
-  hideThresholdBackgroundForColorblind = false,
-  onHideThresholdBackgroundForColorblindChange,
+  modelingSwitchesToHourly = false,
+  correctionMode = "corrected",
+  onCorrectionModeChange,
+  correctionModes = [],
   historicalLocked = false,
 }) => {
   const { t } = useTranslation();
-  const showRawDataOption =
-    Boolean(onRawDataChange) && rawDataAvailable && !showCorrectionLevels;
-  // Compter le nombre d'options actives pour l'indicateur
+  const showCorrectionGroup =
+    Boolean(onCorrectionModeChange) && correctionModes.length > 1;
+  // Nombre d'options qui s'écartent du réglage par défaut
   const activeOptionsCount =
     (showModeling ? 1 : 0) +
-    (showRawDataOption && showRawData ? 1 : 0) +
-    (showCorrectionLevels ? 1 : 0) +
-    (hideThresholdBackgroundForColorblind ? 1 : 0);
+    (showCorrectionGroup && correctionMode !== "corrected" ? 1 : 0);
+
+  if (!onModelingChange && !showCorrectionGroup) {
+    return null;
+  }
 
   return (
     <DropdownMenu>
@@ -66,21 +86,22 @@ const ExpertMenu: React.FC<ExpertMenuProps> = ({
         <button
           type="button"
           className={cn(
-            "relative flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium transition-all duration-200",
-            "bg-gradient-to-br from-gray-50 to-white border-gray-200/60 text-gray-800",
-            "hover:from-gray-100 hover:to-gray-50 hover:border-gray-300 hover:shadow-sm",
-            "focus:outline-none focus:ring-2 focus:ring-[#4271B3]/20 focus:border-[#4271B3]",
-            "backdrop-blur-sm"
+            "relative flex h-11 items-center gap-1.5 rounded-[var(--r-sm)] border border-[rgb(16_32_56_/_0.12)] bg-white px-2.5 text-[13px] font-semibold text-[color:var(--fg)]",
+            "transition-colors motion-reduce:transition-none hover:bg-[rgb(16_32_56_/_0.03)]",
+            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4271B3] data-[state=open]:border-[#4271B3]"
           )}
           aria-label={t("controls.advancedOptions")}
+          title={t("controls.advancedOptions")}
+          data-testid="expert-menu-trigger"
         >
           {/* Icône d'engrenage */}
           <svg
-            className="h-4 w-4 text-gray-600"
+            className="h-4 w-4 shrink-0 text-[color:var(--fg-muted)]"
             fill="none"
             stroke="currentColor"
             viewBox="0 0 24 24"
             strokeWidth={2}
+            aria-hidden="true"
           >
             <path
               strokeLinecap="round"
@@ -93,29 +114,27 @@ const ExpertMenu: React.FC<ExpertMenuProps> = ({
               d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
             />
           </svg>
-          <span className="hidden sm:inline">{t("controls.advancedOptions")}</span>
-          <span className="sm:hidden">{t("controls.advancedOptionsShort")}</span>
-          
+          {/* Libellé masqué quand la barre est étroite : l'engrenage suffit. */}
+          <span className="time-step-button-full">
+            {t("controls.advancedOptionsShort")}
+          </span>
+
           {/* Indicateur d'options actives */}
           {activeOptionsCount > 0 && (
-            <span className="ml-auto flex h-5 w-5 items-center justify-center rounded-full bg-[#4271B3] text-xs font-semibold text-white">
+            <span className="flex h-[18px] w-[18px] items-center justify-center rounded-full bg-[#4271B3] text-[11px] font-semibold text-white">
               {activeOptionsCount}
             </span>
           )}
-          
-          {/* Flèche */}
+
           <svg
-            className="h-4 w-4 text-gray-600"
+            className="h-3.5 w-3.5 shrink-0 text-[color:var(--fg-muted)]"
             fill="none"
             stroke="currentColor"
             viewBox="0 0 24 24"
             strokeWidth={2}
+            aria-hidden="true"
           >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="M19 9l-7 7-7-7"
-            />
+            <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
           </svg>
         </button>
       </DropdownMenuTrigger>
@@ -129,13 +148,14 @@ const ExpertMenu: React.FC<ExpertMenuProps> = ({
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
 
-        {/* Option Modélisation AZUR */}
+        {/* Modélisation AZUR */}
         {onModelingChange && (
           <DropdownMenuCheckboxItem
             checked={showModeling}
             onCheckedChange={onModelingChange}
-            disabled={modelingDisabled || loadingModeling || historicalLocked}
-            className="px-3 py-2.5 cursor-pointer"
+            disabled={loadingModeling || historicalLocked}
+            className="py-2.5 pl-8 pr-3 cursor-pointer"
+            data-testid="expert-menu-modeling"
           >
             <div className="flex flex-col gap-1">
               <div className="flex items-center gap-2">
@@ -146,85 +166,49 @@ const ExpertMenu: React.FC<ExpertMenuProps> = ({
                   {t("controls.modelingAzur")}
                 </span>
               </div>
-              {modelingDisabledReason && (
-                <span className="text-xs text-gray-500 ml-5">
-                  {modelingDisabledReason}
-                </span>
-              )}
-              <span className="text-xs text-gray-500 ml-5">
+              <span className="text-xs text-gray-500">
                 {t("controls.modelingAzurDescription")}
               </span>
+              {modelingSwitchesToHourly && !showModeling ? (
+                <span className="text-xs font-medium text-[#325a96]">
+                  {t("controls.modelingSwitchesToHourly")}
+                </span>
+              ) : null}
             </div>
           </DropdownMenuCheckboxItem>
         )}
 
-        {/* Option Données brutes — masquée quand le détail N1/N2 est actif */}
-        {showRawDataOption && (
+        {/* Correction des microcapteurs */}
+        {showCorrectionGroup && (
           <>
             {onModelingChange && <DropdownMenuSeparator />}
-            <DropdownMenuCheckboxItem
-              checked={showRawData}
-              onCheckedChange={onRawDataChange}
-              className="px-3 py-2.5 cursor-pointer"
+            <DropdownMenuLabel className="px-3 pb-1 pt-2 text-xs font-semibold text-gray-700">
+              {t("controls.correction.label")}
+            </DropdownMenuLabel>
+            <DropdownMenuRadioGroup
+              value={correctionMode}
+              onValueChange={(value) =>
+                onCorrectionModeChange?.(value as CorrectionMode)
+              }
             >
-              <div className="flex flex-col gap-1">
-                <span className="text-sm font-medium text-gray-900">
-                  {t("controls.rawData")}
-                </span>
-                <span className="text-xs text-gray-500 ml-5">
-                  {t("controls.rawDataDescription")}
-                </span>
-              </div>
-            </DropdownMenuCheckboxItem>
-          </>
-        )}
-
-        {/* Détail niveaux de correction N1/N2 (AtmoMicro) */}
-        {onCorrectionLevelsChange && (
-          <>
-            {(onModelingChange || showRawDataOption) && (
-              <DropdownMenuSeparator />
-            )}
-            <DropdownMenuCheckboxItem
-              checked={showCorrectionLevels}
-              onCheckedChange={onCorrectionLevelsChange}
-              className="px-3 py-2.5 cursor-pointer"
-            >
-              <div className="flex flex-col gap-1">
-                <span className="text-sm font-medium text-gray-900">
-                  {t("controls.correctionLevels")}
-                </span>
-                <span className="text-xs text-gray-500 ml-5">
-                  {t("controls.correctionLevelsDescription")}
-                </span>
-              </div>
-            </DropdownMenuCheckboxItem>
-          </>
-        )}
-
-        {/* Option Désactivé seuils (daltoniens) */}
-        {onHideThresholdBackgroundForColorblindChange && (
-          <>
-            {(onModelingChange ||
-              showRawDataOption ||
-              onCorrectionLevelsChange) && (
-              <DropdownMenuSeparator />
-            )}
-            <DropdownMenuCheckboxItem
-              checked={hideThresholdBackgroundForColorblind}
-              onCheckedChange={onHideThresholdBackgroundForColorblindChange}
-              disabled={historicalLocked}
-              className="px-3 py-2.5 cursor-pointer"
-            >
-              <div className="flex flex-col gap-1">
-                <span className="text-sm font-medium text-gray-900">
-                  {t("controls.thresholdBackgroundDisabled")}
-                </span>
-                <span className="text-xs text-gray-500 ml-5">
-                  {t("controls.thresholdBackgroundDisabledDescription")}
-                </span>
-              </div>
-            </DropdownMenuCheckboxItem>
+              {correctionModes.map((mode) => (
+                <DropdownMenuRadioItem
+                  key={mode}
+                  value={mode}
+                  className="py-2 pl-8 pr-3 cursor-pointer"
+                  data-testid={`expert-menu-correction-${mode}`}
+                >
+                  <div className="flex flex-col gap-0.5">
+                    <span className="text-sm font-medium text-gray-900">
+                      {t(CORRECTION_LABEL_KEYS[mode].label)}
+                    </span>
+                    <span className="text-xs text-gray-500">
+                      {t(CORRECTION_LABEL_KEYS[mode].description)}
+                    </span>
+                  </div>
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
           </>
         )}
       </DropdownMenuContent>

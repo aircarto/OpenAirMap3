@@ -1,6 +1,13 @@
 import { test, expect, Page } from "@playwright/test";
 import { seedToursCompleted } from "./tourSetup";
 import { appUrl } from "./appUrl";
+import {
+  choosePeriod,
+  chooseTimeStep,
+  openValuesMenu,
+  periodTrigger,
+  valuesTrigger,
+} from "./chartControls";
 
 /**
  * Non-régression : au changement de pas de temps (heure <-> 15 min) dans le side
@@ -130,12 +137,13 @@ test("side panel station : la courbe reste affichée au changement de pas de tem
   }
   await page.waitForTimeout(2000);
 
-  const timeStepButtons = panel.locator(
-    'button[role="radio"]:has(span.time-step-button-full)'
-  );
-  await expect(timeStepButtons).toHaveCount(4, { timeout: 20000 });
-  const quarterHour = timeStepButtons.nth(1);
-  const hour = timeStepButtons.nth(2);
+  // La station de référence ne propose pas « Chaque mesure » (rien de plus
+  // fin que le quart d'heure) : trois choix seulement.
+  const timeSteps = await openValuesMenu(page, panel, 20000);
+  await expect(timeSteps).toHaveCount(3);
+  await expect(page.locator('[data-time-step="instantane"]')).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  const values = valuesTrigger(panel);
 
   if ((await countCurvePixels(page)) < MIN_CURVE_PIXELS) {
     test.skip(true, "Pas de données O₃ pour cette station");
@@ -158,13 +166,13 @@ test("side panel station : la courbe reste affichée au changement de pas de tem
   await page.evaluate(() => {
     (window as any).__replayDelayMs = 1500;
   });
-  await quarterHour.click();
+  await chooseTimeStep(page, panel, "quartHeure");
   const overlay = panel.getByRole("status");
   await expect(overlay).toBeVisible({ timeout: 3000 });
-  await expect(hour).toBeDisabled();
+  await expect(values).toBeDisabled();
   await expect(persistedCanvas).toHaveCount(initialCanvasCount);
   await expect(overlay).toBeHidden({ timeout: 15000 });
-  await expect(hour).toBeEnabled();
+  await expect(values).toBeEnabled();
   await page.evaluate(() => {
     (window as any).__replayDelayMs = undefined;
   });
@@ -174,11 +182,11 @@ test("side panel station : la courbe reste affichée au changement de pas de tem
   ).toBeGreaterThanOrEqual(MIN_CURVE_PIXELS);
 
   for (let i = 0; i < 5; i++) {
-    for (const [label, button] of [
-      ["heure", hour],
-      ["15 min", quarterHour],
+    for (const [label, step] of [
+      ["heure", "heure"],
+      ["15 min", "quartHeure"],
     ] as const) {
-      await button.click();
+      await chooseTimeStep(page, panel, step);
       await page.waitForTimeout(2000);
       const pixels = await countCurvePixels(page);
       expect(
@@ -252,11 +260,12 @@ test("side panel microcapteur : voile de chargement sans remontage du graphique"
   const initialCanvasCount = await persistedCanvas.count();
   expect(initialCanvasCount).toBeGreaterThan(0);
 
-  const timeStepButtons = panel.locator(
-    'button[role="radio"]:has(span.time-step-button-full)'
-  );
-  const quarterHour = timeStepButtons.nth(1);
-  if (await quarterHour.isDisabled()) {
+  await openValuesMenu(page, panel);
+  const quarterHour = page.locator('[data-time-step="quartHeure"]');
+  if (
+    (await quarterHour.count()) === 0 ||
+    (await quarterHour.getAttribute("aria-disabled")) === "true"
+  ) {
     test.skip(true, "Pas de temps 15 min non supporté par ce capteur");
   }
 
@@ -267,9 +276,9 @@ test("side panel microcapteur : voile de chargement sans remontage du graphique"
   await expect(overlay).toBeHidden({ timeout: 30000 });
 
   // Si le capteur n'a pas de mesures au pas de temps 15 min, le graphique est
-  // légitimement retiré (message « Aucune donnée disponible ») : rien à vérifier.
+  // légitimement retiré (message « aucune mesure ») : rien à vérifier.
   const hasNoData = await panel
-    .getByText(/Aucune donnée disponible/i)
+    .getByTestId("chart-no-data")
     .isVisible()
     .catch(() => false);
   if (hasNoData) {
@@ -280,4 +289,61 @@ test("side panel microcapteur : voile de chargement sans remontage du graphique"
     await persistedCanvas.count(),
     "graphique remonté au changement de pas de temps"
   ).toBe(initialCanvasCount);
+});
+
+test("période plus longue que les valeurs : les valeurs s'adaptent, Annuler revient en arrière", async ({
+  page,
+}) => {
+  test.setTimeout(180000);
+  await seedToursCompleted(page);
+
+  await page.goto(appUrl({ pollutant: "o3", sources: "atmoRef" }));
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible({
+    timeout: 20000,
+  });
+
+  const marker = page.locator(".custom-marker-container.atmoRef").first();
+  try {
+    await expect(marker).toBeVisible({ timeout: 30000 });
+  } catch {
+    test.skip(true, "Aucune station de référence affichée (API vide ou lente)");
+  }
+  await marker.click({ force: true });
+
+  const panel = page.locator('[data-testid="station-side-panel"]');
+  await expect(panel).toBeVisible({ timeout: 20000 });
+  const controls = panel.getByTestId("chart-time-controls");
+  const values = valuesTrigger(panel);
+  const summary = controls.getByTestId("chart-period-summary");
+  const notice = controls.getByTestId("chart-time-notice");
+
+  // Moyenne 15 min sur 24 h : compatible, aucun message.
+  await chooseTimeStep(page, panel, "quartHeure", 30000);
+  await expect(values).toHaveAttribute("data-time-step", "quartHeure");
+  await expect(notice).toHaveCount(0);
+  // La période écrite en clair ne remonte à l'an dernier qu'avec 365 jours.
+  const lastYear = String(new Date().getFullYear() - 1);
+  await expect(summary).not.toContainText(lastYear);
+
+  // 365 jours dépassent la limite du quart d'heure (180 j) : la période est
+  // gardée, les valeurs passent en horaires, un message l'explique.
+  await choosePeriod(page, panel, "365d", 30000);
+
+  await expect(notice).toBeVisible();
+  await expect(values).toHaveAttribute("data-time-step", "heure");
+  await expect(periodTrigger(panel)).toHaveAttribute("data-period", "365d");
+  await expect(summary).toContainText(lastYear);
+  // Grisé le temps du chargement seulement, jamais à cause de la période.
+  await openValuesMenu(page, panel, 90000);
+  await expect(
+    page.getByTestId("chart-values-menu").locator('[data-time-step="quartHeure"]')
+  ).not.toHaveAttribute("aria-disabled", "true");
+  await page.keyboard.press("Escape");
+
+  // Annuler rétablit la période et les valeurs précédentes.
+  await notice.getByTestId("chart-time-notice-undo").click();
+  await expect(notice).toHaveCount(0);
+  await expect(values).toHaveAttribute("data-time-step", "quartHeure");
+  await expect(periodTrigger(panel)).toHaveAttribute("data-period", "24h");
+  await expect(summary).not.toContainText(lastYear);
 });

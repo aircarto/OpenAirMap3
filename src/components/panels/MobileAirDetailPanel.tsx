@@ -4,8 +4,13 @@ import {
   MobileAirRoute,
   MobileAirDataPoint,
   MobileAirMatchedReport,
-  MOBILEAIR_POLLUTANT_MAPPING,
 } from "../../types";
+import {
+  MOBILEAIR_POLLUTANTS,
+  getMobileAirPollutant,
+  getMobileAirValue,
+  isMeasuredByMobileAir,
+} from "../../utils/mobileAirPollutant";
 import { pollutants } from "../../constants/pollutants";
 import {
   getQualityColor,
@@ -13,6 +18,14 @@ import {
 } from "../../constants/qualityColors";
 import { AmChartsLineChart, AmChartsLineChartData, AmChartsLineSeries } from "../charts";
 import ExportMenu from "../charts/ExportMenu";
+import ChartThresholdLegend from "../charts/ChartThresholdLegend";
+import ChartToolbar from "../charts/controls/ChartToolbar";
+import ChartSessionMenu from "../charts/controls/ChartSessionMenu";
+import PollutantChips from "../charts/controls/PollutantChips";
+import { useChartZoom } from "../charts/hooks/useChartZoom";
+import { useThresholdBackgroundPreference } from "../charts/hooks/useThresholdBackgroundPreference";
+import { getPollutantColor } from "../charts/utils/historicalChartUtils";
+import { formatDateRangeSummary } from "../../utils/historicalTimeRange";
 import { getCommonThresholds } from "../charts/utils/historicalChartConfig";
 import { addThresholdZones } from "../charts/utils/amChartsHelpers";
 import {
@@ -103,7 +116,14 @@ const MobileAirDetailPanel: React.FC<MobileAirDetailPanelProps> = ({
     null
   );
   const [selectedReportId, setSelectedReportId] = useState<string | null>(null);
-  const [localSelectedPollutants, setLocalSelectedPollutants] = useState<string[]>([initialPollutant]);
+  // Un polluant que MobileAir ne mesure pas (NO₂, O₃…) ouvre le graphique en
+  // PM2.5, avec une note neutre : ce n'est pas une erreur.
+  const [localSelectedPollutants, setLocalSelectedPollutants] = useState<string[]>(
+    () => [getMobileAirPollutant(initialPollutant)]
+  );
+  const [thresholdBackgroundShown, setThresholdBackgroundShown] =
+    useThresholdBackgroundPreference();
+  const { attach: attachZoom, ...zoomControls } = useChartZoom();
   const chartRef = useRef<am5xy.XYChart | null>(null);
   const rootRef = useRef<am5.Root | null>(null);
   // Sondage du curseur : un seul à la fois. Le graphique est recréé quand les
@@ -137,41 +157,22 @@ const MobileAirDetailPanel: React.FC<MobileAirDetailPanelProps> = ({
     if (isNewRoute && currentRouteId) {
       routeIdRef.current = currentRouteId;
       
-      // Vérifier si le polluant initial est supporté par MobileAir
-      const isSupported = Object.values(MOBILEAIR_POLLUTANT_MAPPING).includes(initialPollutant);
-      if (isSupported) {
-        // Initialiser avec le polluant initial uniquement lors du chargement initial
-        setLocalSelectedPollutants([initialPollutant]);
-      }
+      // Repartir du polluant de la carte (PM2.5 s'il n'est pas mesuré)
+      setLocalSelectedPollutants([getMobileAirPollutant(initialPollutant)]);
     }
   }, [isOpen, selectedRoute, activeRoute, initialPollutant]);
 
-  // Liste des polluants supportés par MobileAir
-  const supportedPollutants = useMemo(() => {
-    return Object.entries(MOBILEAIR_POLLUTANT_MAPPING).map(([key, value]) => ({
-      code: value,
-      label: t(`pollutants.${value}`, { defaultValue: key }),
-      key: key,
-    }));
-  }, [t]);
-
-  // Fonction pour obtenir une couleur pour un polluant
-  const getPollutantColor = useCallback((pollutantCode: string, index: number): string => {
-    const colors = ["#3B82F6", "#EF4444", "#10B981"]; // Bleu, Rouge, Vert
-    return colors[index % colors.length];
+  // Puces : le dernier polluant affiché ne peut pas être retiré (PollutantChips
+  // l'explique sous les puces).
+  const handlePollutantToggle = useCallback((pollutantCode: string) => {
+    setLocalSelectedPollutants((prev) =>
+      prev.includes(pollutantCode)
+        ? prev.length > 1
+          ? prev.filter((p) => p !== pollutantCode)
+          : prev
+        : [...prev, pollutantCode]
+    );
   }, []);
-
-
-  // Fonction pour obtenir la clé du polluant dans les données
-  const getPollutantKey = (pollutant: string): string => {
-    const mapping: Record<string, string> = {
-      pm1: "PM1",
-      pm25: "PM25",
-      pm10: "PM10",
-    };
-    return mapping[pollutant] || "PM25";
-  };
-
 
   // Fonction pour formater la durée
   const formatDuration = (minutes: number): string => {
@@ -371,9 +372,8 @@ const MobileAirDetailPanel: React.FC<MobileAirDetailPanelProps> = ({
 
         // Ajouter la valeur pour chaque polluant sélectionné
         localSelectedPollutants.forEach((pollutantCode) => {
-          const pollutantKey = getPollutantKey(pollutantCode);
-          const value = point[pollutantKey as keyof MobileAirDataPoint] as number;
-          if (value != null && !isNaN(value)) {
+          const value = getMobileAirValue(point, pollutantCode);
+          if (value !== null) {
             dataPoint[pollutantCode] = value;
           }
         });
@@ -415,7 +415,7 @@ const MobileAirDetailPanel: React.FC<MobileAirDetailPanelProps> = ({
       strokeWidth: 2,
       yAxisId: "left",
     }));
-  }, [localSelectedPollutants, getPollutantColor, t]);
+  }, [localSelectedPollutants, t]);
 
   // Formatage de l'axe X
   const xAxisLabelFormatter = useCallback((date: Date) => {
@@ -434,6 +434,7 @@ const MobileAirDetailPanel: React.FC<MobileAirDetailPanelProps> = ({
     (chart: am5xy.XYChart, root: am5.Root) => {
       chartRef.current = chart;
       rootRef.current = root;
+      attachZoom(chart);
 
       // Récupérer l'axe X et l'axe Y
       const xAxis = chart.xAxes.getIndex(0) as am5xy.DateAxis<am5xy.AxisRendererX>;
@@ -443,7 +444,7 @@ const MobileAirDetailPanel: React.FC<MobileAirDetailPanelProps> = ({
       const commonThresholds = getCommonThresholds(localSelectedPollutants, "mobileair", []);
       
       // Ajouter les zones de seuils si disponibles
-      if (commonThresholds && yAxis) {
+      if (commonThresholds && yAxis && thresholdBackgroundShown) {
         const yAxisMap = new Map<string, am5xy.ValueAxis<am5xy.AxisRendererY>>();
         yAxisMap.set("left", yAxis);
         addThresholdZones(yAxisMap, commonThresholds);
@@ -626,7 +627,14 @@ const MobileAirDetailPanel: React.FC<MobileAirDetailPanelProps> = ({
       // Bulles signalements (après création du chart)
       paintReportBubbles();
     },
-    [localSelectedPollutants, onPointHover, i18n.language, paintReportBubbles]
+    [
+      localSelectedPollutants,
+      onPointHover,
+      i18n.language,
+      paintReportBubbles,
+      attachZoom,
+      thresholdBackgroundShown,
+    ]
   );
 
   // Nettoyer l'intervalle du curseur au démontage
@@ -659,26 +667,22 @@ const MobileAirDetailPanel: React.FC<MobileAirDetailPanelProps> = ({
     ];
   }, [routeToUse, localSelectedPollutants, t, formatDate]);
 
+  // Une erreur d'export remonte à ExportMenu, qui l'affiche dans le menu.
   const handleExportPNG = useCallback(async () => {
     if (!routeToUse || !amChartsData.length) return;
 
-    try {
-      const filename = generateExportFilename("mobileair", localSelectedPollutants);
-      await exportAmChartsAsPNG(
-        chartContainerRef,
-        filename,
-        null,
-        localSelectedPollutants,
-        "mobileair",
-        [],
-        undefined,
-        undefined,
-        mobileAirExportMetadata
-      );
-    } catch (error) {
-      console.error("Erreur lors de l'export PNG MobileAir:", error);
-      alert("Erreur lors de l'exportation en PNG");
-    }
+    const filename = generateExportFilename("mobileair", localSelectedPollutants);
+    await exportAmChartsAsPNG(
+      chartContainerRef,
+      filename,
+      null,
+      localSelectedPollutants,
+      "mobileair",
+      [],
+      undefined,
+      undefined,
+      mobileAirExportMetadata
+    );
   }, [
     routeToUse,
     amChartsData.length,
@@ -689,23 +693,18 @@ const MobileAirDetailPanel: React.FC<MobileAirDetailPanelProps> = ({
   const handleExportCSV = useCallback(() => {
     if (!routeToUse || !amChartsData.length) return;
 
-    try {
-      const filename = generateExportFilename("mobileair", localSelectedPollutants);
-      exportDataAsCSV(
-        amChartsData,
-        filename,
-        "mobileair",
-        [],
-        localSelectedPollutants,
-        null,
-        undefined,
-        undefined,
-        mobileAirExportMetadata
-      );
-    } catch (error) {
-      console.error("Erreur lors de l'export CSV MobileAir:", error);
-      alert("Erreur lors de l'exportation en CSV");
-    }
+    const filename = generateExportFilename("mobileair", localSelectedPollutants);
+    exportDataAsCSV(
+      amChartsData,
+      filename,
+      "mobileair",
+      [],
+      localSelectedPollutants,
+      null,
+      undefined,
+      undefined,
+      mobileAirExportMetadata
+    );
   }, [
     routeToUse,
     amChartsData,
@@ -718,10 +717,9 @@ const MobileAirDetailPanel: React.FC<MobileAirDetailPanelProps> = ({
     return null;
   }
 
-  // Vérifier si au moins un polluant est supporté par MobileAir
-  const isPollutantSupported = localSelectedPollutants.some((p) =>
-    Object.values(MOBILEAIR_POLLUTANT_MAPPING).includes(p)
-  );
+  const unmeasuredPollutant = isMeasuredByMobileAir(initialPollutant)
+    ? null
+    : initialPollutant;
 
   const hasManage =
     loadedSensorIds.length > 0 &&
@@ -784,132 +782,186 @@ const MobileAirDetailPanel: React.FC<MobileAirDetailPanelProps> = ({
 
       {routeToUse && (
         <>
-      {/* Sélection de polluants — compacte */}
-      <div className="shrink-0 rounded-[var(--r-md)] border border-[rgb(16_32_56_/_0.09)] p-2 sm:p-2.5">
-        <div className="mb-2 text-center text-xs font-medium text-[color:var(--fg-muted)]">
-          {t("panels.mobileAirDetail.pollutantsDisplayed", { count: localSelectedPollutants.length })}
-        </div>
-        <div className="flex flex-wrap justify-center gap-1.5">
-          {supportedPollutants.map((pollutant) => {
-            const isSelected = localSelectedPollutants.includes(pollutant.code);
-            const colorIndex = localSelectedPollutants.indexOf(pollutant.code);
-            const color = isSelected ? getPollutantColor(pollutant.code, colorIndex >= 0 ? colorIndex : 0) : undefined;
-                
-            return (
-              <button
-                key={pollutant.code}
-                onClick={() => {
-                  setLocalSelectedPollutants((prev) => {
-                    if (prev.includes(pollutant.code)) {
-                      // Ne pas permettre de désélectionner le dernier polluant
-                      if (prev.length > 1) {
-                        return prev.filter((p) => p !== pollutant.code);
-                      }
-                      return prev;
-                    } else {
-                      return [...prev, pollutant.code];
-                    }
-                  });
-                }}
-                className={`min-h-11 rounded-[var(--r-md)] px-3 py-1.5 text-sm font-medium transition-all duration-200 motion-reduce:transition-none ${
-                  isSelected
-                    ? "text-white shadow-md"
-                    : "bg-[rgb(16_32_56_/_0.06)] text-[color:var(--fg-muted)] hover:bg-black/10"
-                }`}
-                style={
-                  isSelected && color
-                    ? { backgroundColor: color }
-                    : undefined
-                }
-              >
-                <div className="flex items-center gap-2">
-                  {isSelected && (
-                    <svg
-                      className="w-4 h-4"
-                      fill="currentColor"
-                      viewBox="0 0 20 20"
-                    >
-                      <path
-                        fillRule="evenodd"
-                        d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z"
-                        clipRule="evenodd"
-                      />
-                    </svg>
-                  )}
-                  {pollutant.label}
-                </div>
-              </button>
-            );
+      {/* Polluants affichés */}
+      <PollutantChips
+        mode="multiple"
+        className="shrink-0"
+        label={t("panels.stationSidePanel.pollutantsDisplayed")}
+        pollutantCodes={MOBILEAIR_POLLUTANTS}
+        selected={localSelectedPollutants}
+        onToggle={handlePollutantToggle}
+      />
+      {unmeasuredPollutant ? (
+        <p
+          className="shrink-0 text-[11px] text-[color:var(--fg-muted)] sm:text-xs"
+          data-testid="mobileair-pollutant-not-measured"
+        >
+          {t("panels.mobileAirDetail.pollutantNotMeasured", {
+            pollutant: t(`pollutants.${unmeasuredPollutant}`, {
+              defaultValue: unmeasuredPollutant,
+            }),
           })}
+        </p>
+      ) : null}
+
+      {/* Session affichée : un capteur mobile n'a pas de période propre au
+          graphique, l'unité est le trajet. Même place que Période ailleurs. */}
+      <div
+        className="chart-time-controls shrink-0 space-y-1.5 rtl-on-ar"
+        data-testid="mobileair-chart-controls"
+      >
+        <div className="flex items-stretch gap-1.5">
+          <ChartSessionMenu
+            routes={allRoutes}
+            current={routeToUse}
+            onSelect={(route) => onRouteSelect?.(route)}
+            formatDuration={formatDuration}
+            disabled={!onRouteSelect}
+          />
         </div>
+        <p
+          className="text-[11px] text-[color:var(--fg-muted)] sm:text-xs"
+          data-testid="chart-period-summary"
+        >
+          {t("chart.timeControls.periodSummary", {
+            range: formatDateRangeSummary(
+              new Date(routeToUse.startTime),
+              new Date(routeToUse.endTime),
+              i18n.language || "fr"
+            ),
+          })}
+        </p>
       </div>
 
-      {/* Sessions du capteur focus — repliées par défaut */}
-      {!hasManage && allRoutes.length > 0 && (
-        <CollapsiblePanelSection
-          title={t("panels.mobileAirDetail.sessionsAvailable", { count: allRoutes.length })}
-          defaultOpen={false}
-          storageKey="mobileair-sessions"
+      {/* Graphique : zoom et téléchargement au-dessus du tracé, seuils dessous */}
+      <div className="flex shrink-0 flex-col gap-1">
+        <ChartToolbar
+          isZoomed={zoomControls.isZoomed}
+          onZoomIn={zoomControls.zoomIn}
+          onZoomOut={zoomControls.zoomOut}
+          onReset={zoomControls.resetZoom}
+          exportMenu={
+            <ExportMenu
+              hasData={amChartsData.length > 0}
+              onExportPNG={handleExportPNG}
+              onExportCSV={handleExportCSV}
+            />
+          }
+        />
+        <div
+          className={`relative isolate ${CHART_PANEL_HEIGHT_CLASS}`}
+          ref={chartContainerRef}
         >
-          <div className="max-h-48 space-y-2 overflow-y-auto">
-            {allRoutes
-              .sort(
-                (a, b) =>
-                  new Date(b.startTime).getTime() -
-                  new Date(a.startTime).getTime()
-              )
-              .map((route) => {
-                const isCurrentSession = route.sessionId === routeToUse.sessionId;
-                return (
-                  <button
-                    key={route.sessionId}
-                    onClick={() => onRouteSelect && onRouteSelect(route)}
-                    className={`w-full flex items-center justify-between p-3 rounded-[var(--r-md)] border transition-colors ${
-                      isCurrentSession
-                        ? "border-blue-500 bg-blue-50 hover:bg-blue-100"
-                        : "border-[rgb(16_32_56_/_0.09)] hover:bg-black/5"
-                    }`}
-                  >
-                    <div className="text-left">
-                      <div className="flex items-center gap-2">
-                        <div className={`text-sm font-medium ${
-                          isCurrentSession ? "text-blue-900" : "text-[color:var(--fg)]"
-                        }`}>
-                          {t("panels.mobileAirDetail.sessionLabel", { sessionId: route.sessionId })}
-                        </div>
-                        {isCurrentSession && (
-                          <span className="px-2 py-0.5 text-xs font-medium bg-blue-500 text-white rounded-full">
-                            {t("panels.mobileAirDetail.currentBadge")}
-                          </span>
-                        )}
-                      </div>
-                      <div className={`text-xs ${
-                        isCurrentSession ? "text-blue-700" : "text-[color:var(--fg-muted)]"
-                      }`}>
-                        {formatDate(route.startTime)} •{" "}
-                        {formatDuration(route.duration)}
-                      </div>
-                    </div>
-                    <div className="text-right">
-                      <div className={`text-sm font-medium ${
-                        isCurrentSession ? "text-blue-900" : "text-[color:var(--fg)]"
-                      }`}>
-                        {route.averageValue.toFixed(1)}{" "}
-                        {pollutants[localSelectedPollutants[0]]?.unit || "µg/m³"}
-                      </div>
-                      <div className={`text-xs ${
-                        isCurrentSession ? "text-blue-700" : "text-[color:var(--fg-muted)]"
-                      }`}>
-                        {t("panels.mobileAirDetail.pointsCount", { count: route.points.length })}
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
-          </div>
-        </CollapsiblePanelSection>
-      )}
+          <AmChartsLineChart
+            key={`mobileair-chart-${localSelectedPollutants.join("-")}-${thresholdBackgroundShown ? "bands" : "plain"}`}
+            data={amChartsData}
+            series={series}
+            yAxes={[
+              {
+                id: "left",
+                label: t("panels.mobileAirDetail.concentration"),
+                unit: localSelectedPollutants.length > 0 && pollutants[localSelectedPollutants[0]]?.unit 
+                  ? pollutants[localSelectedPollutants[0]].unit 
+                  : "µg/m³",
+              },
+            ]}
+            height="100%"
+            width="100%"
+            showGrid={true}
+            showLegend={true}
+            onChartReady={handleChartReady}
+            xAxisLabelFormatter={xAxisLabelFormatter}
+            tooltipFormatter={tooltipFormatter}
+          />
+        </div>
+        <ChartThresholdLegend
+          selectedPollutants={localSelectedPollutants}
+          source="mobileair"
+          hasData={amChartsData.length > 0}
+          backgroundShown={thresholdBackgroundShown}
+          onBackgroundShownChange={setThresholdBackgroundShown}
+        />
+      </div>
 
+      {/* Point mis en surbrillance */}
+      {hoveredPoint && (
+        <div className="shrink-0 border border-yellow-300 rounded-[var(--r-md)] p-3 sm:p-4 bg-blue-50">
+          <h3 className="text-sm font-medium text-yellow-800 mb-3 flex items-center">
+            <span className="w-2 h-2 bg-yellow-500 rounded-full mr-2"></span>
+            {t("panels.mobileAirDetail.highlightedPoint")}
+          </h3>
+          <div className="grid grid-cols-2 gap-3 text-sm">
+            <div>
+              <span className="text-[color:var(--fg-muted)]">{t("panels.mobileAirDetail.timeLabel")}</span>
+              <p className="font-medium">
+                {formatDate(hoveredPoint.time)}
+              </p>
+            </div>
+            <div>
+              <span className="text-[color:var(--fg-muted)]">{t("panels.mobileAirDetail.positionLabel")}</span>
+              <p className="font-medium text-xs">
+                {hoveredPoint.lat.toFixed(6)},{" "}
+                {hoveredPoint.lon.toFixed(6)}
+              </p>
+            </div>
+            <div>
+              <span className="text-[color:var(--fg-muted)]">{t("panels.mobileAirDetail.valueLabel")}</span>
+              {localSelectedPollutants.length > 0 ? (
+                <div className="space-y-1 mt-1">
+                  {localSelectedPollutants.map((pollutantCode, index) => {
+                    const config = pollutants[pollutantCode];
+                    const value = getMobileAirValue(hoveredPoint, pollutantCode);
+                        
+                    return (
+                      <div key={pollutantCode} className="flex items-center gap-2">
+                        <div
+                          className="w-3 h-3 rounded-full"
+                          style={{ backgroundColor: getPollutantColor(pollutantCode, index) }}
+                        />
+                        <span className="text-xs font-medium">
+                          {t(`pollutants.${pollutantCode}`, { defaultValue: pollutantCode })}: {value?.toFixed(1) || "N/A"} {config?.unit || "µg/m³"}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="font-medium">N/A</p>
+              )}
+            </div>
+            <div>
+              <span className="text-[color:var(--fg-muted)]">{t("panels.mobileAirDetail.levelLabel")}</span>
+              {localSelectedPollutants.length > 0 && (
+                <div className="space-y-1 mt-1">
+                  {localSelectedPollutants.map((pollutantCode, index) => {
+                    const value = getMobileAirValue(hoveredPoint, pollutantCode);
+                        
+                    return (
+                      <div key={pollutantCode} className="flex items-center gap-2">
+                        <div
+                          className="w-3 h-3 rounded-full"
+                          style={{ backgroundColor: getPollutantColor(pollutantCode, index) }}
+                        />
+                        <p
+                          className="font-medium capitalize text-xs"
+                          style={{
+                            color: getQualityColor(value || 0, pollutantCode, pollutants),
+                          }}
+                        >
+                          {t(`pollutants.${pollutantCode}`, { defaultValue: pollutantCode })}: {t(`quality.${getQualityLevel(value || 0, pollutantCode, pollutants)}`)}
+                        </p>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+              {localSelectedPollutants.length === 0 && (
+                <p className="font-medium">N/A</p>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
       <MobileAirReportsSection
         reports={routeReports}
         selectedReportId={selectedReportId}
@@ -995,162 +1047,6 @@ const MobileAirDetailPanel: React.FC<MobileAirDetailPanelProps> = ({
         </div>
       </CollapsiblePanelSection>
 
-      {/* Graphique — shrink-0 + hauteur clamp (évite le chevauchement flex-1 / canvas) */}
-      <div className="flex shrink-0 flex-col rounded-[var(--r-md)] border border-[rgb(16_32_56_/_0.09)] p-2 sm:p-3">
-        {!isPollutantSupported ? (
-          <div className={`flex items-center justify-center ${CHART_PANEL_HEIGHT_CLASS}`}>
-            <div className="text-center">
-              <svg
-                className="w-12 h-12 text-red-400 mx-auto mb-3"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L3.732 16.5c-.77.833.192 2.5 1.732 2.5z"
-                />
-              </svg>
-              <h4 className="text-sm font-medium text-red-800 mb-2">
-                {t("panels.mobileAirDetail.pollutantNotSupported")}
-              </h4>
-              <p className="text-xs text-red-600 mb-3">
-                {t("panels.mobileAirDetail.pollutantsCannotBeDisplayed")}
-              </p>
-              <div className="bg-red-50 rounded-[var(--r-sm)] p-2">
-                <p className="text-xs text-red-700">
-                  {t("panels.mobileAirDetail.onlyPmSupported")}
-                </p>
-              </div>
-            </div>
-          </div>
-        ) : (
-          <div
-            className={`relative isolate ${CHART_PANEL_HEIGHT_CLASS}`}
-            ref={chartContainerRef}
-          >
-            <div
-              className="absolute top-2 right-2 z-10"
-              data-export-ignore="true"
-            >
-              <ExportMenu
-                hasData={amChartsData.length > 0}
-                onExportPNG={handleExportPNG}
-                onExportCSV={handleExportCSV}
-              />
-            </div>
-            <AmChartsLineChart
-              key={`mobileair-chart-${localSelectedPollutants.join("-")}`}
-              data={amChartsData}
-              series={series}
-              yAxes={[
-                {
-                  id: "left",
-                  label: t("panels.mobileAirDetail.concentration"),
-                  unit: localSelectedPollutants.length > 0 && pollutants[localSelectedPollutants[0]]?.unit 
-                    ? pollutants[localSelectedPollutants[0]].unit 
-                    : "µg/m³",
-                },
-              ]}
-              height="100%"
-              width="100%"
-              showGrid={true}
-              showLegend={true}
-              onChartReady={handleChartReady}
-              xAxisLabelFormatter={xAxisLabelFormatter}
-              tooltipFormatter={tooltipFormatter}
-            />
-          </div>
-        )}
-      </div>
-
-      {/* Point mis en surbrillance */}
-      {hoveredPoint && (
-        <div className="shrink-0 border border-yellow-300 rounded-[var(--r-md)] p-3 sm:p-4 bg-blue-50">
-          <h3 className="text-sm font-medium text-yellow-800 mb-3 flex items-center">
-            <span className="w-2 h-2 bg-yellow-500 rounded-full mr-2"></span>
-            {t("panels.mobileAirDetail.highlightedPoint")}
-          </h3>
-          <div className="grid grid-cols-2 gap-3 text-sm">
-            <div>
-              <span className="text-[color:var(--fg-muted)]">{t("panels.mobileAirDetail.timeLabel")}</span>
-              <p className="font-medium">
-                {formatDate(hoveredPoint.time)}
-              </p>
-            </div>
-            <div>
-              <span className="text-[color:var(--fg-muted)]">{t("panels.mobileAirDetail.positionLabel")}</span>
-              <p className="font-medium text-xs">
-                {hoveredPoint.lat.toFixed(6)},{" "}
-                {hoveredPoint.lon.toFixed(6)}
-              </p>
-            </div>
-            <div>
-              <span className="text-[color:var(--fg-muted)]">{t("panels.mobileAirDetail.valueLabel")}</span>
-              {localSelectedPollutants.length > 0 ? (
-                <div className="space-y-1 mt-1">
-                  {localSelectedPollutants.map((pollutantCode, index) => {
-                    const config = pollutants[pollutantCode];
-                    const pollutantKey = getPollutantKey(pollutantCode);
-                    const value = hoveredPoint[
-                      pollutantKey as keyof MobileAirDataPoint
-                    ] as number;
-                        
-                    return (
-                      <div key={pollutantCode} className="flex items-center gap-2">
-                        <div
-                          className="w-3 h-3 rounded-full"
-                          style={{ backgroundColor: getPollutantColor(pollutantCode, index) }}
-                        />
-                        <span className="text-xs font-medium">
-                          {t(`pollutants.${pollutantCode}`, { defaultValue: pollutantCode })}: {value?.toFixed(1) || "N/A"} {config?.unit || "µg/m³"}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : (
-                <p className="font-medium">N/A</p>
-              )}
-            </div>
-            <div>
-              <span className="text-[color:var(--fg-muted)]">{t("panels.mobileAirDetail.levelLabel")}</span>
-              {localSelectedPollutants.length > 0 && (
-                <div className="space-y-1 mt-1">
-                  {localSelectedPollutants.map((pollutantCode, index) => {
-                    const pollutantKey = getPollutantKey(pollutantCode);
-                    const value = hoveredPoint[
-                      pollutantKey as keyof MobileAirDataPoint
-                    ] as number;
-                        
-                    return (
-                      <div key={pollutantCode} className="flex items-center gap-2">
-                        <div
-                          className="w-3 h-3 rounded-full"
-                          style={{ backgroundColor: getPollutantColor(pollutantCode, index) }}
-                        />
-                        <p
-                          className="font-medium capitalize text-xs"
-                          style={{
-                            color: getQualityColor(value || 0, pollutantCode, pollutants),
-                          }}
-                        >
-                          {t(`pollutants.${pollutantCode}`, { defaultValue: pollutantCode })}: {t(`quality.${getQualityLevel(value || 0, pollutantCode, pollutants)}`)}
-                        </p>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-              {localSelectedPollutants.length === 0 && (
-                <p className="font-medium">N/A</p>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
         </>
       )}
     </SidePanelShell>

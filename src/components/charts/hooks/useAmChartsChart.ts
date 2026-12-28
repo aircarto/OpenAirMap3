@@ -26,6 +26,7 @@ import {
   getLocationChangeMarkers,
   getLocationHighlightBands,
 } from "../utils/deviceLocationChartOverlays";
+import { useChartZoom } from "./useChartZoom";
 
 const applyFixedXAxisRange = (
   xAxis: am5xy.DateAxis<am5xy.AxisRenderer>,
@@ -117,6 +118,8 @@ export const useAmChartsChart = ({
 }: UseAmChartsChartProps) => {
   const chartRef = useRef<am5xy.XYChart | null>(null);
   const rootRef = useRef<am5.Root | null>(null);
+  // Boutons de zoom et état « zoomé » (affichage de « Tout afficher »).
+  const { attach: attachZoom, ...zoomControls } = useChartZoom();
   const xAxisDateFormatRef = useRef<{ format: (date: Date) => string } | null>(
     null
   );
@@ -173,9 +176,12 @@ export const useAmChartsChart = ({
     const chart = root.container.children.push(
       am5xy.XYChart.new(root, {
         panX: true,
-        panY: true,
+        // Pas de glissement vertical : l'axe Y a son rail de zoom dédié.
+        panY: false,
         wheelX: "panX",
-        wheelY: "zoomX", // Molette : zoom sur l'axe X
+        // Molette : zoom sur l'axe X. Sans Ctrl/⌘, useCtrlWheelZoom arrête
+        // l'événement avant amCharts pour laisser défiler le panneau.
+        wheelY: "zoomX",
         pinchZoomX: true,
         pinchZoomY: false, // Zoom Y dédié via le rail fin (scrollbarY)
         layout: root.verticalLayout,
@@ -186,6 +192,10 @@ export const useAmChartsChart = ({
       })
     );
     chartRef.current = chart;
+    // Le bouton rond de dézoom d'amCharts se posait sur les courbes, parfois
+    // dès l'ouverture (l'axe vertical n'est pas toujours à pleine échelle) :
+    // la barre d'outils au-dessus du tracé le remplace (« Tout afficher »).
+    chart.zoomOutButton.set("forceHidden", true);
 
     // Créer l'axe X (dates)
     // IMPORTANT: baseInterval doit correspondre à la granularité des données
@@ -332,6 +342,9 @@ export const useAmChartsChart = ({
     chart.set("scrollbarY", scrollbarY);
     chart.leftAxesContainer.children.push(scrollbarY);
 
+    // Suivre le zoom des axes (molette, pincement, rail Y, boutons).
+    const detachZoom = attachZoom(chart);
+
     // Ordre axe gauche : Label → Rail → Graduation
     if (unitKeys.length > 0) {
       const yAxisLabel = am5.Label.new(root, {
@@ -412,6 +425,7 @@ export const useAmChartsChart = ({
         rootRef.current = null;
         chartRef.current = null;
       }
+      detachZoom();
       // Le graphique est détruit : les mémos de comparaison doivent repartir de
       // zéro pour que les données et les séries soient bien réappliquées si un
       // nouveau graphique est créé.
@@ -1200,5 +1214,6 @@ export const useAmChartsChart = ({
   return {
     chartRef: chartRef as React.RefObject<am5xy.XYChart | null>,
     rootRef: rootRef as React.RefObject<am5.Root | null>,
+    ...zoomControls,
   };
 };

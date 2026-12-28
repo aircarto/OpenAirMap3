@@ -3,8 +3,11 @@ import { Polyline, CircleMarker, useMap } from "react-leaflet";
 import {
   MobileAirRoute,
   MobileAirDataPoint,
-  MOBILEAIR_POLLUTANT_MAPPING,
 } from "../../types";
+import {
+  getMobileAirPollutant,
+  getMobileAirValue,
+} from "../../utils/mobileAirPollutant";
 import { pollutants } from "../../constants/pollutants";
 import {
   getQualityColor,
@@ -66,7 +69,7 @@ const isSameRoute = (
 const MobileAirRoutes: React.FC<MobileAirRoutesProps> = memo(
   ({
     routes,
-    selectedPollutant,
+    selectedPollutant: mapPollutant,
     onPointClick,
     onPointHover,
     onRouteClick,
@@ -75,15 +78,10 @@ const MobileAirRoutes: React.FC<MobileAirRoutesProps> = memo(
     focusedRoute = null,
     previewedRoute = null,
   }) => {
-    // Vérifier si le polluant est supporté par MobileAir
-    const isPollutantSupported = Object.values(
-      MOBILEAIR_POLLUTANT_MAPPING
-    ).includes(selectedPollutant);
+    // MobileAir ne mesure que les particules : pour un autre polluant de la
+    // carte, les trajets sont colorés en PM2.5 (légende et notice suivent).
+    const selectedPollutant = getMobileAirPollutant(mapPollutant);
 
-    // Si le polluant n'est pas supporté, ne rien afficher
-    if (!isPollutantSupported) {
-      return null;
-    }
     // Fonction pour comparer deux points avec une tolérance appropriée
     // Doit être identique à celle dans MobileAirDetailPanel pour la cohérence
     const isSamePoint = (
@@ -148,10 +146,7 @@ const MobileAirRoutes: React.FC<MobileAirRoutesProps> = memo(
         const nextPoint = sortedPoints[i + 1];
 
         // Obtenir la valeur du polluant pour le point actuel
-        const pollutantKey = getPollutantKey(selectedPollutant);
-        const rawValue = currentPoint[
-          pollutantKey as keyof typeof currentPoint
-        ] as number;
+        const rawValue = getMobileAirValue(currentPoint, selectedPollutant);
 
         // Forcer les valeurs négatives à 0 avant de calculer les couleurs
         const correctedValue = ensureNonNegativeValue(rawValue);
@@ -172,16 +167,6 @@ const MobileAirRoutes: React.FC<MobileAirRoutesProps> = memo(
       }
 
       return segments;
-    };
-
-    // Fonction pour obtenir la clé du polluant dans les données
-    const getPollutantKey = (pollutant: string): string => {
-      const mapping: Record<string, string> = {
-        pm1: "PM1",
-        pm25: "PM25",
-        pm10: "PM10",
-      };
-      return mapping[pollutant] || "PM25";
     };
 
     return (
@@ -216,10 +201,7 @@ const MobileAirRoutes: React.FC<MobileAirRoutesProps> = memo(
             const displayPoint =
               route.points[route.points.length - 1] ?? route.points[0];
             if (!displayPoint) return null;
-            const pollutantKey = getPollutantKey(selectedPollutant);
-            const rawValue = displayPoint[
-              pollutantKey as keyof MobileAirDataPoint
-            ] as number;
+            const rawValue = getMobileAirValue(displayPoint, selectedPollutant);
             const correctedValue = ensureNonNegativeValue(rawValue) || 0;
             const color = getQualityColor(
               correctedValue,
@@ -326,10 +308,7 @@ const MobileAirRoutes: React.FC<MobileAirRoutesProps> = memo(
 
               {/* Points cliquables — pane au-dessus du trait */}
               {route.points.map((point, index) => {
-                const pollutantKey = getPollutantKey(selectedPollutant);
-                const rawValue = point[
-                  pollutantKey as keyof MobileAirDataPoint
-                ] as number;
+                const rawValue = getMobileAirValue(point, selectedPollutant);
                 const correctedValue = ensureNonNegativeValue(rawValue) || 0;
                 const color = getQualityColor(
                   correctedValue,

@@ -169,6 +169,9 @@ export const withMissingDevicesAsInactive = (
         corrected_value: undefined,
         raw_value: undefined,
         has_correction: undefined,
+        // Vaut pour maintenant : n'explique pas l'absence de valeur au
+        // créneau passé affiché.
+        lastEmission: undefined,
       })
     );
   return missing.length > 0 ? [...slotDevices, ...missing] : slotDevices;

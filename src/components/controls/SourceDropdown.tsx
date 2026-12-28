@@ -15,6 +15,7 @@ import {
 } from "../../utils/sourceCompatibility";
 import { Toast } from "../ui/toast";
 import AutoRefreshToggle from "./AutoRefreshToggle";
+import { SILENT_MAX_DAYS } from "../../utils/deviceEmission";
 
 const MAIN_SOURCE_CODES = ["atmoRef", "atmoMicro"] as const;
 
@@ -63,6 +64,10 @@ interface SourceDropdownProps extends CustomTriggerProps {
    */
   isMobileAirMobilityMode?: boolean;
   onExitMobilityModeViaSource?: (sourceCode: string | string[]) => void;
+  /** Microcapteurs muets depuis longtemps affichés sur la carte. */
+  showSilentSensors?: boolean;
+  /** Absent : le réglage n'est pas proposé (sans effet sur un créneau passé). */
+  onShowSilentSensorsChange?: (shown: boolean) => void;
 }
 
 export interface SourceSlotApi {
@@ -86,6 +91,8 @@ const SourceDropdown: React.FC<SourceDropdownProps> = ({
   signalAirSlot,
   isMobileAirMobilityMode = false,
   onExitMobilityModeViaSource,
+  showSilentSensors = false,
+  onShowSilentSensorsChange,
   renderTrigger,
   menuSide,
   menuAlign,
@@ -292,6 +299,23 @@ const SourceDropdown: React.FC<SourceDropdownProps> = ({
                 muted={isMobileAirMobilityMode}
               />
             ))}
+            {onShowSilentSensorsChange &&
+              !isMobileAirMobilityMode &&
+              selectedSources.includes("atmoMicro") && (
+                <div className="pl-4">
+                  <SourceCheckboxRow
+                    code="silent-sensors"
+                    testId="show-silent-sensors"
+                    label={t("controls.showSilentSensors", {
+                      days: SILENT_MAX_DAYS,
+                    })}
+                    checked={showSilentSensors}
+                    onToggle={() =>
+                      onShowSilentSensorsChange(!showSilentSensors)
+                    }
+                  />
+                </div>
+              )}
           </div>
 
           <div

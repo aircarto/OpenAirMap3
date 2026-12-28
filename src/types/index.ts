@@ -1,3 +1,5 @@
+import type { TimeRange } from "../utils/historicalTimeRange";
+
 // Types pour les sources de données
 export interface SubSource {
   name: string;
@@ -70,6 +72,11 @@ export interface MeasurementDevice {
   corrected_value?: number; // Valeur corrigée si disponible
   raw_value?: number; // Valeur brute originale
   has_correction?: boolean; // Indique si une correction a été appliquée
+  /**
+   * Dernière émission du capteur, tous polluants confondus (AtmoMicro, en live
+   * uniquement). À ne pas présenter comme la dernière mesure du polluant affiché.
+   */
+  lastEmission?: string;
 }
 
 // Nouveau type pour les signalements SignalAir
@@ -390,16 +397,7 @@ export interface StationInfo {
 
 export interface ChartControls {
   selectedPollutants: string[];
-  timeRange: {
-    type: "preset" | "custom";
-    preset?: "3h" | "24h" | "7d" | "30d";
-    custom?: {
-      startDate: string;
-      endDate: string;
-      startTime?: string;
-      endTime?: string;
-    };
-  };
+  timeRange: TimeRange;
   timeStep: string;
 }
 
@@ -419,16 +417,7 @@ export interface ComparisonState {
   comparedStations: StationInfo[];
   comparisonData: Record<string, Record<string, HistoricalDataPoint[]>>;
   selectedPollutant: string;
-  timeRange: {
-    type: "preset" | "custom";
-    preset?: "3h" | "24h" | "7d" | "30d";
-    custom?: {
-      startDate: string;
-      endDate: string;
-      startTime?: string;
-      endTime?: string;
-    };
-  };
+  timeRange: TimeRange;
   timeStep: string;
   loading: boolean;
   /** Échec du chargement de toutes les stations (le message est traduit par le panneau). */
@@ -475,7 +464,7 @@ export interface MicrospotDevice {
   lat: number | null;
   lon: number | null;
   alt: number | null;
-  last_measure?: string; // uniquement avec last_measure=true
+  last_measure?: string | null; // tous polluants confondus ; uniquement avec last_measure=true
 }
 
 export interface MicrospotCampaign {
@@ -779,14 +768,17 @@ export interface MobileAirLiveSensor {
   points: MobileAirDataPoint[];
 }
 
-// Mapping des polluants MobileAir vers nos codes
-export const MOBILEAIR_POLLUTANT_MAPPING: Record<string, string> = {
+// Mapping des champs de l'API MobileAir vers nos codes de polluants. Seule
+// source de vérité : chaque clé doit exister dans MobileAirDataPoint (vérifié
+// à la compilation). Pour un nouveau polluant (NO₂…), ajouter le champ au type
+// puis ici ; utils/mobileAirPollutant.ts en dérive le reste.
+export const MOBILEAIR_POLLUTANT_MAPPING = {
   PM1: "pm1",
   PM25: "pm25",
   PM10: "pm10",
   // Note: MobileAir ne mesure que les particules fines (PM1, PM2.5, PM10)
   // Les autres polluants (NO2, O3, SO2) ne sont pas disponibles
-};
+} as const satisfies Partial<Record<keyof MobileAirDataPoint, string>>;
 
 // Mapping des pas de temps MobileAir vers les paramètres d'API
 export const MOBILEAIR_TIMESTEP_MAPPING: Record<string, string> = {

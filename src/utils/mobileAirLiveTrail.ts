@@ -1,12 +1,7 @@
 import type { MobileAirDataPoint } from '../types';
 import { pollutants } from '../constants/pollutants';
 import { getQualityColor } from '../constants/qualityColors';
-
-const POLLUTANT_KEY: Record<string, keyof MobileAirDataPoint> = {
-  pm1: 'PM1',
-  pm25: 'PM25',
-  pm10: 'PM10',
-};
+import { getMobileAirValue } from './mobileAirPollutant';
 
 export interface LiveTrailSegment {
   positions: [number, number][];
@@ -25,10 +20,8 @@ const pointValue = (
   point: MobileAirDataPoint,
   pollutant: string
 ): number => {
-  const key = POLLUTANT_KEY[pollutant] || 'PM25';
-  const raw = point[key] as number;
-  if (typeof raw !== 'number' || Number.isNaN(raw)) return 0;
-  return Math.max(0, raw);
+  const raw = getMobileAirValue(point, pollutant);
+  return raw === null ? 0 : Math.max(0, raw);
 };
 
 /**

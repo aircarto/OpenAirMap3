@@ -68,6 +68,8 @@ import { useSignalAir } from "./hooks/useSignalAir";
 import { useMobileAir } from "./hooks/useMobileAir";
 import { useVisibleDevices } from "./hooks/useVisibleDevices";
 import { getObservedDailyPeriodStart } from "../../utils/dataPeriodUtils";
+import { withoutLongSilent } from "../../utils/deviceEmission";
+import { useShowSilentSensors } from "../../hooks/useShowSilentSensors";
 import { useMapSurfaceHints } from "./hooks/useMapSurfaceHints";
 
 // Utilitaires
@@ -85,6 +87,7 @@ import {
   createRemoveStationFromComparisonHandler,
 } from "./handlers/comparisonHandlers";
 import { trackEvent, trackFeatureUsage } from "../../services/analyticsService";
+import { getMobileAirPollutant } from "../../utils/mobileAirPollutant";
 import { featureFlags } from "../../config/featureFlags";
 import { advertisingConfig } from "../../config/advertisingConfig";
 
@@ -139,6 +142,8 @@ interface AirQualityMapProps {
   preferredMobileAirSessions?: Record<string, number>;
   onMobileAirSourceDeselected?: () => void;
   isHistoricalModeActive?: boolean;
+  /** Quitte le mode historique (depuis le bandeau d'un graphique). */
+  onHistoricalGoLive?: () => void;
   // Nouveaux props pour gérer SignalAir et MobileAir indépendamment
   isSignalAirEnabled?: boolean;
   isMobileAirEnabled?: boolean;
@@ -227,6 +232,7 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
   preferredMobileAirSessions = {},
   onMobileAirSourceDeselected,
   isHistoricalModeActive = false,
+  onHistoricalGoLive,
   isSignalAirEnabled = false,
   isMobileAirEnabled = false,
   isSignalAirVisible = true,
@@ -393,12 +399,28 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
     preferredSessionsBySensor: preferredMobileAirSessions,
   });
 
+  // Microcapteurs muets depuis longtemps : masqués sur la carte et dans les
+  // compteurs, sauf réglage contraire. La recherche garde la liste complète :
+  // y choisir un capteur masqué ouvre son panneau et affiche son marqueur.
+  const [showSilentSensors] = useShowSilentSensors();
+  const { comparisonState, selectedStation: openStation } = sidePanels;
+  const mapDevices = useMemo(
+    () =>
+      showSilentSensors
+        ? devices
+        : withoutLongSilent(devices, [
+            ...(openStation ? [openStation.id] : []),
+            ...comparisonState.comparedStations.map(({ id }) => id),
+          ]),
+    [devices, showSilentSensors, openStation, comparisonState.comparedStations]
+  );
+
   // Hook pour filtrer les appareils visibles dans le viewport
   // OPTIMISATION : Récupère aussi les statistiques pré-calculées
   const { visibleDevices, visibleReports, statistics, sourceStatistics } =
     useVisibleDevices({
       mapRef: mapView.mapRef,
-      devices,
+      devices: mapDevices,
       reports,
       debounceMs: 100,
     });
@@ -415,8 +437,8 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
 
   // Trier les devices par priorité pour mettre en avant les valeurs hautes des sources fiables
   const sortedDevices = useMemo(() => {
-    return sortDevicesByPriority(devices);
-  }, [devices]);
+    return sortDevicesByPriority(mapDevices);
+  }, [mapDevices]);
   // Les métadonnées sont maintenant chargées directement dans MarkerWithTooltip
   // Plus besoin de charger les métadonnées ici
 
@@ -1067,6 +1089,7 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
   return (
     <div className="w-full h-full flex items-stretch relative">
       <MapPanelsContainer
+        devices={devices}
         sidePanels={sidePanels}
         signalAir={signalAir}
         mobileAir={mobileAir}
@@ -1088,6 +1111,7 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
         handleLoadComparisonData={handleLoadComparisonData}
         purpleAirDeviceData={purpleAirDeviceData}
         isHistoricalModeActive={isHistoricalModeActive}
+        onHistoricalGoLive={onHistoricalGoLive}
         historicalStartDate={historicalStartDate}
         historicalEndDate={historicalEndDate}
         historicalTimeStep={historicalTimeStep}
@@ -1358,14 +1382,20 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
           isHotspotsBeyondRetention={isHotspotsBeyondRetention}
           isWildfireVisible={isWildfireVisible}
           shouldShowStandardLegend={shouldShowStandardLegend}
-          selectedPollutant={selectedPollutant}
+          selectedPollutant={
+            // En mobilité, la carte n'affiche que les trajets MobileAir : la
+            // légende et le compteur suivent le polluant qu'ils montrent.
+            selectedMobileAirSensors.length > 0
+              ? getMobileAirPollutant(selectedPollutant)
+              : selectedPollutant
+          }
           isComparisonPanelVisible={isComparisonPanelVisible}
           mapLayers={mapLayers}
           wildfire={wildfire}
           boats={boats}
           visibleDevices={visibleDevices}
           visibleReports={visibleReports}
-          totalDevices={devices.length}
+          totalDevices={mapDevices.length}
           totalReports={reports.length}
           selectedSources={selectedSources}
           selectedTimeStep={selectedTimeStep}

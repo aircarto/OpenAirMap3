@@ -498,11 +498,13 @@ export const getChartMargins = (
   isLandscapeMobile: boolean,
   isMobile: boolean
 ): { top: number; right: number; left: number; bottom: number } => {
+  // Marge haute réduite : le zoom et le téléchargement sont dans une barre
+  // au-dessus du graphique, plus posés sur le tracé.
   if (isLandscapeMobile) {
-    return { top: 40, right: 5, left: 2, bottom: 5 };
+    return { top: 12, right: 5, left: 2, bottom: 5 };
   }
   if (isMobile) {
-    return { top: 40, right: 5, left: 5, bottom: 10 };
+    return { top: 12, right: 5, left: 5, bottom: 10 };
   }
-  return { top: 45, right: 30, left: 20, bottom: 5 };
+  return { top: 12, right: 30, left: 20, bottom: 5 };
 };

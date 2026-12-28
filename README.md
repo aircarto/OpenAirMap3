@@ -307,28 +307,30 @@ Exemple concret : AtmoMicro annonce `jour` dans `sources.ts` et le définit dans
 Ce projet se déploie comme une app **Next.js standalone** (process Node) derrière Nginx.
 Guide détaillé : [docs/DEPLOIEMENT_NEXT.md](docs/DEPLOIEMENT_NEXT.md).
 
+La preprod et la prod sont **livrées automatiquement** : un push sur la branche `preprod` ou `prod` déclenche le workflow Gitea [`livraison.yaml`](.gitea/workflows/livraison.yaml). Il construit et teste l'application, puis l'envoie au script [`deploy/openairmap-install`](deploy/openairmap-install) de la VM, qui l'installe et remet la version précédente si la nouvelle ne répond pas. Procédure de livraison, réglages et retour arrière : voir le guide détaillé.
+
 ### Procédure
 
-1. Sur la VM, placer / mettre à jour le code et le fichier `.env` (gabarit [`.env.inc`](.env.inc)). Les `NEXT_PUBLIC_*` et `NOINDEX` doivent être corrects **avant** le build.
-2. Builder :
+1. Préparer le fichier `.env` du build (gabarit [`.env.inc`](.env.inc)). Les `NEXT_PUBLIC_*` et `NOINDEX` doivent être corrects **avant** le build.
+2. Builder, hors de la VM si elle est partagée :
 
 ```bash
 npm ci
 npm run build
 ```
 
-`npm run build` exécute `next build` puis [`scripts/prepare-standalone.mjs`](scripts/prepare-standalone.mjs), qui copie `public/` et `.next/static` dans `.next/standalone`. **Aucun `cp` manuel n'est nécessaire.**
+`npm run build` exécute `next build` puis [`scripts/prepare-standalone.mjs`](scripts/prepare-standalone.mjs), qui copie `public/` et `.next/static` dans `.next/standalone`. **Aucun `cp` manuel n'est nécessaire.** Ce dossier est autonome : c'est lui qu'on installe sur la VM.
 
-3. Démarrer le process Node :
+3. Démarrer le process Node depuis le dossier installé :
 
-- via systemd : [`deploy/openairmap.service`](deploy/openairmap.service) (`WorkingDirectory` = racine du déploiement, `HOSTNAME=localhost`, `PORT=3000`, `EnvironmentFile` = `.env`) ;
-- ou manuellement : `HOSTNAME=localhost PORT=3000 node .next/standalone/server.js`.
+- via systemd : [`deploy/openairmap.service`](deploy/openairmap.service) (`WorkingDirectory` = dossier de l'application, `HOSTNAME=localhost`, `PORT=3000`, `EnvironmentFile` = `.env`) ;
+- ou manuellement : `cd .next/standalone && HOSTNAME=localhost PORT=3000 node server.js`.
 
 Ne pas utiliser `npm run start` derrière Nginx : il écoute sur `0.0.0.0`, donc sur toutes les interfaces. Ne pas mettre `HOSTNAME=127.0.0.1` non plus : les pages en français ne fonctionnent plus (voir le guide détaillé).
 
 4. Reverse-proxy Nginx : exemple [`deploy/nginx-openairmap.conf.example`](deploy/nginx-openairmap.conf.example). L'`upstream` doit viser l'adresse réellement écoutée, souvent `[::1]:3000` avec `HOSTNAME=localhost` (à vérifier avec `ss -ltnp`).
 
-Après tout changement de variable `NEXT_PUBLIC_*` : rebuild + `systemctl restart openairmap`.
+Après tout changement de variable `NEXT_PUBLIC_*` : nouveau build et nouvelle livraison, la valeur étant figée au build.
 
 ## Documentation complémentaire
 

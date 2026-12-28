@@ -60,7 +60,75 @@
     "correctedSuffix": "(مصحح)",
     "n1Suffix": "(تصحيح المستوى 1)",
     "n2Suffix": "(تصحيح المستوى 2)",
-    "thresholdLegendAria": "عتبات الجودة ({{unit}})"
+    "thresholdLegendAria": "عتبات الجودة ({{unit}})",
+    "noData": "لا توجد قياسات في هذه الفترة",
+    "widenPeriod": "توسيع إلى آخر 30 يومًا",
+    "showLastMeasures": "عرض آخر القياسات ({{month}})",
+    "wheelZoomHint": "{{key}} + عجلة الفأرة للتكبير",
+    "values": {
+      "label": "القيم",
+      "instantane": "كل قياس",
+      "instantaneShort": "القياسات",
+      "quartHeure": "متوسط 15 دقيقة",
+      "quartHeureShort": "15 د",
+      "heure": "ساعية",
+      "heureShort": "ساعة",
+      "jour": "يومية",
+      "jourShort": "يوم",
+      "everyInterval": "كل {{interval}}"
+    },
+    "timeControls": {
+      "periodSummary": "المعروض: {{range}} (التوقيت المحلي)",
+      "timeStepAdapted": "«{{from}}» يغطي {{max}} يومًا كحد أقصى: تم التحويل إلى «{{to}}».",
+      "timeRangeShortened": "«{{step}}» يغطي {{max}} يومًا كحد أقصى: تم تقصير الفترة إلى {{max}} يومًا.",
+      "undo": "تراجع",
+      "dismiss": "إغلاق الرسالة",
+      "switchedToHourlyForModeling": "نمذجة AZUR متاحة بالقيم الساعية فقط: تم التحويل إلى «ساعية»."
+    },
+    "pollutants": {
+      "atLeastOne": "أبقِ ملوثًا واحدًا على الأقل معروضًا."
+    },
+    "historicalBanner": {
+      "message": "الفترة والقيم تتبع الشريط الزمني التاريخي.",
+      "goLive": "العودة إلى البث المباشر"
+    },
+    "thresholds": {
+      "background": "خلفية ملونة للعتبات",
+      "backgroundDescription": "عطّلها إذا كنت تجد صعوبة في التمييز بين الألوان: تُعرض المنحنيات على خلفية بيضاء.",
+      "mismatch": "عتبات الجودة غير معروضة: الملوثات المختارة ليس لها المقياس نفسه."
+    },
+    "period": {
+      "label": "الفترة",
+      "presets": {
+        "3h": "آخر 3 ساعات",
+        "24h": "آخر 24 ساعة",
+        "7d": "آخر 7 أيام",
+        "30d": "آخر 30 يومًا",
+        "90d": "آخر 3 أشهر",
+        "365d": "آخر 12 شهرًا"
+      },
+      "presetsShort": {
+        "3h": "3 س",
+        "24h": "24 س",
+        "7d": "7 أيام",
+        "30d": "30 يومًا",
+        "90d": "3 أشهر",
+        "365d": "12 شهرًا"
+      },
+      "custom": "مخصصة",
+      "customEllipsis": "مخصصة…",
+      "customDescription": "اختر تاريخي البداية والنهاية"
+    },
+    "toolbar": {
+      "label": "أدوات الرسم البياني",
+      "zoomIn": "تكبير",
+      "zoomOut": "تصغير",
+      "reset": "عرض الكل"
+    },
+    "session": {
+      "label": "الجلسة",
+      "sensorGroup": "المستشعر {{sensorId}}"
+    }
   },
   "controls": {
     "pollutant": "الملوث",
@@ -83,6 +151,7 @@
     "mainSources": "المصادر الرئيسية",
     "sourceAtmoRef": "محطات مرجعية AtmoSud",
     "sourceAtmoMicro": "مقاييس AtmoSud المؤهلة",
+    "showSilentSensors": "عرض أجهزة الاستشعار التي لم ترسل منذ أكثر من {{days}} يومًا",
     "sourceCommunautaire": "مقاييس مجتمعية أخرى",
     "sourceGroupCount": "{{selected}}/{{total}}",
     "sourceSignalements": "تقارير المجتمع",
@@ -101,20 +170,24 @@
     "advancedOptionsShort": "خيارات",
     "modelingAzur": "نموذج AZUR",
     "modelingAzurDescription": "عرض توقعات النمذجة على الرسم البياني",
-    "rawData": "البيانات الخام",
-    "rawDataDescription": "عرض البيانات غير المصححة على الرسم البياني",
-    "correctionLevels": "تفاصيل مستويات التصحيح",
-    "correctionLevelsDescription": "عرض الخام وتصحيح المستوى 1 وتصحيح المستوى 2 على الرسم البياني",
-    "thresholdBackgroundDisabled": "العتبات معطلة",
-    "thresholdBackgroundDisabledDescription": "إخفاء الخلفية الملونة حسب العتبة (موصى به للمصابين بعمى الألوان)",
     "specialSourcesActive": "مصدر واحد نشط على الأقل",
     "visibleOnMap": "مرئي على الخريطة",
     "hiddenOnMap": "مخفي على الخريطة",
     "active": "نشط",
-    "inactive": "غير نشط"
+    "inactive": "غير نشط",
+    "correction": {
+      "label": "التصحيح",
+      "corrected": "مصحَّحة",
+      "correctedDescription": "قيم المستشعر مصحَّحة بالاستناد إلى محطة مرجعية (افتراضي)",
+      "raw": "مصحَّحة + خام",
+      "rawDescription": "يضيف قيم المستشعر قبل التصحيح",
+      "levels": "تفاصيل التصحيحات",
+      "levelsDescription": "يعرض الخام وتصحيح المستوى 1 وتصحيح المستوى 2 معًا"
+    },
+    "modelingSwitchesToHourly": "يحوّل الرسم البياني إلى القيم الساعية"
   },
   "historical": {
-    "periodLabel": "تاريخي",
+    "periodLabel": "الفترة",
     "customPeriod": "فترة مخصصة",
     "playback": "عناصر التحكم بتشغيل الوضع التاريخي",
     "dragPanel": "اسحب لتحريك اللوحة",
@@ -142,8 +215,6 @@
     "speedLabel": "السرعة",
     "instructionTitle": "اختر فترة لتحليل البيانات التاريخية",
     "instructionMarkers": "سيتم استبدال العلامات الحالية ببيانات الفترة المحددة.",
-    "limit7days": "⏱️ الحد الأقصى للمدة 7 أيام لخطوة 15 دقيقة",
-    "limit30days": "⏱️ الحد الأقصى للمدة 30 يوماً للخطوة الساعية",
     "dataLoadedPoints": "البيانات المحملة: {{count}} نقطة زمنية",
     "panelCollapsed": "اللوحة مطوية - انقر الزر للتوسيع",
     "currentDate": "التاريخ الحالي",
@@ -160,7 +231,6 @@
     "validationEndAfterStart": "يجب أن يكون تاريخ النهاية بعد تاريخ البداية",
     "validationStartNotFuture": "لا يمكن أن يكون تاريخ البداية في المستقبل",
     "validationEndNotFuture": "لا يمكن أن يكون تاريخ النهاية في المستقبل",
-    "validationMaxPeriod": "لا يمكن أن تتجاوز الفترة {{max}} يوماً",
     "quickSelectLabel": "اختيار سريع",
     "preset3h": "3 س",
     "preset24h": "24 س",
@@ -168,18 +238,7 @@
     "preset30d": "30 ي",
     "last3Months": "آخر 3 أشهر",
     "last365Days": "آخر 365 يوماً",
-    "limitForTimeStep": "محدود إلى {{max}} لهذه الخطوة الزمنية",
-    "maxForTimeStep": "الحد الأقصى {{max}} لهذه الخطوة الزمنية",
-    "minDateLabel": "الحد الأدنى للتاريخ",
-    "presetExceedsLimit": "الفترة المحددة ({{preset}}) تتجاوز الحد {{max}} للخطوة \"{{timeStep}}\". تم التعديل تلقائياً.",
-    "customExceedsLimit": "الفترة المحددة ({{days}} أيام) تتجاوز الحد {{max}} للخطوة \"{{timeStep}}\". تم التعديل تلقائياً.",
-    "periodAdjustedTo": "تم تعديل الفترة إلى {{max}} (الحد للخطوة \"{{timeStep}}\").",
-    "periodNotAvailableForTimeStep": "هذه الفترة غير متاحة للخطوة \"{{timeStep}}\". الحد: {{limit}}.",
-    "selectStartAndEndDate": "يرجى اختيار تاريخ البداية وتاريخ النهاية",
-    "customExceedsLimitLoad": "الفترة المحددة ({{days}} أيام) تتجاوز الحد المسموح {{max}} للخطوة \"{{timeStep}}\".",
-    "daysCount": "{{count}} أيام",
-    "months6": "6 أشهر",
-    "unlimited": "غير محدود"
+    "selectStartAndEndDate": "يرجى اختيار تاريخ البداية وتاريخ النهاية"
   },
   "errors": {
     "loadData": "خطأ في تحميل البيانات",
@@ -238,25 +297,12 @@
       "pollutantsDisplayed": "الملوثات المعروضة",
       "selectedCount": "{{count}} محدد",
       "selectedCount_other": "{{count}} محدد",
-      "atLeastOnePollutant": "يجب أن يبقى ملوث واحد على الأقل محدداً",
-      "pollutantNotAvailable": "هذا الملوث غير متاح لهذه المحطة",
-      "notAvailable": "غير متاح",
-      "periodAutoAdjusted": "تم ضبط الفترة تلقائياً إلى {{maxDays}} يوماً كحد أقصى للخطوة الزمنية المحددة.",
-      "modelingOnlyHourly": "متاح فقط للخطوة الساعية",
-      "historicalDataLoadError": "خطأ في تحميل البيانات التاريخية",
-      "timeStepRangeLimit": "محدود بـ {{maxDays}} يوماً لهذه الخطوة. قلّل الفترة التاريخية.",
-      "timeStepsDisabledByRange": "خطوات {{labels}} معطلة لأن الفترة المحددة تتجاوز حدها. قلّل الفترة التاريخية لتفعيلها.",
-      "timeStepScan": "مسح",
-      "timeStepScan15min": "مسح: 15 د",
-      "timeStep15min": "15د",
-      "timeStep1h": "1س",
-      "timeStep1j": "1ي"
+      "historicalDataLoadError": "خطأ في تحميل البيانات التاريخية"
     },
-    "chartExportMenuTitle": "قائمة التصدير",
-    "exportChart": "تصدير الرسم البياني",
+    "downloadChart": "تنزيل الرسم البياني",
     "exporting": "جاري التصدير...",
-    "exportPNG": "تصدير كـ PNG",
-    "exportCSV": "تصدير كـ CSV",
+    "exportPNG": "صورة (PNG)",
+    "exportCSV": "بيانات (CSV، لجداول البيانات)",
     "deviceLocations": {
       "title": "مواقع المستشعر",
       "addressSource": "العناوين: Base Adresse Nationale (IGN)",
@@ -273,9 +319,9 @@
         "buttonAria": "معرفة المزيد عن مستويات التصحيح",
         "title": "مستويات التصحيح",
         "level1Title": "تصحيح المستوى 1",
-        "level1Body": "",
+        "level1Body": "يُطبَّق على قياسات المقياس المصغر تصحيح خطي يُحدَّد خلال فترة المقارنة البينية بين المقياس المصغر ومحطة مرجعية.",
         "level2Title": "تصحيح المستوى 2",
-        "level2Body": ""
+        "level2Body": "يُستكمل تصحيح المستوى 1 بتعديل ديناميكي يُحسب انطلاقًا من قياسات زوج مكوَّن من محطة مرجعية ومقياس مصغر. ويُحدَّث معامل التصحيح كل ساعة."
       },
       "sourceLabel": "مقياس مصغر مؤهل AtmoSud",
       "temporalEvolutionAtmoMicro": "التطور الزمني",
@@ -403,7 +449,9 @@
       "liveMobilityHint": "Live is disabled in mobility measurement mode.",
       "liveLoading": "Looking for live MobileAir sensors…",
       "liveEmpty": "No geolocated live MobileAir right now (15 min window).",
-      "liveReady": "{{count}} live MobileAir on the map."
+      "liveReady": "{{count}} live MobileAir on the map.",
+      "pollutantFallbackRoutes": "لا يقيس MobileAir ‏{{pollutant}}: تُعرض المسارات بقيم PM₂.₅.",
+      "pollutantHiddenLive": "لا يقيس MobileAir ‏{{pollutant}}: أجهزة الاستشعار المباشرة مخفية."
     },
     "mobileAirManage": {
       "panelTitle": "مسارات MobileAir",
@@ -435,16 +483,10 @@
       "chartFocusAnnouncement": "الرسم البياني: الجلسة {{sessionId}}"
     },
     "mobileAirDetail": {
-      "pollutantsDisplayed": "الملوثات المعروضة ({{count}})",
-      "sessionsAvailable": "الجلسات المتاحة ({{count}})",
       "sessionLabel": "الجلسة {{sessionId}}",
-      "currentBadge": "الحالية",
       "pointsCount": "{{count}} نقطة",
       "pointsCount_other": "{{count}} نقاط",
       "temporalEvolution": "التطور الزمني",
-      "pollutantNotSupported": "الملوث غير مدعوم",
-      "pollutantsCannotBeDisplayed": "الملوثات المحددة لا يمكن عرضها.",
-      "onlyPmSupported": "فقط PM₁ وPM₂.₅ وPM₁₀ مدعومة من MobileAir.",
       "concentration": "التركيز",
       "highlightedPoint": "النقطة المميزة",
       "timeLabel": "الوقت:",
@@ -466,7 +508,8 @@
       "showPhoto": "Show photo",
       "hidePhoto": "Hide photo",
       "photoAlt": "Report photo",
-      "modeLabel": "Mode:"
+      "modeLabel": "Mode:",
+      "pollutantNotMeasured": "تعرض الخريطة {{pollutant}}، وهو ما لا يقيسه MobileAir: الجسيمات فقط (PM₁ وPM₂.₅ وPM₁₀) متاحة."
     },
     "purpleAirSidePanel": {
       "sensorLabel": "مقياس PurpleAir #{{id}}",
@@ -516,16 +559,11 @@
       "sourceOther": "مصدر آخر",
       "dataComparisonTitle": "مقارنة البيانات",
       "pollutantCompared": "الملوث المقارن",
-      "rawData": "البيانات الخام",
       "scanModeTitle": "وضع المسح – دقات زمنية متغيرة",
       "scanModeDescription": "كل مصدر يعرض دقته الفعلية: المحطات المرجعية كل 15 دقيقة، المقاييس المصغرة بين 1 و5 دقائق حسب المقياس. الاختلافات في كثافة النقاط طبيعية.",
       "loadError": "تعذّر تحميل بيانات المقارنة. غيّر الفترة أو الملوّث لإعادة المحاولة.",
       "partialLoadWarning": "البيانات غير متوفرة لـ: {{stations}}. يتم عرض المحطات الأخرى.",
       "stationDataUnavailable": "البيانات غير متوفرة",
-      "timeStepScan": "مسح",
-      "timeStep15min": "15د",
-      "timeStep1h": "1س",
-      "timeStep1j": "1ي",
       "daysUnit": "{{count}} أيام",
       "twoMonths": "شهران",
       "sixMonths": "6 أشهر",
@@ -679,6 +717,9 @@
   "tooltip": {
     "model": "النموذج:",
     "lastUpdate": "آخر تحديث:",
+    "lastEmission": "آخر إرسال:",
+    "noValueEmitting": "المقياس يرسل البيانات، لكن لا توجد قيمة {{pollutant}} متاحة لهذه الفترة الزمنية.",
+    "noValueOffline": "المقياس غير متصل: لا إرسال منذ أكثر من ساعة.",
     "measuredPollutants": "الملوثات المقاسة:",
     "pollutantsOpenAirMap": "ملوثات OpenAirMap:",
     "otherPollutants": "ملوثات أخرى:",

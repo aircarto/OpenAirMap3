@@ -60,7 +60,75 @@
     "correctedSuffix": "(corrected)",
     "n1Suffix": "(level 1 correction)",
     "n2Suffix": "(level 2 correction)",
-    "thresholdLegendAria": "Quality thresholds ({{unit}})"
+    "thresholdLegendAria": "Quality thresholds ({{unit}})",
+    "noData": "No measurements for this period",
+    "widenPeriod": "Expand to the last 30 days",
+    "showLastMeasures": "Show the latest measurements ({{month}})",
+    "wheelZoomHint": "{{key}} + scroll to zoom",
+    "values": {
+      "label": "Values",
+      "instantane": "Every reading",
+      "instantaneShort": "Readings",
+      "quartHeure": "15-min average",
+      "quartHeureShort": "15 min",
+      "heure": "Hourly",
+      "heureShort": "Hour",
+      "jour": "Daily",
+      "jourShort": "Day",
+      "everyInterval": "Every {{interval}}"
+    },
+    "timeControls": {
+      "periodSummary": "Showing: {{range}} (local time)",
+      "timeStepAdapted": "“{{from}}” covers {{max}} days at most: switched to “{{to}}”.",
+      "timeRangeShortened": "“{{step}}” covers {{max}} days at most: period shortened to {{max}} days.",
+      "undo": "Undo",
+      "dismiss": "Dismiss message",
+      "switchedToHourlyForModeling": "AZUR modelling only exists as hourly values: switched to “Hourly”."
+    },
+    "pollutants": {
+      "atLeastOne": "Keep at least one pollutant displayed."
+    },
+    "historicalBanner": {
+      "message": "Period and values follow the history timeline.",
+      "goLive": "Back to live"
+    },
+    "thresholds": {
+      "background": "Threshold colour bands",
+      "backgroundDescription": "Turn off if you have trouble telling colours apart: curves are then shown on a white background.",
+      "mismatch": "Air quality thresholds not shown: the selected pollutants do not share the same scale."
+    },
+    "period": {
+      "label": "Period",
+      "presets": {
+        "3h": "Last 3 hours",
+        "24h": "Last 24 hours",
+        "7d": "Last 7 days",
+        "30d": "Last 30 days",
+        "90d": "Last 3 months",
+        "365d": "Last 12 months"
+      },
+      "presetsShort": {
+        "3h": "3 h",
+        "24h": "24 h",
+        "7d": "7 days",
+        "30d": "30 days",
+        "90d": "3 months",
+        "365d": "12 months"
+      },
+      "custom": "Custom",
+      "customEllipsis": "Custom…",
+      "customDescription": "Choose start and end dates"
+    },
+    "toolbar": {
+      "label": "Chart tools",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "reset": "Show all"
+    },
+    "session": {
+      "label": "Session",
+      "sensorGroup": "Sensor {{sensorId}}"
+    }
   },
   "controls": {
     "pollutant": "Pollutant",
@@ -83,6 +151,7 @@
     "mainSources": "Main sources",
     "sourceAtmoRef": "AtmoSud reference stations",
     "sourceAtmoMicro": "AtmoSud qualified microsensors",
+    "showSilentSensors": "Show sensors silent for more than {{days}} days",
     "sourceCommunautaire": "Other community sensors",
     "sourceGroupCount": "{{selected}}/{{total}}",
     "sourceSignalements": "Community reports",
@@ -101,20 +170,24 @@
     "advancedOptionsShort": "Options",
     "modelingAzur": "AZUR modeling",
     "modelingAzurDescription": "Show modeling forecasts on the chart",
-    "rawData": "Raw data",
-    "rawDataDescription": "Show uncorrected data on the chart",
-    "correctionLevels": "Correction level detail",
-    "correctionLevelsDescription": "Overlay raw, level 1 and level 2 corrections on the chart",
-    "thresholdBackgroundDisabled": "Thresholds disabled",
-    "thresholdBackgroundDisabledDescription": "Hide colored threshold background (recommended for colorblind users)",
     "specialSourcesActive": "At least one active source",
     "visibleOnMap": "Visible on the map",
     "hiddenOnMap": "Hidden on the map",
     "active": "On",
-    "inactive": "Off"
+    "inactive": "Off",
+    "correction": {
+      "label": "Correction",
+      "corrected": "Corrected",
+      "correctedDescription": "Sensor values corrected against a reference station (default)",
+      "raw": "Corrected + raw",
+      "rawDescription": "Adds the sensor values before correction",
+      "levels": "Correction details",
+      "levelsDescription": "Overlays raw, level 1 and level 2 corrections"
+    },
+    "modelingSwitchesToHourly": "Switches the chart to hourly values"
   },
   "historical": {
-    "periodLabel": "Historical",
+    "periodLabel": "Period",
     "customPeriod": "Custom period",
     "playback": "Historical mode playback controls",
     "dragPanel": "Drag to move panel",
@@ -142,8 +215,6 @@
     "speedLabel": "Speed",
     "instructionTitle": "Select a period to analyse historical data",
     "instructionMarkers": "Current markers will be replaced by data for the selected period.",
-    "limit7days": "⏱️ Maximum period length is 7 days for 15-minute time step",
-    "limit30days": "⏱️ Maximum period length is 30 days for hourly time step",
     "dataLoadedPoints": "Data loaded: {{count}} time points",
     "panelCollapsed": "Panel collapsed - Click the button to expand",
     "currentDate": "Current date",
@@ -160,7 +231,6 @@
     "validationEndAfterStart": "End date must be after start date",
     "validationStartNotFuture": "Start date cannot be in the future",
     "validationEndNotFuture": "End date cannot be in the future",
-    "validationMaxPeriod": "Period cannot exceed {{max}} days",
     "quickSelectLabel": "Quick selection",
     "preset3h": "3 h",
     "preset24h": "24 h",
@@ -168,18 +238,7 @@
     "preset30d": "30 d",
     "last3Months": "Last 3 months",
     "last365Days": "Last 365 days",
-    "limitForTimeStep": "Limited to {{max}} for this time step",
-    "maxForTimeStep": "Maximum {{max}} for this time step",
-    "minDateLabel": "Minimum date",
-    "presetExceedsLimit": "Selected period ({{preset}}) exceeds the limit of {{max}} for time step \"{{timeStep}}\". It has been adjusted automatically.",
-    "customExceedsLimit": "Selected period ({{days}} days) exceeds the limit of {{max}} for time step \"{{timeStep}}\". It has been adjusted automatically.",
-    "periodAdjustedTo": "Period has been adjusted to {{max}} (limit for time step \"{{timeStep}}\").",
-    "periodNotAvailableForTimeStep": "This period is not available for time step \"{{timeStep}}\". Limit: {{limit}}.",
-    "selectStartAndEndDate": "Please select a start date and an end date",
-    "customExceedsLimitLoad": "Selected period ({{days}} days) exceeds the allowed limit of {{max}} for time step \"{{timeStep}}\".",
-    "daysCount": "{{count}} days",
-    "months6": "6 months",
-    "unlimited": "unlimited"
+    "selectStartAndEndDate": "Please select a start date and an end date"
   },
   "errors": {
     "loadData": "Error loading data",
@@ -238,25 +297,12 @@
       "pollutantsDisplayed": "Displayed pollutants",
       "selectedCount": "{{count}} selected",
       "selectedCount_other": "{{count}} selected",
-      "atLeastOnePollutant": "At least one pollutant must remain selected",
-      "pollutantNotAvailable": "This pollutant is not available for this station",
-      "notAvailable": "Not available",
-      "periodAutoAdjusted": "Period was automatically adjusted to {{maxDays}} days maximum for the selected time step.",
-      "modelingOnlyHourly": "Available only for hourly time step",
-      "historicalDataLoadError": "Error loading historical data",
-      "timeStepRangeLimit": "Limited to {{maxDays}} days for this time step. Reduce the historical period.",
-      "timeStepsDisabledByRange": "Time steps {{labels}} are disabled because the selected period exceeds their limit. Reduce the historical period to enable them.",
-      "timeStepScan": "Scan",
-      "timeStepScan15min": "Scan: 15 min",
-      "timeStep15min": "15min",
-      "timeStep1h": "1h",
-      "timeStep1j": "1d"
+      "historicalDataLoadError": "Error loading historical data"
     },
-    "chartExportMenuTitle": "Export menu",
-    "exportChart": "Export chart",
+    "downloadChart": "Download chart",
     "exporting": "Exporting...",
-    "exportPNG": "Export as PNG",
-    "exportCSV": "Export as CSV",
+    "exportPNG": "Image (PNG)",
+    "exportCSV": "Data (CSV, for spreadsheets)",
     "deviceLocations": {
       "title": "Sensor locations",
       "addressSource": "Addresses: Base Adresse Nationale (IGN)",
@@ -273,9 +319,9 @@
         "buttonAria": "Learn more about correction levels",
         "title": "Correction levels",
         "level1Title": "Level 1 correction",
-        "level1Body": "",
+        "level1Body": "A linear correction, determined during a co-location period between the micro-sensor and a reference station, is applied to the micro-sensor's measurements.",
         "level2Title": "Level 2 correction",
-        "level2Body": ""
+        "level2Body": "The level 1 correction is supplemented by a dynamic adjustment, calculated from the measurements of a reference station/micro-sensor pair. The correction coefficient is updated every hour."
       },
       "sourceLabel": "AtmoSud qualified micro-sensor",
       "temporalEvolutionAtmoMicro": "Temporal evolution",
@@ -403,7 +449,9 @@
       "liveMobilityHint": "Live is disabled in mobility measurement mode.",
       "liveLoading": "Looking for live MobileAir sensors…",
       "liveEmpty": "No geolocated live MobileAir right now (15 min window).",
-      "liveReady": "{{count}} live MobileAir on the map."
+      "liveReady": "{{count}} live MobileAir on the map.",
+      "pollutantFallbackRoutes": "MobileAir does not measure {{pollutant}}: routes are shown as PM₂.₅.",
+      "pollutantHiddenLive": "MobileAir does not measure {{pollutant}}: its live sensors are hidden."
     },
     "mobileAirManage": {
       "panelTitle": "MobileAir routes",
@@ -435,16 +483,10 @@
       "chartFocusAnnouncement": "Chart: session {{sessionId}}"
     },
     "mobileAirDetail": {
-      "pollutantsDisplayed": "Pollutants displayed ({{count}})",
-      "sessionsAvailable": "Available sessions ({{count}})",
       "sessionLabel": "Session {{sessionId}}",
-      "currentBadge": "Current",
       "pointsCount": "{{count}} point",
       "pointsCount_other": "{{count}} points",
       "temporalEvolution": "Temporal evolution",
-      "pollutantNotSupported": "Pollutant not supported",
-      "pollutantsCannotBeDisplayed": "Selected pollutants cannot be displayed.",
-      "onlyPmSupported": "Only PM₁, PM₂.₅ and PM₁₀ are supported by MobileAir.",
       "concentration": "Concentration",
       "highlightedPoint": "Highlighted point",
       "timeLabel": "Time:",
@@ -466,7 +508,8 @@
       "showPhoto": "Show photo",
       "hidePhoto": "Hide photo",
       "photoAlt": "Report photo",
-      "modeLabel": "Mode:"
+      "modeLabel": "Mode:",
+      "pollutantNotMeasured": "The map shows {{pollutant}}, which MobileAir does not measure: only particulate matter (PM₁, PM₂.₅, PM₁₀) is available."
     },
     "purpleAirSidePanel": {
       "sensorLabel": "PurpleAir sensor #{{id}}",
@@ -517,16 +560,11 @@
       "sourceOther": "Other source",
       "dataComparisonTitle": "Data comparison",
       "pollutantCompared": "Compared pollutant",
-      "rawData": "Raw data",
       "scanModeTitle": "Scan mode – Variable temporal resolutions",
       "scanModeDescription": "Each source displays its actual resolution: reference stations every 15 min, microsensors between 1 and 5 min depending on the sensor. Differences in point density are normal.",
       "loadError": "Unable to load comparison data. Change the period or pollutant to try again.",
       "partialLoadWarning": "Data unavailable for: {{stations}}. The other stations are shown.",
       "stationDataUnavailable": "Data unavailable",
-      "timeStepScan": "Scan",
-      "timeStep15min": "15min",
-      "timeStep1h": "1h",
-      "timeStep1j": "1d",
       "daysUnit": "{{count}} days",
       "twoMonths": "2 months",
       "sixMonths": "6 months",
@@ -680,6 +718,9 @@
   "tooltip": {
     "model": "Model:",
     "lastUpdate": "Last update:",
+    "lastEmission": "Last transmission:",
+    "noValueEmitting": "The sensor is transmitting, but no {{pollutant}} value is available for this time slot.",
+    "noValueOffline": "Sensor offline: no transmission for more than an hour.",
     "measuredPollutants": "Measured pollutants:",
     "pollutantsOpenAirMap": "OpenAirMap pollutants:",
     "otherPollutants": "Other pollutants:",

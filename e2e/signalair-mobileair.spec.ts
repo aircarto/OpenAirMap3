@@ -148,8 +148,8 @@ test.describe("SignalAir et MobileAir dans le menu Sources", () => {
     // `mobileAir.selectionLimitDescription` : « … jusqu'à {{max}} capteurs MobileAir à la fois. »
     await expect(body.getByText(/jusqu'à \d+ capteurs MobileAir/i)).toBeVisible();
     // `historical.periodLabel`, en-tête du sélecteur de période partagé avec le
-    // mode historique.
-    await expect(body.getByText(/^Historique$/).first()).toBeVisible();
+    // mode historique (« Période » depuis la refonte des graphiques).
+    await expect(body.getByText(/^Période$/).first()).toBeVisible();
 
     // Le champ de recherche n'apparaît qu'une fois le catalogue non vide.
     const search = page.getByTestId("sources-mobileair-search");

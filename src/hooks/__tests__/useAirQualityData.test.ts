@@ -360,6 +360,66 @@ describe("useAirQualityData", () => {
     expect(result.current.devices[0].pollutant).toBe("pm10");
     expect(result.current.loading).toBe(false);
   });
+
+  it.each([
+    ["live seul", NO_SENSORS],
+    // SignalAir coché sans chargement demandé : sortie anticipée du chargement
+    ["SignalAir coché", ["signalair"]],
+  ])(
+    "n'appelle pas le live MobileAir pour NO₂ et retire ses marqueurs (%s)",
+    async (_label, sources) => {
+      const liveDevice = {
+        id: "live-mob-001",
+        name: "MobileAir live",
+        latitude: 43.3,
+        longitude: 5.4,
+        source: "mobileair-live",
+        pollutant: "pm25",
+        value: 12,
+        unit: "µg/m³",
+        timestamp: "2026-12-21T10:00:00Z",
+        status: "active",
+      } as MeasurementDevice;
+      const liveService = {
+        fetchLiveSensors: vi.fn().mockResolvedValue([{ sensorId: "mob-001" }]),
+        createLiveDevices: vi.fn().mockReturnValue([liveDevice]),
+      };
+      vi.mocked(DataServiceFactory.getService).mockReturnValue(
+        liveService as any
+      );
+
+      const { result, rerender } = renderHook(
+        ({ pollutant }) =>
+          useAirQualityData({
+            selectedPollutant: pollutant,
+            selectedSources: sources,
+            selectedTimeStep: "instantane",
+            autoRefreshEnabled: false,
+            selectedMobileAirSensors: NO_SENSORS,
+            mobileAirPartialRefetchSensors: NO_SENSORS,
+            mobileAirSensorPeriods: NO_PERIODS,
+            signalAirOptions: {
+              isSourceSelected: sources.includes("signalair"),
+              fetchToken: 0,
+            } as any,
+            mobileAirLiveEnabled: true,
+          }),
+        { initialProps: { pollutant: "pm25" } }
+      );
+
+      await waitFor(() => {
+        expect(result.current.mobileAirLiveCount).toBe(1);
+      });
+      expect(liveService.fetchLiveSensors).toHaveBeenCalledTimes(1);
+
+      rerender({ pollutant: "no2" });
+      await waitFor(() => {
+        expect(result.current.mobileAirLiveCount).toBe(0);
+      });
+      expect(liveService.fetchLiveSensors).toHaveBeenCalledTimes(1);
+      expect(result.current.loadingSources).not.toContain("mobileair-live");
+    }
+  );
 });
 
 describe("useAirQualityData — actualisation automatique calée sur les créneaux", () => {

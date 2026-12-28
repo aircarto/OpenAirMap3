@@ -12,7 +12,17 @@ import { ModelingService } from "../../services/ModelingService";
 import { DataServiceFactory } from "../../services/DataServiceFactory";
 import PanelChartBlock from "../charts/PanelChartBlock";
 import ChartTimeControls from "../controls/ChartTimeControls";
-import { getMaxHistoryDays, getCustomRangeISO, type TimeRange } from "../../utils/historicalTimeRange";
+import {
+  useChartTimeControls,
+  type ChartTimeApplyOptions,
+  type ChartTimeSelection,
+} from "../controls/useChartTimeControls";
+import PollutantChips from "../charts/controls/PollutantChips";
+import ChartHistoricalBanner from "../charts/controls/ChartHistoricalBanner";
+import {
+  resolveTimeRange,
+  type TimeRange,
+} from "../../utils/historicalTimeRange";
 import ExpertMenu from "../controls/ExpertMenu";
 import { cn } from "../../lib/utils";
 import SidePanelShell, {
@@ -38,8 +48,9 @@ interface StationSidePanelProps {
     timeStep: string;
     currentDate?: string;
   } | null;
+  /** Quitte le mode historique pour toute la carte. */
+  onHistoricalGoLive?: () => void;
 }
-
 
 const StationSidePanel: React.FC<StationSidePanelProps> = ({
   isOpen,
@@ -52,6 +63,7 @@ const StationSidePanel: React.FC<StationSidePanelProps> = ({
   onComparisonModeToggle,
   isComparisonMode = false,
   historicalMode = null,
+  onHistoricalGoLive,
 }) => {
   const { t } = useTranslation();
   const isHistoricalLocked = Boolean(historicalMode);
@@ -82,7 +94,6 @@ const StationSidePanel: React.FC<StationSidePanelProps> = ({
     historicalMode ? historicalMode.timeStep : "heure"
   );
 
-  const [showPollutantsList, setShowPollutantsList] = useState(false);
   const [showModeling, setShowModeling] = useState(false);
   const [loadingModeling, setLoadingModeling] = useState(false);
   const stationIdRef = useRef<string | null>(null);
@@ -95,8 +106,6 @@ const StationSidePanel: React.FC<StationSidePanelProps> = ({
     latitude: number;
     longitude: number;
   } | null>(null);
-  const [hideThresholdBackgroundForColorblind, setHideThresholdBackgroundForColorblind] =
-    useState(false);
 
   // Premier chargement (aucune donnée à afficher) : écran de chargement plein.
   // Rechargements suivants : voile par-dessus le graphique déjà affiché, qui
@@ -408,43 +417,6 @@ const StationSidePanel: React.FC<StationSidePanelProps> = ({
   // ce qui provoquait la disparition silencieuse de la courbe.
   const requestIdRef = useRef(0);
 
-  const getDateRange = (
-    timeRange: TimeRange
-  ): { startDate: string; endDate: string } => {
-    const now = new Date();
-    const endDate = now.toISOString();
-
-    // Si c'est une plage personnalisée, utiliser les dates fournies
-    if (timeRange.type === "custom" && timeRange.custom) {
-      return getCustomRangeISO(timeRange.custom);
-    }
-
-    // Sinon, utiliser les périodes prédéfinies
-    let startDate: Date;
-
-    switch (timeRange.preset) {
-      case "3h":
-        startDate = new Date(now.getTime() - 3 * 60 * 60 * 1000);
-        break;
-      case "24h":
-        startDate = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-        break;
-      case "7d":
-        startDate = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-        break;
-      case "30d":
-        startDate = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
-        break;
-      default:
-        startDate = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-    }
-
-    return {
-      startDate: startDate.toISOString(),
-      endDate,
-    };
-  };
-
   const getEffectiveDateRange = useCallback(
     (timeRange: TimeRange): { startDate: string; endDate: string } => {
       if (historicalMode) {
@@ -454,7 +426,7 @@ const StationSidePanel: React.FC<StationSidePanelProps> = ({
         };
       }
 
-      return getDateRange(timeRange);
+      return resolveTimeRange(timeRange);
     },
     [historicalMode]
   );
@@ -728,211 +700,83 @@ const StationSidePanel: React.FC<StationSidePanelProps> = ({
     });
   };
 
-  const handleTimeRangeChange = (timeRange: TimeRange) => {
-    if (isHistoricalLocked) {
-      return;
-    }
-
-    const currentTimeStep = state.chartControls.timeStep;
-
-    // Vérifier et ajuster la période si nécessaire selon le pas de temps actuel
-    const { adjustedRange: validatedTimeRange, wasAdjusted } =
-      adjustTimeRangeIfNeeded(timeRange, currentTimeStep);
-
-    // Si la période a été ajustée, afficher un message d'information
-    let infoMessage: string | null = null;
-    if (wasAdjusted) {
-      const maxDays = getMaxHistoryDays(currentTimeStep);
-      if (maxDays) {
-        infoMessage = t("panels.stationSidePanel.periodAutoAdjusted", {
-          maxDays,
-        });
-        // Faire disparaître le message après 5 secondes
-        setTimeout(() => {
-          setState((current) => ({
-            ...current,
-            infoMessage: null,
-          }));
-        }, 5000);
-      }
-    }
-
-    setState((prev) => ({
-      ...prev,
-      chartControls: {
-        ...prev.chartControls,
-        timeRange: validatedTimeRange,
-      },
-      infoMessage,
-    }));
-
-    // Charger les données avec la période validée.
-    // IMPORTANT: hors de l'updater de setState. Appelé à l'intérieur, le
-    // `setState({ loading: true })` déclenché par loadHistoricalData serait
-    // perdu (mise à jour émise pendant la phase de rendu) : aucun indicateur de
-    // chargement n'apparaîtrait.
-    if (selectedStation) {
-      loadHistoricalData(
-        selectedStation,
-        state.chartControls.selectedPollutants,
-        validatedTimeRange,
-        currentTimeStep,
-        showModeling,
-        stationCoordinates
-      );
-    }
-  };
-
-  // Vérifier si un pas de temps est valide selon la période actuelle
-  const isTimeStepValidForCurrentRange = (timeStep: string): boolean => {
-    const maxDays = getMaxHistoryDays(timeStep);
-    if (!maxDays) return true; // Pas de limite, toujours valide
-
-    const timeRange = state.chartControls.timeRange;
-    let currentDays: number;
-
-    if (timeRange.type === "preset" && timeRange.preset) {
-      const presetDays = {
-        "3h": 0.125,
-        "24h": 1,
-        "7d": 7,
-        "30d": 30,
-      }[timeRange.preset];
-      currentDays = presetDays;
-    } else if (timeRange.type === "custom" && timeRange.custom) {
-      const startDate = new Date(timeRange.custom.startDate);
-      const endDate = new Date(timeRange.custom.endDate);
-      currentDays = Math.ceil(
-        (endDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24)
-      );
-    } else {
-      return true; // Pas de période définie, considérer comme valide
-    }
-
-    return currentDays <= maxDays;
-  };
-
-  // Ajuster automatiquement la période si elle dépasse la limite du pas de temps
-  const adjustTimeRangeIfNeeded = (
-    timeRange: TimeRange,
-    timeStep: string
-  ): { adjustedRange: TimeRange; wasAdjusted: boolean } => {
-    const maxDays = getMaxHistoryDays(timeStep);
-    if (!maxDays) return { adjustedRange: timeRange, wasAdjusted: false };
-
-    const now = new Date();
-    let adjustedRange = { ...timeRange };
-    let wasAdjusted = false;
-
-    if (timeRange.type === "preset" && timeRange.preset) {
-      const presetDays = {
-        "3h": 0.125,
-        "24h": 1,
-        "7d": 7,
-        "30d": 30,
-      }[timeRange.preset];
-
-      if (presetDays > maxDays) {
-        // Convertir en période personnalisée limitée
-        const maxStartDate = new Date(
-          now.getTime() - maxDays * 24 * 60 * 60 * 1000
-        );
-        adjustedRange = {
-          type: "custom",
-          custom: {
-            startDate: maxStartDate.toISOString().split("T")[0],
-            endDate: now.toISOString().split("T")[0],
-          },
-        };
-        wasAdjusted = true;
-      }
-    } else if (timeRange.type === "custom" && timeRange.custom) {
-      const startDate = new Date(timeRange.custom.startDate);
-      const endDate = new Date(timeRange.custom.endDate);
-      const daysDiff = Math.ceil(
-        (endDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24)
-      );
-
-      if (daysDiff > maxDays) {
-        const maxStartDate = new Date(
-          endDate.getTime() - maxDays * 24 * 60 * 60 * 1000
-        );
-        adjustedRange = {
-          type: "custom",
-          custom: {
-            startDate: maxStartDate.toISOString().split("T")[0],
-            endDate: timeRange.custom.endDate,
-          },
-        };
-        wasAdjusted = true;
-      }
-    }
-
-    return { adjustedRange, wasAdjusted };
-  };
-
-  const handleTimeStepChange = (timeStep: string) => {
-    if (isHistoricalLocked) {
-      return;
-    }
-
-    // Désactiver la modélisation si on change de pas de temps et que ce n'est pas horaire
+  // Applique une période et un pas de temps déjà rendus cohérents par
+  // useChartTimeControls, puis recharge les données.
+  const applyTimeSelection = (
+    { timeRange, timeStep }: ChartTimeSelection,
+    options?: ChartTimeApplyOptions
+  ) => {
+    const loadModeling = options?.loadModeling ?? showModeling;
+    // La modélisation n'existe qu'au pas horaire.
     if (timeStep !== "heure" && showModeling) {
       setShowModeling(false);
       setModelingData({});
       setLoadingModeling(false);
     }
 
-    // Ajuster la période si nécessaire
-    const { adjustedRange: adjustedTimeRange, wasAdjusted } =
-      adjustTimeRangeIfNeeded(state.chartControls.timeRange, timeStep);
-
-    // Si la période a été ajustée, afficher un message d'information
-    let infoMessage: string | null = null;
-    if (wasAdjusted) {
-      const maxDays = getMaxHistoryDays(timeStep);
-      if (maxDays) {
-        infoMessage = t("panels.stationSidePanel.periodAutoAdjusted", {
-          maxDays,
-        });
-        // Faire disparaître le message après 5 secondes
-        setTimeout(() => {
-          setState((current) => ({
-            ...current,
-            infoMessage: null,
-          }));
-        }, 5000);
-      }
-    }
-
     setState((prev) => ({
       ...prev,
       chartControls: {
         ...prev.chartControls,
         timeStep,
-        timeRange: adjustedTimeRange,
+        timeRange,
       },
-      infoMessage,
     }));
 
-    // Charger les données avec la période ajustée.
-    // Ne pas charger la modélisation si le pas de temps n'est pas horaire.
     // IMPORTANT: hors de l'updater de setState. Appelé à l'intérieur, le
     // `setState({ loading: true })` déclenché par loadHistoricalData serait
     // perdu (mise à jour émise pendant la phase de rendu) : aucun indicateur de
     // chargement n'apparaîtrait.
-    const shouldLoadModeling = timeStep === "heure" && showModeling;
     if (selectedStation) {
       loadHistoricalData(
         selectedStation,
         state.chartControls.selectedPollutants,
-        adjustedTimeRange,
+        timeRange,
         timeStep,
-        shouldLoadModeling,
+        timeStep === "heure" && loadModeling,
         stationCoordinates
       );
     }
   };
+
+  // Modélisation AZUR. Hors valeurs horaires, l'activer fait passer le graphique
+  // en horaire (avec Annuler), au lieu d'une option grisée.
+  const handleModelingChange = (checked: boolean) => {
+    if (!checked) {
+      setShowModeling(false);
+      setModelingData({});
+      setLoadingModeling(false);
+      return;
+    }
+    setShowModeling(true);
+    if (!selectedStation || !stationCoordinates) return;
+    if (state.chartControls.timeStep !== "heure") {
+      timeControls.switchTimeStep(
+        "heure",
+        t("chart.timeControls.switchedToHourlyForModeling"),
+        { loadModeling: true }
+      );
+      return;
+    }
+    loadHistoricalData(
+      selectedStation,
+      state.chartControls.selectedPollutants,
+      state.chartControls.timeRange,
+      state.chartControls.timeStep,
+      true,
+      stationCoordinates
+    );
+  };
+
+  // Période et valeurs du graphique. La station de référence n'a pas de mesure
+  // plus fine que le quart d'heure : le choix « Chaque mesure » est masqué.
+  const timeControls = useChartTimeControls({
+    timeRange: state.chartControls.timeRange,
+    timeStep: state.chartControls.timeStep,
+    onApply: applyTimeSelection,
+    locked: isHistoricalLocked,
+    isTimeStepOffered: (timeStep) => timeStep !== "instantane",
+  });
 
   // Fonction pour rendre le contenu du panel
   const renderPanelContent = () => {
@@ -1017,238 +861,45 @@ const StationSidePanel: React.FC<StationSidePanelProps> = ({
             </div>
           ) : (
             <>
-              {/* Polluants et Options avancées — ligne compacte */}
-              <div className="flex shrink-0 flex-col items-stretch gap-2 sm:flex-row sm:items-start">
-                <div className="flex min-w-0 flex-1 flex-col rounded-[var(--r-md)] border border-[rgb(16_32_56_/_0.09)] sm:max-w-[260px]">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (isHistoricalLocked) {
-                        return;
-                      }
-                      setShowPollutantsList(!showPollutantsList);
-                    }}
-                    disabled={isHistoricalLocked}
-                    aria-expanded={showPollutantsList}
-                    className={`flex h-11 w-full shrink-0 items-center justify-between rounded-[var(--r-md)] px-2.5 text-left transition-colors sm:px-3 ${
-                      isHistoricalLocked
-                        ? 'cursor-not-allowed opacity-50'
-                        : 'hover:bg-black/5'
-                    }`}
-                  >
-                    <div className="flex min-w-0 flex-1 items-center space-x-2">
-                      <svg
-                        className="h-4 w-4 flex-shrink-0 text-[color:var(--fg-muted)]"
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
-                        aria-hidden="true"
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={2}
-                          d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"
-                        />
-                      </svg>
-                      <span className="truncate text-sm font-medium text-[color:var(--fg-muted)]">
-                        {t('panels.stationSidePanel.pollutantsDisplayed')}
-                      </span>
-                      <span className="flex-shrink-0 rounded-full bg-[rgb(16_32_56_/_0.06)] px-2 py-0.5 text-xs text-[color:var(--fg-muted)]">
-                        {t('panels.stationSidePanel.selectedCount', {
-                          count: state.chartControls.selectedPollutants.length,
-                        })}
-                      </span>
-                    </div>
-                    <svg
-                      className={`h-4 w-4 flex-shrink-0 text-[color:var(--fg-muted)] transition-transform motion-reduce:transition-none ${
-                        showPollutantsList ? 'rotate-180' : ''
-                      }`}
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                      aria-hidden="true"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M19 9l-7 7-7-7"
-                      />
-                    </svg>
-                  </button>
+              {isHistoricalLocked ? (
+                <ChartHistoricalBanner onGoLive={onHistoricalGoLive} />
+              ) : null}
 
-                  {showPollutantsList && (
-                    <div className="space-y-1 px-2.5 pb-2.5 sm:px-3 sm:pb-3">
-                      {Object.entries(pollutants).map(
-                        ([pollutantCode]) => {
-                          const availableVariable = Object.entries(
-                            selectedStation.variables
-                          ).find(([code, variable]) => {
-                            const mappedCode =
-                              ATMOREF_POLLUTANT_MAPPING[code];
-                            return (
-                              mappedCode === pollutantCode &&
-                              variable.en_service
-                            );
-                          });
+              {/* Polluants affichés */}
+              <div className="flex shrink-0 items-end gap-2">
+                <PollutantChips
+                  mode="multiple"
+                  className="flex-1"
+                  label={t("panels.stationSidePanel.pollutantsDisplayed")}
+                  pollutantCodes={getAvailablePollutants()}
+                  selected={state.chartControls.selectedPollutants}
+                  onToggle={handlePollutantToggle}
+                  disabled={isHistoricalLocked || chartControlsDisabled}
+                />
+              </div>
 
-                          const isEnabled = !!availableVariable;
-                          const isSelected =
-                            state.chartControls.selectedPollutants.includes(
-                              pollutantCode
-                            );
-                          const isLastSelectedAndDisabled =
-                            isSelected &&
-                            state.chartControls.selectedPollutants.length ===
-                              1;
-
-                          return (
-                            <button
-                              key={pollutantCode}
-                              type="button"
-                              onClick={() =>
-                                isEnabled &&
-                                handlePollutantToggle(pollutantCode)
-                              }
-                              disabled={
-                                !isEnabled ||
-                                isLastSelectedAndDisabled ||
-                                chartControlsDisabled
-                              }
-                              title={
-                                isLastSelectedAndDisabled
-                                  ? t(
-                                      'panels.stationSidePanel.atLeastOnePollutant'
-                                    )
-                                  : !isEnabled
-                                    ? t(
-                                        'panels.stationSidePanel.pollutantNotAvailable'
-                                      )
-                                    : undefined
-                              }
-                              className={`flex w-full items-center rounded-[var(--r-sm)] px-2.5 py-1.5 text-sm transition-all duration-200 sm:px-3 sm:py-2 ${
-                                !isEnabled
-                                  ? 'cursor-not-allowed text-[color:var(--fg-muted)]'
-                                  : isLastSelectedAndDisabled
-                                    ? 'cursor-not-allowed border border-[#c1d3eb] bg-[#e7eef8] text-[#1f3c6d] opacity-70'
-                                    : isSelected
-                                      ? 'border border-[#c1d3eb] bg-[#e7eef8] text-[#1f3c6d]'
-                                      : 'text-[color:var(--fg-muted)] hover:bg-black/5'
-                              }`}
-                            >
-                              <div
-                                className={`mr-2 flex h-3 w-3 flex-shrink-0 items-center justify-center rounded border transition-colors ${
-                                  !isEnabled
-                                    ? 'border-[rgb(16_32_56_/_0.14)] bg-[rgb(16_32_56_/_0.06)]'
-                                    : isLastSelectedAndDisabled
-                                      ? 'border-[#325a96] bg-[#325a96] opacity-60'
-                                      : isSelected
-                                        ? 'border-[#325a96] bg-[#325a96]'
-                                        : 'border-[rgb(16_32_56_/_0.14)]'
-                                }`}
-                              >
-                                {isSelected && (
-                                  <svg
-                                    className={`h-2 w-2 ${
-                                      isLastSelectedAndDisabled
-                                        ? 'text-white opacity-60'
-                                        : 'text-white'
-                                    }`}
-                                    fill="currentColor"
-                                    viewBox="0 0 20 20"
-                                  >
-                                    <path
-                                      fillRule="evenodd"
-                                      d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z"
-                                      clipRule="evenodd"
-                                    />
-                                  </svg>
-                                )}
-                              </div>
-                              <span className="flex-1 truncate text-left">
-                                {t(`pollutants.${pollutantCode}`)}
-                              </span>
-                              {!isEnabled && (
-                                <span className="flex-shrink-0 text-xs text-[color:var(--fg-muted)]">
-                                  {t('panels.stationSidePanel.notAvailable')}
-                                </span>
-                              )}
-                            </button>
-                          );
-                        }
-                      )}
-                    </div>
-                  )}
-                </div>
-
-                <div className="flex flex-none flex-col [&_button]:h-11 [&_button]:shrink-0">
+              {/* Période, valeurs et options : la question posée au
+                  graphique, réglée avant de le lire. */}
+              <ChartTimeControls
+                timeRange={state.chartControls.timeRange}
+                onTimeRangeChange={timeControls.onTimeRangeChange}
+                timeStep={state.chartControls.timeStep}
+                onTimeStepChange={timeControls.onTimeStepChange}
+                disabled={isHistoricalLocked || chartControlsDisabled}
+                timeStepOptions={timeControls.timeStepOptions}
+                notice={timeControls.notice}
+                options={
                   <ExpertMenu
                     showModeling={showModeling}
-                    onModelingChange={(checked) => {
-                      if (
-                        state.chartControls.timeStep !== 'heure' &&
-                        checked
-                      ) {
-                        return;
-                      }
-                      setShowModeling(checked);
-                      if (
-                        checked &&
-                        selectedStation &&
-                        stationCoordinates
-                      ) {
-                        const pollutantsToLoad =
-                          state.chartControls.selectedPollutants;
-                        loadHistoricalData(
-                          selectedStation,
-                          pollutantsToLoad,
-                          state.chartControls.timeRange,
-                          state.chartControls.timeStep,
-                          true,
-                          stationCoordinates
-                        );
-                      } else if (!checked) {
-                        setModelingData({});
-                        setLoadingModeling(false);
-                      }
-                    }}
+                    onModelingChange={handleModelingChange}
                     loadingModeling={loadingModeling}
-                    modelingDisabled={state.chartControls.timeStep !== 'heure'}
-                    modelingDisabledReason={
-                      state.chartControls.timeStep !== 'heure'
-                        ? t('panels.stationSidePanel.modelingOnlyHourly')
-                        : undefined
-                    }
-                    hideThresholdBackgroundForColorblind={
-                      hideThresholdBackgroundForColorblind
-                    }
-                    onHideThresholdBackgroundForColorblindChange={
-                      setHideThresholdBackgroundForColorblind
+                    modelingSwitchesToHourly={
+                      state.chartControls.timeStep !== "heure"
                     }
                     historicalLocked={isHistoricalLocked}
                   />
-                </div>
-              </div>
-
-              {state.infoMessage && (
-                <div className="flex shrink-0 items-start space-x-2 rounded-[var(--r-md)] border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 sm:text-sm">
-                  <svg
-                    className="mt-0.5 h-4 w-4 flex-shrink-0 text-amber-500 sm:h-5 sm:w-5"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L3.732 16.5c-.77.833.192 2.5 1.732 2.5z"
-                    />
-                  </svg>
-                  <span className="leading-normal">{state.infoMessage}</span>
-                </div>
-              )}
+                }
+              />
 
               {/* Une erreur remplace le graphique seulement : les choix de
                   polluants et de période restent disponibles pour réessayer. */}
@@ -1274,6 +925,7 @@ const StationSidePanel: React.FC<StationSidePanelProps> = ({
               ) : (
                 <PanelChartBlock
                   loading={state.loading}
+                  emptyAction={timeControls.emptyAction}
                   data={state.historicalData}
                   selectedPollutants={state.chartControls.selectedPollutants}
                   source="atmoRef"
@@ -1284,102 +936,11 @@ const StationSidePanel: React.FC<StationSidePanelProps> = ({
                       ? modelingData
                       : undefined
                   }
-                  hideThresholdBackgroundForColorblind={
-                    hideThresholdBackgroundForColorblind
-                  }
                   playbackMarkerDate={historicalMode?.currentDate}
                   xAxisMin={historicalMode?.startDate}
                   xAxisMax={historicalMode?.endDate}
                 />
               )}
-
-              <ChartTimeControls
-                timeRange={state.chartControls.timeRange}
-                onTimeRangeChange={handleTimeRangeChange}
-                timeStep={state.chartControls.timeStep}
-                onTimeStepChange={handleTimeStepChange}
-                disabled={isHistoricalLocked || chartControlsDisabled}
-                timeStepOptions={[
-                  {
-                    key: 'instantane',
-                    label: t('panels.stationSidePanel.timeStepScan15min'),
-                    shortLabel: t('panels.stationSidePanel.timeStepScan'),
-                    disabled: true,
-                    title: t('panels.stationSidePanel.timeStepScan15min'),
-                  },
-                  {
-                    key: 'quartHeure',
-                    label: t('panels.stationSidePanel.timeStep15min'),
-                    shortLabel: t('panels.stationSidePanel.timeStep15min'),
-                    disabled: !isTimeStepValidForCurrentRange('quartHeure'),
-                    title: !isTimeStepValidForCurrentRange('quartHeure')
-                      ? t('panels.stationSidePanel.timeStepRangeLimit', {
-                          maxDays: getMaxHistoryDays('quartHeure'),
-                        })
-                      : t('panels.stationSidePanel.timeStep15min'),
-                  },
-                  {
-                    key: 'heure',
-                    label: t('panels.stationSidePanel.timeStep1h'),
-                    shortLabel: t('panels.stationSidePanel.timeStep1h'),
-                    disabled: !isTimeStepValidForCurrentRange('heure'),
-                    title: !isTimeStepValidForCurrentRange('heure')
-                      ? t('panels.stationSidePanel.timeStepRangeLimit', {
-                          maxDays: getMaxHistoryDays('heure'),
-                        })
-                      : t('panels.stationSidePanel.timeStep1h'),
-                  },
-                  {
-                    key: 'jour',
-                    label: t('panels.stationSidePanel.timeStep1j'),
-                    shortLabel: t('panels.stationSidePanel.timeStep1j'),
-                    disabled: !isTimeStepValidForCurrentRange('jour'),
-                    title: !isTimeStepValidForCurrentRange('jour')
-                      ? t('panels.stationSidePanel.timeStepRangeLimit', {
-                          maxDays: getMaxHistoryDays('jour'),
-                        })
-                      : t('panels.stationSidePanel.timeStep1j'),
-                  },
-                ]}
-                timeStepHint={(() => {
-                  const disabledByRange = [
-                    { key: 'quartHeure', labelKey: 'timeStep15min' },
-                    { key: 'heure', labelKey: 'timeStep1h' },
-                    { key: 'jour', labelKey: 'timeStep1j' },
-                  ].filter(
-                    ({ key }) => !isTimeStepValidForCurrentRange(key)
-                  );
-
-                  if (disabledByRange.length === 0) return null;
-
-                  const timeStepLabels = disabledByRange
-                    .map(({ key, labelKey }) => {
-                      const maxDays = getMaxHistoryDays(key);
-                      if (!maxDays) return null;
-                      const daysText =
-                        maxDays === 60
-                          ? t('panels.comparisonSidePanel.twoMonths')
-                          : maxDays === 180
-                            ? t('panels.comparisonSidePanel.sixMonths')
-                            : t('panels.comparisonSidePanel.daysUnit', {
-                                count: maxDays,
-                              });
-                      return `${t(`panels.stationSidePanel.${labelKey}`)} (max ${daysText})`;
-                    })
-                    .filter(Boolean);
-
-                  return (
-                    <div className="rounded-[var(--r-sm)] border border-amber-200 bg-amber-50 p-2">
-                      <p className="text-[11px] text-amber-700 sm:text-xs">
-                        {t(
-                          'panels.stationSidePanel.timeStepsDisabledByRange',
-                          { labels: timeStepLabels.join(', ') }
-                        )}
-                      </p>
-                    </div>
-                  );
-                })()}
-              />
             </>
           )}
         </div>

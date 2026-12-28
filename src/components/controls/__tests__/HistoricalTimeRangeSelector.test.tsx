@@ -1,7 +1,9 @@
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
-import "../../../i18n";
+import i18n, { ensureI18n } from "../../../i18n";
+
+ensureI18n("fr");
 import HistoricalTimeRangeSelector from "../HistoricalTimeRangeSelector";
 import type { TimeRange } from "../../../utils/historicalTimeRange";
 
@@ -14,9 +16,9 @@ const PRESET: TimeRange = { type: "preset", preset: "24h" };
  *    du mode superposé ferait doublon avec le `DismissableLayer` d'un popover
  *    Radix hôte, qui écoute lui aussi sur `document` — et en phase de capture,
  *    donc un `stopPropagation` React n'y changerait rien.
- * 2. Les timers d'effacement du message de validation sont annulés au
- *    démontage. Dans un panneau latéral qui vit longtemps c'était anodin ; dans
- *    un contenu démonté à chaque fermeture de menu, ça devient la norme.
+ * 2. Le sélecteur ne connaît pas le pas de temps : aucune période n'est
+ *    refusée ni raccourcie ici. C'est `useChartTimeControls` qui adapte le pas
+ *    (le dernier choix gagne).
  */
 describe("HistoricalTimeRangeSelector", () => {
   let addSpy: ReturnType<typeof vi.spyOn>;
@@ -88,31 +90,40 @@ describe("HistoricalTimeRangeSelector", () => {
     expect(popoverPanel!.className).toContain("absolute");
   });
 
-  it("annule les timers d'erreur de validation au démontage", () => {
-    vi.useFakeTimers();
-    const clearSpy = vi.spyOn(window, "clearTimeout");
-
-    // `instantane` plafonne l'historique à 60 jours ; une période
-    // personnalisée de ~150 jours le dépasse, ce qui arme le timer
-    // d'effacement du message. À noter au passage : la branche « preset »
-    // du même effet est inatteignable, le plus long preset (30 j) restant
-    // sous le plus bas plafond (60 j).
-    const { unmount } = render(
+  it("propose tous les préréglages, quelle que soit la limite d'un pas de temps", () => {
+    const onTimeRangeChange = vi.fn();
+    render(
       <HistoricalTimeRangeSelector
-        timeRange={{
-          type: "custom",
-          custom: { startDate: "2025-01-01", endDate: "2025-06-01" },
-        }}
-        onTimeRangeChange={vi.fn()}
-        timeStep="instantane"
+        timeRange={PRESET}
+        onTimeRangeChange={onTimeRangeChange}
       />
     );
+    const presets = screen.getAllByRole("radio");
+    expect(presets).toHaveLength(4);
+    presets.forEach((preset) => expect(preset).toBeEnabled());
 
-    unmount();
-    expect(clearSpy).toHaveBeenCalled();
-    // Aucun timer ne doit survivre au démontage.
-    expect(vi.getTimerCount()).toBe(0);
+    fireEvent.click(presets[3]);
+    expect(onTimeRangeChange).toHaveBeenCalledWith({
+      type: "preset",
+      preset: "30d",
+    });
+  });
 
-    vi.useRealTimers();
+  it("applique « 365 derniers jours » sans le raccourcir", () => {
+    const onTimeRangeChange = vi.fn();
+    render(
+      <HistoricalTimeRangeSelector
+        timeRange={PRESET}
+        onTimeRangeChange={onTimeRangeChange}
+      />
+    );
+    fireEvent.click(screen.getByRole("button", { expanded: false }));
+    fireEvent.click(screen.getByText(i18n.t("historical.last365Days")));
+
+    const [{ custom }] = onTimeRangeChange.mock.lastCall!;
+    const days =
+      (new Date(custom.endDate).getTime() - new Date(custom.startDate).getTime()) /
+      86_400_000;
+    expect(Math.round(days)).toBe(365);
   });
 });

@@ -3,47 +3,7 @@ import { AtmoRefService } from "../../../services/AtmoRefService";
 import type { AtmoMicroService } from "../../../services/AtmoMicroService";
 import { NebuleAirService } from "../../../services/NebuleAirService";
 import { DataServiceFactory } from "../../../services/DataServiceFactory";
-import { getCustomRangeISO } from "../../../utils/historicalTimeRange";
-
-/**
- * Fonction utilitaire pour calculer les dates (réutilisée depuis les autres panels)
- */
-export const getDateRange = (
-  timeRange: any
-): { startDate: string; endDate: string } => {
-  const now = new Date();
-  const endDate = now.toISOString();
-
-  // Si c'est une plage personnalisée, utiliser les dates fournies
-  if (timeRange.type === "custom" && timeRange.custom) {
-    return getCustomRangeISO(timeRange.custom);
-  }
-
-  // Sinon, utiliser les périodes prédéfinies
-  let startDate: Date;
-
-  switch (timeRange.preset) {
-    case "3h":
-      startDate = new Date(now.getTime() - 3 * 60 * 60 * 1000);
-      break;
-    case "24h":
-      startDate = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-      break;
-    case "7d":
-      startDate = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-      break;
-    case "30d":
-      startDate = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
-      break;
-    default:
-      startDate = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-  }
-
-  return {
-    startDate: startDate.toISOString(),
-    endDate,
-  };
-};
+import { resolveTimeRange } from "../../../utils/historicalTimeRange";
 
 /**
  * Numéro du dernier chargement de comparaison. Le handler est recréé à chaque
@@ -118,7 +78,7 @@ export const createLoadComparisonDataHandler = (
     setComparisonState((prev) => ({ ...prev, loading: true, error: null }));
 
     try {
-      const { startDate, endDate } = getDateRange(timeRange);
+      const { startDate, endDate } = resolveTimeRange(timeRange);
 
       // Stations chargées en parallèle. Une station en échec ne fait plus
       // échouer les autres : seules les stations chargées sont affichées.

@@ -7,7 +7,7 @@ export interface CustomTimeRange {
 
 export interface TimeRange {
   type: 'preset' | 'custom';
-  preset?: '3h' | '24h' | '7d' | '30d';
+  preset?: '3h' | '24h' | '7d' | '30d' | '90d' | '365d';
   custom?: CustomTimeRange;
 }
 
@@ -61,6 +61,8 @@ const PRESET_HOURS: Record<NonNullable<TimeRange["preset"]>, number> = {
   "24h": 24,
   "7d": 7 * 24,
   "30d": 30 * 24,
+  "90d": 90 * 24,
+  "365d": 365 * 24,
 };
 
 /**
@@ -170,4 +172,235 @@ export const getMaxHistoryDays = (timeStep?: string): number | null => {
     default:
       return null;
   }
+};
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Durée de chaque préréglage, en jours (3 h = 0,125 jour). */
+export const PRESET_DAYS: Record<NonNullable<TimeRange['preset']>, number> = {
+  '3h': PRESET_HOURS['3h'] / 24,
+  '24h': PRESET_HOURS['24h'] / 24,
+  '7d': PRESET_HOURS['7d'] / 24,
+  '30d': PRESET_HOURS['30d'] / 24,
+  '90d': PRESET_HOURS['90d'] / 24,
+  '365d': PRESET_HOURS['365d'] / 24,
+};
+
+/**
+ * Les 30 jours qui finissent le jour (local) de la dernière mesure, pour un
+ * capteur muet depuis plus longtemps que la période affichée.
+ */
+export const getLastMeasuresTimeRange = (lastMeasure: Date): TimeRange => {
+  const start = new Date(lastMeasure);
+  start.setDate(start.getDate() - 30);
+  const { custom } = isoRangeToCustomTimeRange(
+    start.toISOString(),
+    lastMeasure.toISOString()
+  );
+  return {
+    type: 'custom',
+    custom: { startDate: custom!.startDate, endDate: custom!.endDate },
+  };
+};
+
+/**
+ * Nombre de jours entre deux dates `YYYY-MM-DD`.
+ *
+ * `new Date("YYYY-MM-DD")` lit la date à minuit UTC : l'écart est un multiple
+ * exact de 24 h, sans effet des changements d'heure.
+ */
+const getCustomRangeDays = (startDate: string, endDate: string): number =>
+  Math.ceil(
+    (new Date(endDate).getTime() - new Date(startDate).getTime()) / DAY_MS
+  );
+
+/**
+ * Durée d'une période en jours, ou `null` si la période n'est pas définie
+ * (préréglage absent, plage personnalisée absente).
+ */
+export const getTimeRangeDays = (timeRange: TimeRange): number | null => {
+  if (timeRange.type === 'preset' && timeRange.preset) {
+    return PRESET_DAYS[timeRange.preset];
+  }
+  if (timeRange.type === 'custom' && timeRange.custom) {
+    return getCustomRangeDays(
+      timeRange.custom.startDate,
+      timeRange.custom.endDate
+    );
+  }
+  return null;
+};
+
+/**
+ * Le pas de temps est-il utilisable sur cette période ? Un pas sans limite
+ * (`getMaxHistoryDays` nul) et une période non définie le sont toujours.
+ */
+export const isTimeStepValidForRange = (
+  timeStep: string,
+  timeRange: TimeRange
+): boolean => {
+  const maxDays = getMaxHistoryDays(timeStep);
+  if (!maxDays) return true;
+
+  const days = getTimeRangeDays(timeRange);
+  if (days === null) return true;
+
+  return days <= maxDays;
+};
+
+/**
+ * Raccourcit la période si elle dépasse la limite du pas de temps.
+ *
+ * Un préréglage trop long devient une plage personnalisée qui finit
+ * aujourd'hui. Une plage personnalisée trop longue garde sa date de fin et
+ * avance sa date de début. Dans les deux cas, les heures repartent des
+ * valeurs par défaut (00:00 et 23:59).
+ */
+export const adjustTimeRangeForTimeStep = (
+  timeRange: TimeRange,
+  timeStep: string,
+  now: Date = new Date()
+): { adjustedRange: TimeRange; wasAdjusted: boolean } => {
+  const maxDays = getMaxHistoryDays(timeStep);
+  if (!maxDays) return { adjustedRange: timeRange, wasAdjusted: false };
+
+  if (timeRange.type === 'preset' && timeRange.preset) {
+    if (PRESET_DAYS[timeRange.preset] <= maxDays) {
+      return { adjustedRange: timeRange, wasAdjusted: false };
+    }
+    const maxStartDate = new Date(now.getTime() - maxDays * DAY_MS);
+    return {
+      adjustedRange: {
+        type: 'custom',
+        custom: {
+          startDate: maxStartDate.toISOString().split('T')[0],
+          endDate: now.toISOString().split('T')[0],
+        },
+      },
+      wasAdjusted: true,
+    };
+  }
+
+  if (timeRange.type === 'custom' && timeRange.custom) {
+    const { startDate, endDate } = timeRange.custom;
+    if (getCustomRangeDays(startDate, endDate) <= maxDays) {
+      return { adjustedRange: timeRange, wasAdjusted: false };
+    }
+    const maxStartDate = new Date(
+      new Date(endDate).getTime() - maxDays * DAY_MS
+    );
+    return {
+      adjustedRange: {
+        type: 'custom',
+        custom: {
+          startDate: maxStartDate.toISOString().split('T')[0],
+          endDate,
+        },
+      },
+      wasAdjusted: true,
+    };
+  }
+
+  return { adjustedRange: timeRange, wasAdjusted: false };
+};
+
+/** Période et pas de temps d'un graphique, et ce qu'une résolution a dû adapter. */
+export interface TimeControlsResolution {
+  timeRange: TimeRange;
+  timeStep: string;
+  /** Réglage modifié pour rester compatible avec le choix de l'utilisateur. */
+  adapted: 'timeStep' | 'timeRange' | null;
+}
+
+/**
+ * L'utilisateur choisit une période : elle est respectée. Si le pas de temps
+ * en cours ne la couvre pas, on passe au pas le plus proche qui la couvre,
+ * en allant vers les pas plus grossiers. S'il n'en existe aucun (source qui
+ * ne fournit que des mesures brutes, par exemple), la période est raccourcie.
+ *
+ * `orderedSteps` : pas disponibles, du plus fin au plus grossier.
+ */
+export const resolveTimeRangeChoice = (
+  timeRange: TimeRange,
+  currentTimeStep: string,
+  orderedSteps: readonly string[]
+): TimeControlsResolution => {
+  if (isTimeStepValidForRange(currentTimeStep, timeRange)) {
+    return { timeRange, timeStep: currentTimeStep, adapted: null };
+  }
+
+  const currentIndex = orderedSteps.indexOf(currentTimeStep);
+  const fallback = orderedSteps
+    .slice(currentIndex + 1)
+    .find((step) => isTimeStepValidForRange(step, timeRange));
+  if (fallback) {
+    return { timeRange, timeStep: fallback, adapted: 'timeStep' };
+  }
+
+  const { adjustedRange } = adjustTimeRangeForTimeStep(timeRange, currentTimeStep);
+  return { timeRange: adjustedRange, timeStep: currentTimeStep, adapted: 'timeRange' };
+};
+
+/**
+ * L'utilisateur choisit un pas de temps : il est respecté, et la période est
+ * raccourcie si elle dépasse la limite de ce pas.
+ */
+export const resolveTimeStepChoice = (
+  timeRange: TimeRange,
+  timeStep: string
+): TimeControlsResolution => {
+  const { adjustedRange, wasAdjusted } = adjustTimeRangeForTimeStep(
+    timeRange,
+    timeStep
+  );
+  return {
+    timeRange: adjustedRange,
+    timeStep,
+    adapted: wasAdjusted ? 'timeRange' : null,
+  };
+};
+
+/**
+ * Période d'un graphique écrite en clair, à l'heure locale :
+ * « 11 – 18 déc. 2026 », ou avec les heures quand elle tient en deux jours
+ * (« 18 déc. 2026, 09:00 – 12:00 »).
+ */
+export const formatTimeRangeSummary = (
+  timeRange: TimeRange,
+  locale: string,
+  now: Date = new Date()
+): string => {
+  let start: Date;
+  let end: Date;
+  if (timeRange.type === 'custom' && timeRange.custom) {
+    const iso = getCustomRangeISO(timeRange.custom);
+    start = new Date(iso.startDate);
+    end = new Date(iso.endDate);
+  } else {
+    const hours = PRESET_HOURS[timeRange.preset ?? '7d'];
+    end = now;
+    start = new Date(now.getTime() - hours * 60 * 60 * 1000);
+  }
+
+  return formatDateRangeSummary(start, end, locale);
+};
+
+/**
+ * Intervalle de dates écrit en clair, dans la langue de l'interface. Les
+ * heures ne figurent que sur deux jours au plus : au-delà, elles encombrent
+ * sans rien apprendre.
+ */
+export const formatDateRangeSummary = (
+  start: Date,
+  end: Date,
+  locale: string
+): string => {
+  const withTime = end.getTime() - start.getTime() <= 2 * 24 * 60 * 60 * 1000;
+  const format = new Intl.DateTimeFormat(locale, {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    ...(withTime ? { hour: '2-digit', minute: '2-digit' } : {}),
+  });
+  return format.formatRange(start, end);
 };

@@ -51,6 +51,8 @@ const Legend: React.FC<LegendProps> = ({
 
   return (
     <div
+      data-testid="map-legend"
+      data-pollutant={selectedPollutant}
       className={`map-legend pointer-events-none ${getLegendPosition()} z-map-info transition-all duration-300 ease-in-out max-w-[95vw] md:max-w-none ${visibilityClass}`}
     >
       {/* Le conteneur peut être plus large que l'encart visible : lui seul capte

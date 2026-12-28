@@ -16,6 +16,14 @@ const DropdownMenu = ({
 )
 DropdownMenu.displayName = "DropdownMenu"
 
+/**
+ * Élément actif d'un menu. Le fond suit l'élément survolé ou atteint aux
+ * flèches ; au clavier s'y ajoute un contour contrasté. L'ancien fond gris 50
+ * était invisible sur le blanc du menu : on ne savait plus où l'on était.
+ */
+const menuItemHighlightClass =
+  "data-[highlighted]:bg-[#eaf0f8] focus-visible:shadow-[inset_0_0_0_2px_#4271B3]"
+
 const DropdownMenuTrigger = DropdownMenuPrimitive.Trigger
 
 const DropdownMenuGroup = DropdownMenuPrimitive.Group
@@ -35,7 +43,8 @@ const DropdownMenuSubTrigger = React.forwardRef<
   <DropdownMenuPrimitive.SubTrigger
     ref={ref}
     className={cn(
-      "flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none focus:bg-accent data-[state=open]:bg-accent",
+      "flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none data-[state=open]:bg-[#eaf0f8]",
+      menuItemHighlightClass,
       inset && "pl-8",
       className
     )}
@@ -76,13 +85,47 @@ const DropdownMenuSubContent = React.forwardRef<
 DropdownMenuSubContent.displayName =
   DropdownMenuPrimitive.SubContent.displayName
 
+/**
+ * Un clic sur le déclencheur du menu n'est jamais un « clic extérieur » : le
+ * déclencheur ouvre et ferme déjà le menu lui-même. Radix le prévoit pour ses
+ * Popover, pas pour ses menus. Sans cette garde, rouvrir un menu pendant son
+ * animation de fermeture (le contenu reste monté tant qu'elle n'est pas finie,
+ * plus longtemps sur un appareil lent) le refermait aussitôt : le déclencheur
+ * le rouvrait, puis le même clic, vu par la couche encore montée, le fermait.
+ */
+const isOwnTriggerTarget = (
+  content: HTMLElement | null,
+  target: EventTarget | null
+): boolean => {
+  const triggerId = content?.getAttribute("aria-labelledby")
+  if (!triggerId || !(target instanceof Node)) return false
+  return Boolean(content?.ownerDocument.getElementById(triggerId)?.contains(target))
+}
+
 const DropdownMenuContent = React.forwardRef<
   React.ElementRef<typeof DropdownMenuPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.Content>
->(({ className, sideOffset = 2, ...props }, ref) => (
+>(({ className, sideOffset = 2, onInteractOutside, ...props }, ref) => {
+  const contentRef = React.useRef<HTMLDivElement | null>(null)
+  const setRefs = React.useCallback(
+    (node: HTMLDivElement | null) => {
+      contentRef.current = node
+      if (typeof ref === "function") ref(node)
+      else if (ref) ref.current = node
+    },
+    [ref]
+  )
+
+  return (
   <DropdownMenuPrimitive.Portal>
     <DropdownMenuPrimitive.Content
-      ref={ref}
+      ref={setRefs}
+      onInteractOutside={(event) => {
+        onInteractOutside?.(event)
+        if (isOwnTriggerTarget(contentRef.current, event.target)) {
+          event.preventDefault()
+        }
+      }}
       sideOffset={sideOffset}
       className={cn(
         "z-popover min-w-[8rem] overflow-hidden rounded-md border border-gray-300 bg-white p-1 text-gray-950 shadow-lg",
@@ -93,7 +136,8 @@ const DropdownMenuContent = React.forwardRef<
       {...props}
     />
   </DropdownMenuPrimitive.Portal>
-))
+  )
+})
 DropdownMenuContent.displayName = DropdownMenuPrimitive.Content.displayName
 
 const DropdownMenuItem = React.forwardRef<
@@ -105,7 +149,8 @@ const DropdownMenuItem = React.forwardRef<
   <DropdownMenuPrimitive.Item
     ref={ref}
     className={cn(
-      "relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none transition-colors focus:bg-gray-50 data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+      "relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none transition-colors data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+      menuItemHighlightClass,
       inset && "pl-8",
       className
     )}
@@ -121,7 +166,8 @@ const DropdownMenuCheckboxItem = React.forwardRef<
   <DropdownMenuPrimitive.CheckboxItem
     ref={ref}
     className={cn(
-      "relative flex cursor-default select-none items-center rounded-sm py-1.5 pl-8 pr-2 text-sm outline-none transition-colors focus:bg-gray-50 data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+      "relative flex cursor-default select-none items-center rounded-sm py-1.5 pl-8 pr-2 text-sm outline-none transition-colors data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+      menuItemHighlightClass,
       className
     )}
     checked={checked}
@@ -155,7 +201,8 @@ const DropdownMenuRadioItem = React.forwardRef<
   <DropdownMenuPrimitive.RadioItem
     ref={ref}
     className={cn(
-      "relative flex cursor-default select-none items-center rounded-sm py-1.5 pl-8 pr-2 text-sm outline-none transition-colors focus:bg-gray-50 data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+      "relative flex cursor-default select-none items-center rounded-sm py-1.5 pl-8 pr-2 text-sm outline-none transition-colors data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+      menuItemHighlightClass,
       className
     )}
     {...props}

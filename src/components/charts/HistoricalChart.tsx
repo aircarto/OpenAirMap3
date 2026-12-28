@@ -12,7 +12,11 @@ import {
   generateExportFilename,
 } from "../../utils/exportUtils";
 import { featureFlags } from "../../config/featureFlags";
+import { useTranslation } from "react-i18next";
 import ExportMenu from "./ExportMenu";
+import ChartToolbar from "./controls/ChartToolbar";
+import ChartWheelHint from "./ChartWheelHint";
+import { useCtrlWheelZoom } from "./hooks/useCtrlWheelZoom";
 import { useHistoricalChartData } from "./hooks/useHistoricalChartData";
 import { useAmChartsChart } from "./hooks/useAmChartsChart";
 import { getChartMargins } from "./utils/historicalChartConfig";
@@ -36,6 +40,8 @@ export interface HistoricalChartProps {
   xAxisMax?: string;
   locationStays?: DeviceLocationStay[];
   highlightedLocationId?: string | null;
+  /** Action proposée quand il n'y a aucune mesure (ex. élargir la période). */
+  emptyAction?: { label: string; onClick: () => void } | null;
 }
 
 const HistoricalChart: React.FC<HistoricalChartProps> = ({
@@ -56,6 +62,7 @@ const HistoricalChart: React.FC<HistoricalChartProps> = ({
   xAxisMax,
   locationStays = [],
   highlightedLocationId = null,
+  emptyAction = null,
 }) => {
   // État pour détecter le mode paysage sur mobile
   const [isLandscapeMobile, setIsLandscapeMobile] = useState(false);
@@ -146,7 +153,8 @@ const HistoricalChart: React.FC<HistoricalChartProps> = ({
   }, [isLandscapeMobile, isMobile]);
 
   // Utiliser le hook pour gérer le graphique amCharts
-  const { chartRef, rootRef } = useAmChartsChart({
+  const { chartRef, rootRef, isZoomed, zoomIn, zoomOut, resetZoom } =
+    useAmChartsChart({
     containerRef,
     containerId: containerIdRef.current,
     chartData,
@@ -179,32 +187,28 @@ const HistoricalChart: React.FC<HistoricalChartProps> = ({
     }
   }, [hasCorrectedData, onHasCorrectedDataChange]);
 
-  // Fonctions d'exportation - Mémorisées pour éviter les recréations inutiles
+  // Fonctions d'exportation - Mémorisées pour éviter les recréations inutiles.
+  // Une erreur remonte à ExportMenu, qui l'affiche dans le menu.
   const handleExportPNG = useCallback(async () => {
     if (!chartData.length || !chartRef.current || !rootRef.current) return;
 
-    try {
-      const filename = generateExportFilename(
-        source,
-        selectedPollutants,
-        stations,
-        stationInfo
-      );
+    const filename = generateExportFilename(
+      source,
+      selectedPollutants,
+      stations,
+      stationInfo
+    );
 
-      await exportAmChartsAsPNG(
-        containerRef,
-        filename,
-        stationInfo,
-        selectedPollutants,
-        source,
-        stations,
-        timeStep,
-        sensorTimeStep
-      );
-    } catch (error) {
-      console.error("Erreur lors de l'export PNG:", error);
-      alert("Erreur lors de l'exportation en PNG");
-    }
+    await exportAmChartsAsPNG(
+      containerRef,
+      filename,
+      stationInfo,
+      selectedPollutants,
+      source,
+      stations,
+      timeStep,
+      sensorTimeStep
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     chartData.length,
@@ -217,51 +221,67 @@ const HistoricalChart: React.FC<HistoricalChartProps> = ({
   const handleExportCSV = useCallback(() => {
     if (!chartData.length) return;
 
-    try {
-      const filename = generateExportFilename(
-        source,
-        selectedPollutants,
-        stations,
-        stationInfo
-      );
-      exportDataAsCSV(
-        chartData,
-        filename,
-        source,
-        stations,
-        selectedPollutants,
-        stationInfo,
-        timeStep,
-        sensorTimeStep
-      );
-    } catch (error) {
-      console.error("Erreur lors de l'export CSV:", error);
-      alert("Erreur lors de l'exportation en CSV");
-    }
+    const filename = generateExportFilename(
+      source,
+      selectedPollutants,
+      stations,
+      stationInfo
+    );
+    exportDataAsCSV(
+      chartData,
+      filename,
+      source,
+      stations,
+      selectedPollutants,
+      stationInfo,
+      timeStep,
+      sensorTimeStep
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chartData, source, selectedPollutants, stationsKey, stationInfoKey]);
+
+  const { t } = useTranslation();
+  // La molette fait défiler le panneau ; Ctrl/⌘ + molette zoome.
+  const { ref: wheelZoomRef, showHint: showWheelHint } = useCtrlWheelZoom();
 
   // Afficher un message si aucune donnée n'est disponible
   if (chartData.length === 0) {
     return (
-      <div className="flex items-center justify-center h-full text-gray-500">
-        <p>Aucune donnée disponible</p>
+      <div
+        data-testid="chart-no-data"
+        className="flex h-full flex-col items-center justify-center gap-3 px-4 text-center text-[color:var(--fg-muted)]"
+      >
+        <p>{t("chart.noData")}</p>
+        {emptyAction ? (
+          <button
+            type="button"
+            onClick={emptyAction.onClick}
+            data-testid="chart-no-data-action"
+            className="min-h-11 rounded-[var(--r-sm)] border border-[rgb(16_32_56_/_0.12)] bg-white px-4 text-sm font-medium text-[#4271B3] transition-colors hover:bg-[#eaf0f8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4271B3] motion-reduce:transition-none"
+          >
+            {emptyAction.label}
+          </button>
+        ) : null}
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col h-full relative">
-      <div
-        className="absolute top-2 right-2 z-10"
-        data-export-ignore="true"
-      >
-        <ExportMenu
-          hasData={chartData.length > 0}
-          onExportPNG={handleExportPNG}
-          onExportCSV={handleExportCSV}
-        />
-      </div>
+    <div ref={wheelZoomRef} className="flex flex-col h-full relative gap-1">
+      {/* Zoom et téléchargement au-dessus du tracé, jamais sur les courbes. */}
+      <ChartToolbar
+        isZoomed={isZoomed}
+        onZoomIn={zoomIn}
+        onZoomOut={zoomOut}
+        onReset={resetZoom}
+        exportMenu={
+          <ExportMenu
+            hasData={chartData.length > 0}
+            onExportPNG={handleExportPNG}
+            onExportCSV={handleExportCSV}
+          />
+        }
+      />
 
       {/* Graphique (zoom Y via rail fin à gauche de l'axe) */}
       <div className="flex-1 min-h-0">
@@ -275,6 +295,8 @@ const HistoricalChart: React.FC<HistoricalChartProps> = ({
           }}
         />
       </div>
+
+      <ChartWheelHint visible={showWheelHint} />
     </div>
   );
 };

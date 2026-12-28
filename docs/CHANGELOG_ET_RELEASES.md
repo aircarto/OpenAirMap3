@@ -68,7 +68,7 @@ git push origin main --follow-tags
 ```
 
 1. **GitHub Release** : ouvrir `https://github.com/aircarto/OpenAirMap3/releases/new?tag=vX.Y.Z` et coller les notes de `npx git-cliff --latest --strip all`.
-2. **Mise en prod** : merger `main` → `preprod` (déploiement automatique), vérifier, puis `preprod` → `prod`.
+2. **Mise en prod** : fusionner le tag `vX.Y.Z` dans `preprod` (livraison automatique), vérifier, puis `preprod` → `prod`. Les fusions se font en local : commandes et explications dans [DEPLOIEMENT_NEXT.md](DEPLOIEMENT_NEXT.md#livrer-une-version).
 
 Annuler une release **avant le push** :
 
