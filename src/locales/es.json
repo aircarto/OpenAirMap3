@@ -1091,6 +1091,30 @@
       "fix": "Corrección"
     },
     "entries": {
+      "graphiques-reglages": {
+        "title": "Gráficos más fáciles de configurar",
+        "body": "Periodo, valores y opciones están reunidos encima de la curva, con dos nuevos periodos: los últimos 3 y 12 meses. Un clic en la etiqueta de color de un contaminante lo muestra u oculta."
+      },
+      "graphiques-zoom": {
+        "title": "Zoom de los gráficos más práctico",
+        "body": "Unos botones permiten ampliar, volver a mostrar todo y descargar los datos. La rueda del ratón ahora desplaza el panel: para ampliar, use Ctrl (⌘ en Mac) + rueda."
+      },
+      "microcapteurs-muets": {
+        "title": "Sensores sin emitir ocultos en el mapa",
+        "body": "Los microsensores AtmoSud que no emiten desde hace más de 30 días están ocultos; una casilla del menú «Fuentes de datos» vuelve a mostrarlos. En un sensor gris, la ventana informativa indica su última emisión."
+      },
+      "graphique-vide": {
+        "title": "Un gráfico vacío indica dónde hay mediciones",
+        "body": "Un botón amplía el periodo a los últimos 30 días o, si el microsensor lleva más tiempo sin emitir, muestra sus últimas mediciones."
+      },
+      "mobileair-particules": {
+        "title": "Trayectos MobileAir siempre visibles",
+        "body": "MobileAir solo mide las partículas. Si el mapa muestra otro contaminante, como el NO₂, sus trayectos aparecen ahora en PM₂.₅ en lugar de desaparecer."
+      },
+      "graphiques-clavier": {
+        "title": "Gráficos más accesibles",
+        "body": "Con el teclado, el elemento seleccionado en los menús se ve claramente. Los lectores de pantalla anuncian mejor los ajustes de los gráficos."
+      },
       "nouvelle-interface": {
         "title": "Una interfaz completamente renovada",
         "body": "Los ajustes están ahora en la barra lateral, y una línea de tiempo en la parte inferior del mapa permite retroceder en el tiempo o elegir un periodo. El tutorial, que puede volver a ver desde «Información sobre OpenAirMap», se la presenta."

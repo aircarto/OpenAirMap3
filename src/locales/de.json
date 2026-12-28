@@ -1091,6 +1091,30 @@
       "fix": "Korrektur"
     },
     "entries": {
+      "graphiques-reglages": {
+        "title": "Diagramme einfacher einstellen",
+        "body": "Zeitraum, Werte und Optionen stehen jetzt zusammen über der Kurve, mit zwei neuen Zeiträumen: den letzten 3 und 12 Monaten. Ein Klick auf das farbige Feld eines Schadstoffs blendet ihn ein oder aus."
+      },
+      "graphiques-zoom": {
+        "title": "Praktischerer Zoom in Diagrammen",
+        "body": "Über Schaltflächen können Sie zoomen, wieder alles anzeigen und die Daten herunterladen. Das Mausrad scrollt jetzt den Bereich: Zum Zoomen nutzen Sie Strg (⌘ auf dem Mac) + Mausrad."
+      },
+      "microcapteurs-muets": {
+        "title": "Stumme Sensoren auf der Karte ausgeblendet",
+        "body": "AtmoSud-Mikrosensoren, die seit mehr als 30 Tagen nichts übertragen, sind ausgeblendet; ein Kontrollkästchen im Menü „Datenquellen“ zeigt sie wieder an. Bei einem grauen Sensor nennt der Tooltip die letzte Übertragung."
+      },
+      "graphique-vide": {
+        "title": "Leere Diagramme führen zu Messwerten",
+        "body": "Eine Schaltfläche erweitert den Zeitraum auf die letzten 30 Tage oder zeigt, wenn der Mikrosensor schon länger stumm ist, seine letzten Messwerte an."
+      },
+      "mobileair-particules": {
+        "title": "MobileAir-Strecken immer sichtbar",
+        "body": "MobileAir misst nur Feinstaub. Zeigt die Karte einen anderen Schadstoff wie NO₂, erscheinen die Strecken jetzt in PM₂.₅, statt zu verschwinden."
+      },
+      "graphiques-clavier": {
+        "title": "Barriereärmere Diagramme",
+        "body": "Bei Tastaturbedienung ist das ausgewählte Element in Menüs gut sichtbar. Screenreader geben die Diagrammeinstellungen zuverlässiger wieder."
+      },
       "nouvelle-interface": {
         "title": "Eine vollständig überarbeitete Oberfläche",
         "body": "Die Einstellungen befinden sich jetzt in der Seitenleiste, und eine Zeitleiste unten auf der Karte ermöglicht es, in der Zeit zurückzugehen oder einen Zeitraum zu wählen. Das Tutorial, das Sie unter „Über OpenAirMap“ erneut starten können, stellt sie Ihnen vor."

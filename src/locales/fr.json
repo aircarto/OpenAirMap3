@@ -1092,6 +1092,30 @@
       "fix": "Correction"
     },
     "entries": {
+      "graphiques-reglages": {
+        "title": "Des graphiques plus simples à régler",
+        "body": "Période, valeurs et options sont réunies au-dessus de la courbe, avec deux nouvelles périodes : les 3 et les 12 derniers mois. Un clic sur la puce colorée d'un polluant l'affiche ou le masque."
+      },
+      "graphiques-zoom": {
+        "title": "Zoom des graphiques plus pratique",
+        "body": "Des boutons permettent de zoomer, de tout réafficher et de télécharger les données. La molette fait maintenant défiler le panneau : pour zoomer, utilisez Ctrl (⌘ sur Mac) + molette."
+      },
+      "microcapteurs-muets": {
+        "title": "Capteurs muets masqués sur la carte",
+        "body": "Les microcapteurs AtmoSud qui n'émettent plus depuis plus de 30 jours sont masqués ; une case du menu « Sources de données » les réaffiche. Sur un capteur gris, l'infobulle indique sa dernière émission."
+      },
+      "graphique-vide": {
+        "title": "Un graphique vide propose où trouver des mesures",
+        "body": "Un bouton élargit la période aux 30 derniers jours ou, si le microcapteur est muet depuis plus longtemps, affiche ses dernières mesures."
+      },
+      "mobileair-particules": {
+        "title": "Trajets MobileAir toujours visibles",
+        "body": "MobileAir ne mesure que les particules. Si la carte affiche un autre polluant, comme le NO₂, ses trajets apparaissent désormais en PM₂.₅ au lieu de disparaître."
+      },
+      "graphiques-clavier": {
+        "title": "Graphiques plus accessibles",
+        "body": "Au clavier, l'élément sélectionné dans les menus est bien visible. Les lecteurs d'écran annoncent mieux les réglages des graphiques."
+      },
       "nouvelle-interface": {
         "title": "Une interface entièrement repensée",
         "body": "Les réglages sont réunis dans la barre latérale, et une frise en bas de la carte permet de remonter dans le temps ou de choisir une période. Le tutoriel, à relancer depuis « Informations sur OpenAirMap », vous la présente."
