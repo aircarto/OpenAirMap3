@@ -63,6 +63,7 @@
     "thresholdLegendAria": "Umbrales de calidad ({{unit}})",
     "noData": "No hay mediciones en este período",
     "widenPeriod": "Ampliar a los últimos 30 días",
+    "showLastMeasures": "Ver las últimas mediciones ({{month}})",
     "wheelZoomHint": "{{key}} + rueda para hacer zoom",
     "values": {
       "label": "Valores",

@@ -1,5 +1,5 @@
 import React from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import i18n, { ensureI18n } from "../../../i18n";
 import {
@@ -320,6 +320,102 @@ describe("useChartTimeControls", () => {
         timeStep: "instantane",
       });
       expect(hook.result.current.notice).toBeNull();
+    });
+  });
+
+  describe("graphique vide : capteur muet depuis longtemps", () => {
+    const daysAgo = (days: number) =>
+      new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+    const DAY: TimeRange = { type: "preset", preset: "24h" };
+    const LAST_APRIL = "2026-04-02T12:00:00+00:00";
+
+    beforeEach(() => {
+      vi.useFakeTimers({ now: new Date("2026-12-28T12:00:00Z") });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it.each<[string, TimeRange]>([
+      ["une période rapide courte", DAY],
+      ["une période rapide longue", { type: "preset", preset: "90d" }],
+      [
+        "une période personnalisée",
+        {
+          type: "custom",
+          custom: { startDate: "2026-06-01", endDate: "2026-06-10" },
+        },
+      ],
+    ])("depuis %s : mène aux 30 jours avant la dernière mesure", (_, timeRange) => {
+      const { hook, onApply } = setup(
+        { timeRange, timeStep: "heure" },
+        { lastMeasureAt: LAST_APRIL }
+      );
+      const action = hook.result.current.emptyAction;
+      expect(action?.label).toBe("Voir les dernières mesures (avril 2026)");
+
+      act(() => action!.onClick());
+      expect(onApply).toHaveBeenLastCalledWith({
+        timeRange: {
+          type: "custom",
+          custom: { startDate: "2026-03-03", endDate: "2026-04-02" },
+        },
+        timeStep: "heure",
+      });
+      // La période contient la dernière mesure : pas de bouton en boucle.
+      expect(hook.result.current.emptyAction).toBeNull();
+    });
+
+    it("« Chaque mesure » est conservé (30 jours, limite 60)", () => {
+      const { hook, onApply } = setup(
+        { timeRange: DAY, timeStep: "instantane" },
+        { lastMeasureAt: LAST_APRIL }
+      );
+      act(() => hook.result.current.emptyAction!.onClick());
+      expect(onApply.mock.lastCall![0].timeStep).toBe("instantane");
+      expect(hook.result.current.notice).toBeNull();
+    });
+
+    it("dernière mesure dans les 30 derniers jours : élargir suffit", () => {
+      const { hook } = setup(
+        { timeRange: DAY, timeStep: "heure" },
+        { lastMeasureAt: daysAgo(12) }
+      );
+      expect(hook.result.current.emptyAction?.label).toBe(
+        "Élargir aux 30 derniers jours"
+      );
+    });
+
+    it("rien si la période personnalisée finit avant la dernière mesure", () => {
+      const { hook } = setup(
+        {
+          timeRange: {
+            type: "custom",
+            custom: { startDate: "2026-01-01", endDate: "2026-01-03" },
+          },
+          timeStep: "heure",
+        },
+        { lastMeasureAt: LAST_APRIL }
+      );
+      expect(hook.result.current.emptyAction).toBeNull();
+    });
+
+    it("date invalide : comme sans date", () => {
+      const { hook } = setup(
+        { timeRange: DAY, timeStep: "heure" },
+        { lastMeasureAt: "" }
+      );
+      expect(hook.result.current.emptyAction?.label).toBe(
+        "Élargir aux 30 derniers jours"
+      );
+    });
+
+    it("absent en mode historique", () => {
+      const { hook } = setup(
+        { timeRange: DAY, timeStep: "heure" },
+        { lastMeasureAt: LAST_APRIL, locked: true }
+      );
+      expect(hook.result.current.emptyAction).toBeNull();
     });
   });
 });

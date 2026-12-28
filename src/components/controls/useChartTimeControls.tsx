@@ -2,8 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ChartTimeStepOption } from './ChartTimeControls';
 import {
+  getLastMeasuresTimeRange,
   getMaxHistoryDays,
   PRESET_DAYS,
+  resolveTimeRange,
   resolveTimeRangeChoice,
   resolveTimeStepChoice,
   type TimeControlsResolution,
@@ -75,6 +77,11 @@ export interface UseChartTimeControlsParams extends ChartTimeSelection {
   unavailableTitle?: (timeStep: ChartTimeStepKey) => string;
   /** Libellé propre à la source (ex. cadence réelle du capteur). */
   labelOverride?: (timeStep: ChartTimeStepKey) => ChartTimeStepLabel | undefined;
+  /**
+   * Dernière mesure connue du capteur (ISO), si la source la fournit : un
+   * graphique vide peut alors mener droit à elle.
+   */
+  lastMeasureAt?: string;
 }
 
 const sameSelection = (a: ChartTimeSelection, b: ChartTimeSelection) =>
@@ -102,8 +109,9 @@ export const useChartTimeControls = ({
   isTimeStepAvailable = () => true,
   unavailableTitle,
   labelOverride,
+  lastMeasureAt,
 }: UseChartTimeControlsParams) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [notice, setNotice] = useState<{
     message: string;
     previous: ChartTimeSelection;
@@ -233,8 +241,7 @@ export const useChartTimeControls = ({
    * aux 30 derniers jours changerait ses dates. Rien en mode historique : la
    * frise pilote la période.
    */
-  const emptyAction: ChartEmptyAction | null =
-    !locked &&
+  const widenAction: ChartEmptyAction | null =
     timeRange.type === 'preset' &&
     timeRange.preset !== undefined &&
     PRESET_DAYS[timeRange.preset] < PRESET_DAYS[WIDEN_PRESET]
@@ -244,6 +251,32 @@ export const useChartTimeControls = ({
             onTimeRangeChange({ type: 'preset', preset: WIDEN_PRESET }),
         }
       : null;
+
+  /**
+   * Capteur muet depuis avant le début de la période (celle des 30 derniers
+   * jours si on peut encore élargir) : la période est vide à coup sûr. On mène
+   * à ses dernières mesures, y compris depuis une période personnalisée : le
+   * libellé annonce le mois affiché.
+   */
+  const getLastMeasuresAction = (): ChartEmptyAction | null => {
+    const lastMeasure = new Date(lastMeasureAt ?? NaN);
+    if (Number.isNaN(lastMeasure.getTime())) return null;
+    const { startDate } = resolveTimeRange(
+      widenAction ? { type: 'preset', preset: WIDEN_PRESET } : timeRange
+    );
+    if (lastMeasure >= new Date(startDate)) return null;
+    return {
+      label: t('chart.showLastMeasures', {
+        month: new Intl.DateTimeFormat(i18n.language || 'fr', {
+          month: 'long',
+          year: 'numeric',
+        }).format(lastMeasure),
+      }),
+      onClick: () => onTimeRangeChange(getLastMeasuresTimeRange(lastMeasure)),
+    };
+  };
+
+  const emptyAction = locked ? null : getLastMeasuresAction() ?? widenAction;
 
   return {
     timeStepOptions,

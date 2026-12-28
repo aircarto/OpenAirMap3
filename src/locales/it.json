@@ -63,6 +63,7 @@
     "thresholdLegendAria": "Soglie di qualità ({{unit}})",
     "noData": "Nessuna misura in questo periodo",
     "widenPeriod": "Estendi agli ultimi 30 giorni",
+    "showLastMeasures": "Mostra le ultime misurazioni ({{month}})",
     "wheelZoomHint": "{{key}} + rotellina per lo zoom",
     "values": {
       "label": "Valori",

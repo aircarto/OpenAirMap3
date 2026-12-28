@@ -63,6 +63,7 @@
     "thresholdLegendAria": "عتبات الجودة ({{unit}})",
     "noData": "لا توجد قياسات في هذه الفترة",
     "widenPeriod": "توسيع إلى آخر 30 يومًا",
+    "showLastMeasures": "عرض آخر القياسات ({{month}})",
     "wheelZoomHint": "{{key}} + عجلة الفأرة للتكبير",
     "values": {
       "label": "القيم",

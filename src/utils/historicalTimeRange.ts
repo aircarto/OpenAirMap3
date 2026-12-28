@@ -187,6 +187,23 @@ export const PRESET_DAYS: Record<NonNullable<TimeRange['preset']>, number> = {
 };
 
 /**
+ * Les 30 jours qui finissent le jour (local) de la dernière mesure, pour un
+ * capteur muet depuis plus longtemps que la période affichée.
+ */
+export const getLastMeasuresTimeRange = (lastMeasure: Date): TimeRange => {
+  const start = new Date(lastMeasure);
+  start.setDate(start.getDate() - 30);
+  const { custom } = isoRangeToCustomTimeRange(
+    start.toISOString(),
+    lastMeasure.toISOString()
+  );
+  return {
+    type: 'custom',
+    custom: { startDate: custom!.startDate, endDate: custom!.endDate },
+  };
+};
+
+/**
  * Nombre de jours entre deux dates `YYYY-MM-DD`.
  *
  * `new Date("YYYY-MM-DD")` lit la date à minuit UTC : l'écart est un multiple

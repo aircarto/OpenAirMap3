@@ -316,7 +316,7 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
           loading: false,
           error: null,
           // Aucune mesure : c'est le graphique qui le dit, avec l'action
-          // « Élargir aux 30 derniers jours » (emptyAction).
+          // « Élargir » ou « Voir les dernières mesures » (emptyAction).
           infoMessage: null,
         }));
       } catch (error) {
@@ -849,6 +849,7 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
     onApply: applyTimeSelection,
     locked: isHistoricalLocked,
     isTimeStepOffered: isTimeStepSupportedByAtmoMicro,
+    lastMeasureAt: mapDevice?.lastEmission,
     labelOverride: (timeStep) => {
       if (timeStep !== "instantane" || sensorTimeStep === null) return undefined;
       const interval = formatSensorInterval(sensorTimeStep);
