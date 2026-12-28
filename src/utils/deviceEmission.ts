@@ -38,3 +38,33 @@ export const getNoValueReasonKey = (
     ? "tooltip.noValueEmitting"
     : "tooltip.noValueOffline";
 };
+
+/** Au-delà, un microcapteur est muet « depuis longtemps » : masqué par défaut. */
+export const SILENT_MAX_DAYS = 30;
+
+/**
+ * Capteur gris sans émission depuis plus de `SILENT_MAX_DAYS`. Faux si la date
+ * est inconnue : c'est le cas des autres sources et des créneaux passés, que ce
+ * masquage ne concerne pas.
+ */
+export const isLongSilent = (
+  device: EmissionDevice,
+  now: number = Date.now()
+): boolean => {
+  if (device.status !== "inactive") return false;
+  const age = getSensorAgeSeconds({ timeUTC: device.lastEmission }, now);
+  return age !== null && age > SILENT_MAX_DAYS * 24 * 60 * 60;
+};
+
+/**
+ * Retire les capteurs muets depuis longtemps, sauf ceux de `keepIds` (capteur
+ * ouvert dans le panneau, capteurs comparés).
+ */
+export const withoutLongSilent = (
+  devices: MeasurementDevice[],
+  keepIds: readonly string[],
+  now: number = Date.now()
+): MeasurementDevice[] =>
+  devices.filter(
+    (device) => keepIds.includes(device.id) || !isLongSilent(device, now)
+  );

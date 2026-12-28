@@ -151,6 +151,7 @@
     "mainSources": "Main sources",
     "sourceAtmoRef": "AtmoSud reference stations",
     "sourceAtmoMicro": "AtmoSud qualified microsensors",
+    "showSilentSensors": "Show sensors silent for more than {{days}} days",
     "sourceCommunautaire": "Other community sensors",
     "sourceGroupCount": "{{selected}}/{{total}}",
     "sourceSignalements": "Community reports",

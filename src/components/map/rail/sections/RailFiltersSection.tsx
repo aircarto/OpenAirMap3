@@ -6,6 +6,7 @@ import MobileAirSourceDisclosure from "../../../controls/MobileAirSourceDisclosu
 import SignalAirSourceDisclosure from "../../../controls/SignalAirSourceDisclosure";
 import TimeStepDropdown from "../../../controls/TimeStepDropdown";
 import { useMapControls } from "../../../../contexts/mapControlsContext";
+import { useShowSilentSensors } from "../../../../hooks/useShowSilentSensors";
 import RailItem from "../RailItem";
 import RailSection from "../RailSection";
 import {
@@ -36,8 +37,9 @@ export const RailFiltersSection: React.FC<RailFiltersSectionProps> = ({
   onItemFocus,
   communitySources,
 }) => {
-  const { filters, refresh, ui, communitySources: community } =
+  const { filters, refresh, historical, ui, communitySources: community } =
     useMapControls();
+  const [showSilentSensors, setShowSilentSensors] = useShowSilentSensors();
   const { t } = useTranslation();
 
   const side = railFlyoutSide(orientation);
@@ -99,6 +101,10 @@ export const RailFiltersSection: React.FC<RailFiltersSectionProps> = ({
         controlsLocked={ui.controlsLocked}
         isMobileAirMobilityMode={filters.isMobileAirMobilityMode}
         onExitMobilityModeViaSource={filters.onExitMobilityModeViaSource}
+        showSilentSensors={showSilentSensors}
+        onShowSilentSensorsChange={
+          historical.isActive ? undefined : setShowSilentSensors
+        }
         {...flyout}
         menuClassName={railFlyoutClass("wide")}
         mobileAirSlot={({ close }) => (
