@@ -3,6 +3,43 @@
 Toutes les évolutions notables d'OpenAirMap, générées depuis les messages de commit.
 Les nouveautés destinées aux utilisateurs sont présentées dans l'application.
 
+## [4.4.0](https://github.com/aircarto/OpenAirMap3/releases/tag/v4.4.0) — 2026-12-28
+
+### ✨ Nouveautés
+
+- **whatsnew** : Nouveautés de la prochaine version annoncées aux usagers ([#83](https://github.com/aircarto/OpenAirMap3/pull/83))
+- **carte** : Microcapteurs muets depuis plus de 30 jours masqués par défaut ([#82](https://github.com/aircarto/OpenAirMap3/pull/82))
+- **charts** : « Voir les dernières mesures » quand un microcapteur est muet ([#81](https://github.com/aircarto/OpenAirMap3/pull/81))
+- **atmomicro** : Dernière émission des microcapteurs et raison des marqueurs gris ([#80](https://github.com/aircarto/OpenAirMap3/pull/80))
+- **charts** : « Élargir aux 30 derniers jours » quand un graphique est vide ([#78](https://github.com/aircarto/OpenAirMap3/pull/78))
+- **charts** : MobileAir aligné sur les autres graphiques ([#71](https://github.com/aircarto/OpenAirMap3/pull/71))
+- **charts** : Réglages au-dessus du graphique et barre d'outils de zoom ([#70](https://github.com/aircarto/OpenAirMap3/pull/70))
+- **charts** : Polluants en puces et options des graphiques clarifiées ([#69](https://github.com/aircarto/OpenAirMap3/pull/69))
+- **charts** : Période et valeurs, le dernier choix gagne ([#68](https://github.com/aircarto/OpenAirMap3/pull/68))
+- **atmomicro** : Explication des niveaux de correction 1 et 2 ([#65](https://github.com/aircarto/OpenAirMap3/pull/65))
+
+### 🐛 Corrections
+
+- **a11y** : « Gardez au moins un polluant affiché » annoncé à chaque tentative ([#79](https://github.com/aircarto/OpenAirMap3/pull/79))
+- **comparaison** : Le choix « Correction » reste proposé à tous les pas de temps ([#77](https://github.com/aircarto/OpenAirMap3/pull/77))
+- **charts** : Un menu rouvert pendant sa fermeture ne se referme plus aussitôt ([#76](https://github.com/aircarto/OpenAirMap3/pull/76))
+- **charts** : Focus visible et conservé dans les contrôles des graphiques ([#75](https://github.com/aircarto/OpenAirMap3/pull/75))
+- **charts** : MobileAir reste visible quand la carte affiche NO₂ ([#72](https://github.com/aircarto/OpenAirMap3/pull/72))
+- **charts** : Molette, export et accessibilité des contrôles des graphiques ([#67](https://github.com/aircarto/OpenAirMap3/pull/67))
+
+### ⚡ Performance
+
+- **mobileair** : Pas d’appel au live MobileAir pour un polluant non mesuré ([#74](https://github.com/aircarto/OpenAirMap3/pull/74))
+
+### ♻️ Refactoring
+
+- **mobileair** : Une seule table polluant → champ de l’API ([#73](https://github.com/aircarto/OpenAirMap3/pull/73))
+- **charts** : Logique commune des pas de temps des graphiques ([#66](https://github.com/aircarto/OpenAirMap3/pull/66))
+
+### 📝 Documentation
+
+- **ci** : Guide de la livraison automatique de la preprod et de la … ([#64](https://github.com/aircarto/OpenAirMap3/pull/64))
+
 ## [4.3.3](https://github.com/aircarto/OpenAirMap3/releases/tag/v4.3.3) — 2026-12-17
 
 ### 🐛 Corrections
