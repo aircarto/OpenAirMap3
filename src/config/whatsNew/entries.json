@@ -2,42 +2,42 @@
   {
     "id": "graphiques-reglages",
     "date": "2026-12-28",
-    "version": null,
+    "version": "4.4.0",
     "important": true,
     "category": "improvement"
   },
   {
     "id": "graphiques-zoom",
     "date": "2026-12-28",
-    "version": null,
+    "version": "4.4.0",
     "important": false,
     "category": "improvement"
   },
   {
     "id": "microcapteurs-muets",
     "date": "2026-12-28",
-    "version": null,
+    "version": "4.4.0",
     "important": false,
     "category": "improvement"
   },
   {
     "id": "graphique-vide",
     "date": "2026-12-28",
-    "version": null,
+    "version": "4.4.0",
     "important": false,
     "category": "improvement"
   },
   {
     "id": "mobileair-particules",
     "date": "2026-12-28",
-    "version": null,
+    "version": "4.4.0",
     "important": false,
     "category": "fix"
   },
   {
     "id": "graphiques-clavier",
     "date": "2026-12-28",
-    "version": null,
+    "version": "4.4.0",
     "important": false,
     "category": "fix"
   },
