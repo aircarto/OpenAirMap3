@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { MeasurementDevice } from "../../types";
 import { formatTooltipDate } from "../dateUtils";
-import { getNoValueReasonKey, latestTimestamp } from "../deviceEmission";
+import {
+  getNoValueReasonKey,
+  isLongSilent,
+  latestTimestamp,
+  withoutLongSilent,
+} from "../deviceEmission";
 import { withMissingDevicesAsInactive } from "../instantSnapshot";
 
 const now = Date.parse("2026-12-28T12:00:00Z");
@@ -38,6 +43,37 @@ describe("getNoValueReasonKey", () => {
     } as MeasurementDevice;
     const [past] = withMissingDevicesAsInactive([], [live]);
     expect(getNoValueReasonKey(past, now)).toBeNull();
+  });
+});
+
+describe("capteurs muets depuis longtemps", () => {
+  const device = (id: string, lastEmission?: string, status = "inactive") =>
+    ({ id, source: "atmoMicro", status, lastEmission }) as MeasurementDevice;
+
+  it("au-delà de 30 jours sans émission, pas avant", () => {
+    expect(isLongSilent(gray("2026-11-28T12:00:00Z"), now)).toBe(false);
+    expect(isLongSilent(gray("2026-11-28T11:59:59Z"), now)).toBe(true);
+  });
+
+  it("jamais sans date connue, ni pour un capteur qui a une valeur", () => {
+    expect(isLongSilent(gray(), now)).toBe(false);
+    expect(isLongSilent(gray(""), now)).toBe(false);
+    expect(
+      isLongSilent({ status: "active", lastEmission: "2026-01-01T00:00:00Z" }, now)
+    ).toBe(false);
+  });
+
+  it("les retire, sauf le capteur ouvert et les capteurs comparés", () => {
+    const old = "2026-04-02T00:45:41Z";
+    const devices = [
+      device("muet", old),
+      device("ouvert", old),
+      device("recent", "2026-12-20T00:00:00Z"),
+      device("sans-date"),
+    ];
+    expect(
+      withoutLongSilent(devices, ["ouvert"], now).map(({ id }) => id)
+    ).toEqual(["ouvert", "recent", "sans-date"]);
   });
 });
 

@@ -68,6 +68,8 @@ import { useSignalAir } from "./hooks/useSignalAir";
 import { useMobileAir } from "./hooks/useMobileAir";
 import { useVisibleDevices } from "./hooks/useVisibleDevices";
 import { getObservedDailyPeriodStart } from "../../utils/dataPeriodUtils";
+import { withoutLongSilent } from "../../utils/deviceEmission";
+import { useShowSilentSensors } from "../../hooks/useShowSilentSensors";
 import { useMapSurfaceHints } from "./hooks/useMapSurfaceHints";
 
 // Utilitaires
@@ -397,12 +399,28 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
     preferredSessionsBySensor: preferredMobileAirSessions,
   });
 
+  // Microcapteurs muets depuis longtemps : masqués sur la carte et dans les
+  // compteurs, sauf réglage contraire. La recherche garde la liste complète :
+  // y choisir un capteur masqué ouvre son panneau et affiche son marqueur.
+  const [showSilentSensors] = useShowSilentSensors();
+  const { comparisonState, selectedStation: openStation } = sidePanels;
+  const mapDevices = useMemo(
+    () =>
+      showSilentSensors
+        ? devices
+        : withoutLongSilent(devices, [
+            ...(openStation ? [openStation.id] : []),
+            ...comparisonState.comparedStations.map(({ id }) => id),
+          ]),
+    [devices, showSilentSensors, openStation, comparisonState.comparedStations]
+  );
+
   // Hook pour filtrer les appareils visibles dans le viewport
   // OPTIMISATION : Récupère aussi les statistiques pré-calculées
   const { visibleDevices, visibleReports, statistics, sourceStatistics } =
     useVisibleDevices({
       mapRef: mapView.mapRef,
-      devices,
+      devices: mapDevices,
       reports,
       debounceMs: 100,
     });
@@ -419,8 +437,8 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
 
   // Trier les devices par priorité pour mettre en avant les valeurs hautes des sources fiables
   const sortedDevices = useMemo(() => {
-    return sortDevicesByPriority(devices);
-  }, [devices]);
+    return sortDevicesByPriority(mapDevices);
+  }, [mapDevices]);
   // Les métadonnées sont maintenant chargées directement dans MarkerWithTooltip
   // Plus besoin de charger les métadonnées ici
 
@@ -1377,7 +1395,7 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
           boats={boats}
           visibleDevices={visibleDevices}
           visibleReports={visibleReports}
-          totalDevices={devices.length}
+          totalDevices={mapDevices.length}
           totalReports={reports.length}
           selectedSources={selectedSources}
           selectedTimeStep={selectedTimeStep}

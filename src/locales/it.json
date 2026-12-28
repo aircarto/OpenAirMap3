@@ -151,6 +151,7 @@
     "mainSources": "Fonti principali",
     "sourceAtmoRef": "Stazioni di riferimento AtmoSud",
     "sourceAtmoMicro": "Microsensori qualificati AtmoSud",
+    "showSilentSensors": "Mostra i sensori che non trasmettono da più di {{days}} giorni",
     "sourceCommunautaire": "Altri sensori comunitari",
     "sourceGroupCount": "{{selected}}/{{total}}",
     "sourceSignalements": "Segnalazioni della comunità",

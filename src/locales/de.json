@@ -151,6 +151,7 @@
     "mainSources": "Hauptquellen",
     "sourceAtmoRef": "AtmoSud-Referenzstationen",
     "sourceAtmoMicro": "AtmoSud-qualifizierte Mikrosensoren",
+    "showSilentSensors": "Sensoren ohne Übertragung seit mehr als {{days}} Tagen anzeigen",
     "sourceCommunautaire": "Weitere Community-Sensoren",
     "sourceGroupCount": "{{selected}}/{{total}}",
     "sourceSignalements": "Community-Meldungen",

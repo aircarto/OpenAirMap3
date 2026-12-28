@@ -151,6 +151,7 @@
     "mainSources": "المصادر الرئيسية",
     "sourceAtmoRef": "محطات مرجعية AtmoSud",
     "sourceAtmoMicro": "مقاييس AtmoSud المؤهلة",
+    "showSilentSensors": "عرض أجهزة الاستشعار التي لم ترسل منذ أكثر من {{days}} يومًا",
     "sourceCommunautaire": "مقاييس مجتمعية أخرى",
     "sourceGroupCount": "{{selected}}/{{total}}",
     "sourceSignalements": "تقارير المجتمع",

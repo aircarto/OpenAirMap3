@@ -88,7 +88,7 @@ La page Campagnes utilise d'autres routes de la même API : voir
 | `name` | `location_name`, sauf s'il commence par `auto created for device` : alors `name`, puis `id` |
 | `address` | Nom affiché, suivi de `influence` si elle est connue |
 | `status` | `active` si une mesure existe dans le créneau affiché, sinon `inactive` (marqueur gris) |
-| `lastEmission` | `last_measure`, ou `time` de la mesure affichée si elle est plus récente. En live uniquement. Pour un capteur gris : moins d'1 h = « émet, sans valeur », sinon « hors ligne » (`src/utils/deviceEmission.ts`) |
+| `lastEmission` | `last_measure`, ou `time` de la mesure affichée si elle est plus récente. En live uniquement. Pour un capteur gris : moins d'1 h = « émet, sans valeur », sinon « hors ligne » ; plus de 30 jours = masqué sur la carte, sauf réglage du menu Sources (`src/utils/deviceEmission.ts`) |
 | `qualityLevel` | `value_ref` comparée aux seuils du polluant |
 | `has_correction` | `value` n'est pas `null` |
 | `corrected_value` / `raw_value` | `value` si elle existe / `value_raw` |
