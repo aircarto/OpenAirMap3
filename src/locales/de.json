@@ -63,6 +63,7 @@
     "thresholdLegendAria": "Qualitätsschwellen ({{unit}})",
     "noData": "Keine Messwerte in diesem Zeitraum",
     "widenPeriod": "Auf die letzten 30 Tage erweitern",
+    "showLastMeasures": "Letzte Messwerte anzeigen ({{month}})",
     "wheelZoomHint": "{{key}} + Mausrad zum Zoomen",
     "values": {
       "label": "Werte",
