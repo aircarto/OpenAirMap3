@@ -716,6 +716,9 @@
   "tooltip": {
     "model": "Modèle :",
     "lastUpdate": "Dernière mise à jour :",
+    "lastEmission": "Dernière émission :",
+    "noValueEmitting": "Le capteur émet, mais aucune valeur de {{pollutant}} n'est disponible pour ce créneau.",
+    "noValueOffline": "Capteur hors ligne : aucune émission depuis plus d'une heure.",
     "measuredPollutants": "Polluants mesurés :",
     "pollutantsOpenAirMap": "Polluants OpenAirMap :",
     "otherPollutants": "Autres polluants :",

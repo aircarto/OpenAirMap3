@@ -1071,6 +1071,7 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
   return (
     <div className="w-full h-full flex items-stretch relative">
       <MapPanelsContainer
+        devices={devices}
         sidePanels={sidePanels}
         signalAir={signalAir}
         mobileAir={mobileAir}

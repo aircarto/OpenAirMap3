@@ -715,6 +715,9 @@
   "tooltip": {
     "model": "Modelo:",
     "lastUpdate": "Última actualización:",
+    "lastEmission": "Última emisión:",
+    "noValueEmitting": "El sensor emite, pero no hay ningún valor de {{pollutant}} disponible para esta franja horaria.",
+    "noValueOffline": "Sensor fuera de línea: sin emisiones desde hace más de una hora.",
     "measuredPollutants": "Contaminantes medidos:",
     "pollutantsOpenAirMap": "Contaminantes OpenAirMap:",
     "otherPollutants": "Otros contaminantes:",

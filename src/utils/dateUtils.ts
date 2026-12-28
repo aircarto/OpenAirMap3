@@ -28,6 +28,9 @@ export const formatTooltipDate = (
 ): string => {
   try {
     const date = new Date(timestamp);
+    if (Number.isNaN(date.getTime())) {
+      return t ? t("tooltip.date.unknown") : "Date inconnue";
+    }
     const now = new Date();
     const diffMs = now.getTime() - date.getTime();
     const diffMinutes = Math.floor(diffMs / (1000 * 60));

@@ -72,6 +72,11 @@ export interface MeasurementDevice {
   corrected_value?: number; // Valeur corrigée si disponible
   raw_value?: number; // Valeur brute originale
   has_correction?: boolean; // Indique si une correction a été appliquée
+  /**
+   * Dernière émission du capteur, tous polluants confondus (AtmoMicro, en live
+   * uniquement). À ne pas présenter comme la dernière mesure du polluant affiché.
+   */
+  lastEmission?: string;
 }
 
 // Nouveau type pour les signalements SignalAir
@@ -459,7 +464,7 @@ export interface MicrospotDevice {
   lat: number | null;
   lon: number | null;
   alt: number | null;
-  last_measure?: string; // uniquement avec last_measure=true
+  last_measure?: string | null; // tous polluants confondus ; uniquement avec last_measure=true
 }
 
 export interface MicrospotCampaign {

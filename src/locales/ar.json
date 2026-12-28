@@ -715,6 +715,9 @@
   "tooltip": {
     "model": "النموذج:",
     "lastUpdate": "آخر تحديث:",
+    "lastEmission": "آخر إرسال:",
+    "noValueEmitting": "المقياس يرسل البيانات، لكن لا توجد قيمة {{pollutant}} متاحة لهذه الفترة الزمنية.",
+    "noValueOffline": "المقياس غير متصل: لا إرسال منذ أكثر من ساعة.",
     "measuredPollutants": "الملوثات المقاسة:",
     "pollutantsOpenAirMap": "ملوثات OpenAirMap:",
     "otherPollutants": "ملوثات أخرى:",

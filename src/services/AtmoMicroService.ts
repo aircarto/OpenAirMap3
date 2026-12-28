@@ -21,6 +21,7 @@ import {
 import { getMicrospotApiBaseUrl } from "../auth/keycloakConfig";
 import { getAccessToken } from "../auth/tokenStore";
 import { isInLiveSlot } from "../utils/mapInstant";
+import { latestTimestamp } from "../utils/deviceEmission";
 
 /**
  * Service microcapteurs AtmoSud adossé à l'API « microspot ».
@@ -415,7 +416,7 @@ export class AtmoMicroService extends BaseDataService {
 
     AtmoMicroService.devicesFetchPromise = (async () => {
       try {
-        const url = `${this.BASE_URL}/lists/devices`;
+        const url = `${this.BASE_URL}/lists/devices?last_measure=true`;
         const response = await this.makeRequest(url);
         // Réponse inattendue (page HTML, 204, objet d'erreur) : on lève pour ne
         // pas mettre en cache une liste vide pendant CACHE_DURATION_MS.
@@ -570,6 +571,9 @@ export class AtmoMicroService extends BaseDataService {
         reason: string;
       }> = [];
       const seenDeviceIds = new Set<string>();
+      const lastMeasureById = new Map(
+        devices.map((device) => [device.id, device.last_measure])
+      );
       // Une même horloge pour toutes les observations de la réponse.
       const now = new Date();
 
@@ -654,6 +658,12 @@ export class AtmoMicroService extends BaseDataService {
           corrected_value: hasCorrection ? observation.value ?? undefined : undefined,
           raw_value: observation.value_raw ?? undefined,
           has_correction: hasCorrection,
+          // La liste des capteurs a jusqu'à 30 min de cache : la mesure
+          // affichée peut être plus récente.
+          lastEmission: latestTimestamp(
+            lastMeasureById.get(observation.id),
+            observation.time
+          ),
         });
 
         seenDeviceIds.add(observation.id);
@@ -716,7 +726,10 @@ export class AtmoMicroService extends BaseDataService {
           pollutant: params.pollutant,
           value: 0,
           unit: "µg/m³",
-          timestamp: new Date().toISOString(),
+          // Jamais l'heure courante : l'infobulle afficherait « à l'instant »
+          // pour un capteur muet. Vide = « Date inconnue ».
+          timestamp: device.last_measure ?? "",
+          lastEmission: device.last_measure ?? undefined,
           status: "inactive",
           qualityLevel: "default",
           address: this.buildAddress(

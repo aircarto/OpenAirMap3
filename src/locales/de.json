@@ -715,6 +715,9 @@
   "tooltip": {
     "model": "Modell:",
     "lastUpdate": "Letzte Aktualisierung:",
+    "lastEmission": "Letzte Übertragung:",
+    "noValueEmitting": "Der Sensor überträgt, aber für diesen Zeitraum ist kein {{pollutant}}-Wert verfügbar.",
+    "noValueOffline": "Sensor offline: seit mehr als einer Stunde keine Übertragung.",
     "measuredPollutants": "Gemessene Schadstoffe:",
     "pollutantsOpenAirMap": "OpenAirMap-Schadstoffe:",
     "otherPollutants": "Weitere Schadstoffe:",

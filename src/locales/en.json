@@ -716,6 +716,9 @@
   "tooltip": {
     "model": "Model:",
     "lastUpdate": "Last update:",
+    "lastEmission": "Last transmission:",
+    "noValueEmitting": "The sensor is transmitting, but no {{pollutant}} value is available for this time slot.",
+    "noValueOffline": "Sensor offline: no transmission for more than an hour.",
     "measuredPollutants": "Measured pollutants:",
     "pollutantsOpenAirMap": "OpenAirMap pollutants:",
     "otherPollutants": "Other pollutants:",
