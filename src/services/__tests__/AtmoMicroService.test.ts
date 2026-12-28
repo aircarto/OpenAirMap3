@@ -358,6 +358,30 @@ describe("AtmoMicroService", () => {
       });
     });
 
+    it("date un capteur gris de sa dernière émission, jamais de l'heure courante", async () => {
+      const spy = mockRoutes(service, {
+        observations: [],
+        devices: [
+          buildDevice({ id: "MUET", last_measure: "2025-12-12T18:37:23+00:00" }),
+          buildDevice({ id: "INCONNU" }),
+        ],
+        locations: [buildLocation()],
+      });
+
+      const result = await service.fetchData(baseParams);
+
+      expect(result.find((d) => d.id === "MUET")).toMatchObject({
+        timestamp: "2025-12-12T18:37:23+00:00",
+        lastEmission: "2025-12-12T18:37:23+00:00",
+      });
+      const unknown = result.find((d) => d.id === "INCONNU");
+      expect(unknown?.timestamp).toBe("");
+      expect(unknown?.lastEmission).toBeUndefined();
+      expect(requestedUrls(spy)).toContainEqual(
+        expect.stringContaining("/lists/devices?last_measure=true")
+      );
+    });
+
     it("affiche en gris, et non à 0 actif, une observation sans value_ref (pas de temps « R »)", async () => {
       mockRoutes(service, {
         observations: [buildObservation({ value: null, value_raw: null, value_ref: null })],

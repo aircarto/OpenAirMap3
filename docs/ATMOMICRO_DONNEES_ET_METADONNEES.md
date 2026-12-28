@@ -16,7 +16,7 @@ La page Campagnes utilise d'autres routes de la même API : voir
 
 | Route | Méthode du service | Usage |
 |---|---|---|
-| `GET /lists/devices` | `getCachedDevices()` | Parc de capteurs, variables, modèle, position (cache 30 min) |
+| `GET /lists/devices?last_measure=true` | `getCachedDevices()` | Parc de capteurs, variables, modèle, position (cache 30 min) |
 | `GET /lists/locations` | `getCachedLocations()` | Sites : `influence`, filtre QAQC, historique des déplacements (cache 30 min) |
 | `GET /observations/latest?aggregation=…&variable=…&delay=…` | `fetchData()` | Carte en temps réel : dernière valeur de chaque capteur |
 | `GET /observations/latest?device_id=…&include=metadata` | `fetchSensorTimeStep()` | Cadence de mesure du capteur |
@@ -63,6 +63,7 @@ La page Campagnes utilise d'autres routes de la même API : voir
 | `variables[].variable_iso_code` | Polluants mesurés par le capteur |
 | `location_id` | Site courant ; `null` si la campagne courante n'est pas diffusable : pas de marqueur gris |
 | `lat`, `lon` | Position des capteurs sans mesure récente |
+| `last_measure` | Dernière émission du capteur, **tous polluants confondus** (avec `last_measure=true`) |
 
 ## Champs de `/observations` et `/observations/latest`
 
@@ -87,6 +88,7 @@ La page Campagnes utilise d'autres routes de la même API : voir
 | `name` | `location_name`, sauf s'il commence par `auto created for device` : alors `name`, puis `id` |
 | `address` | Nom affiché, suivi de `influence` si elle est connue |
 | `status` | `active` si une mesure existe dans le créneau affiché, sinon `inactive` (marqueur gris) |
+| `lastEmission` | `last_measure`, ou `time` de la mesure affichée si elle est plus récente. En live uniquement. Pour un capteur gris : moins d'1 h = « émet, sans valeur », sinon « hors ligne » (`src/utils/deviceEmission.ts`) |
 | `qualityLevel` | `value_ref` comparée aux seuils du polluant |
 | `has_correction` | `value` n'est pas `null` |
 | `corrected_value` / `raw_value` | `value` si elle existe / `value_raw` |

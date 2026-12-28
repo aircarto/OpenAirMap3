@@ -88,6 +88,7 @@ Pour chaque capteur de `/lists/devices` qui mesure le polluant et n'a pas ete tr
   - `status: "inactive"`
   - `value: 0`
   - `qualityLevel: "default"`
+  - `timestamp` et `lastEmission`: `last_measure` de `/lists/devices` (jamais l'heure courante)
 
 ### 5.3 Journal des capteurs ecartes
 Avec `NEXT_PUBLIC_HISTORICAL_MODE_LOGS=true` (au build), la console liste les capteurs ecartes et la raison:

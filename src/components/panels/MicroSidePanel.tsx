@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import {
+  MeasurementDevice,
   StationInfo,
   HistoricalDataPoint,
   SidePanelState,
@@ -26,6 +27,8 @@ import {
   type TimeRange,
 } from "../../utils/historicalTimeRange";
 import ExpertMenu, { type CorrectionMode } from "../controls/ExpertMenu";
+import { formatTooltipDate } from "../../utils/dateUtils";
+import { getNoValueReasonKey } from "../../utils/deviceEmission";
 import { cn } from "../../lib/utils";
 import { sources } from "../../constants/sources";
 import CorrectionLevelsInfo from "./CorrectionLevelsInfo";
@@ -41,6 +44,8 @@ import PanelReopenBadge from "./PanelReopenBadge";
 interface MicroSidePanelProps {
   isOpen: boolean;
   selectedStation: StationInfo | null;
+  /** Le capteur tel qu'affiché sur la carte : dernière émission, valeur ou non. */
+  mapDevice?: MeasurementDevice;
   onClose: () => void;
   onHidden?: () => void;
   onSizeChange: (size: PanelSize) => void;
@@ -66,6 +71,7 @@ const ATMOMICRO_DISCOVER_URL =
 const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
   isOpen,
   selectedStation,
+  mapDevice,
   onClose,
   onHidden,
   onSizeChange,
@@ -857,6 +863,15 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
   const renderPanelContent = () => {
     if (!selectedStation) return null;
 
+    const noValueReasonKey = getNoValueReasonKey(mapDevice);
+    const lastEmissionLabel = mapDevice?.lastEmission
+      ? `${t("tooltip.lastEmission")} ${formatTooltipDate(
+          mapDevice.lastEmission,
+          t,
+          i18n.language
+        )}`
+      : undefined;
+
     return (
       <SidePanelShell
         isOpen={isOpen}
@@ -866,6 +881,8 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
         testId="micro-side-panel"
         bodyClassName={CHART_PANEL_BODY_CLASS}
         title={t("panels.stationSidePanel.comparisonTitle")}
+        // Capteur gris : la date va dans l'encadré, l'en-tête tronque les dates longues.
+        subtitle={noValueReasonKey ? undefined : lastEmissionLabel}
         badge={
           <PanelReopenBadge
             label={t("panels.stationSidePanel.reopenButtonTooltip")}
@@ -944,6 +961,18 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
             </div>
           ) : null}
         </CollapsiblePanelSection>
+
+        {mapDevice && noValueReasonKey ? (
+          <div className="shrink-0 rounded-[var(--r-md)] bg-[rgb(16_32_56_/_0.05)] px-3 py-2 text-xs text-[color:var(--fg)]">
+            <p className="font-medium">{lastEmissionLabel}</p>
+            <p>
+              {t(noValueReasonKey, {
+                pollutant:
+                  pollutants[mapDevice.pollutant]?.name || mapDevice.pollutant,
+              })}
+            </p>
+          </div>
+        ) : null}
 
         {/* Graphique avec contrôles intégrés */}
         <div className="flex shrink-0 flex-col gap-2">

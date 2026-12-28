@@ -1,5 +1,6 @@
 import React, { Suspense, lazy } from "react";
 import {
+  MeasurementDevice,
   StationInfo,
   SignalAirReport,
   MobileAirRoute,
@@ -24,6 +25,8 @@ const PlaneSidePanel = lazy(() => import("../panels/PlaneSidePanel"));
 const ZoneDetailPanel = lazy(() => import("../panels/ZoneDetailPanel"));
 
 interface MapPanelsContainerProps {
+  /** Appareils affichés sur la carte, pour l'état courant du capteur ouvert. */
+  devices: MeasurementDevice[];
   sidePanels: any;
   signalAir: any;
   mobileAir: any;
@@ -78,6 +81,7 @@ interface MapPanelsContainerProps {
 }
 
 const MapPanelsContainer: React.FC<MapPanelsContainerProps> = ({
+  devices,
   sidePanels,
   signalAir,
   mobileAir,
@@ -167,6 +171,11 @@ const MapPanelsContainer: React.FC<MapPanelsContainerProps> = ({
         sidePanels.selectedStation?.source === "atmoMicro" &&
         sidePanels.panelSize !== "hidden" && (
           <MicroSidePanel
+            mapDevice={devices.find(
+              (device) =>
+                device.source === "atmoMicro" &&
+                device.id === sidePanels.selectedStation.id
+            )}
             isOpen={sidePanels.isSidePanelOpen}
             selectedStation={sidePanels.selectedStation as StationInfo}
             onClose={sidePanels.handleCloseSidePanel}
