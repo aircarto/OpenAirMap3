@@ -1091,6 +1091,30 @@
       "fix": "Correzione"
     },
     "entries": {
+      "graphiques-reglages": {
+        "title": "Grafici più semplici da impostare",
+        "body": "Periodo, valori e opzioni sono riuniti sopra la curva, con due nuovi periodi: gli ultimi 3 e 12 mesi. Un clic sull'etichetta colorata di un inquinante lo mostra o lo nasconde."
+      },
+      "graphiques-zoom": {
+        "title": "Zoom dei grafici più pratico",
+        "body": "Alcuni pulsanti permettono di ingrandire, mostrare di nuovo tutto e scaricare i dati. La rotellina ora fa scorrere il pannello: per ingrandire, usa Ctrl (⌘ su Mac) + rotellina."
+      },
+      "microcapteurs-muets": {
+        "title": "Sensori silenziosi nascosti sulla mappa",
+        "body": "I microsensori AtmoSud che non trasmettono da più di 30 giorni sono nascosti; una casella del menu «Fonti dati» li mostra di nuovo. Su un sensore grigio, il riquadro informativo indica l'ultima emissione."
+      },
+      "graphique-vide": {
+        "title": "Un grafico vuoto indica dove trovare misure",
+        "body": "Un pulsante estende il periodo agli ultimi 30 giorni oppure, se il microsensore non trasmette da più tempo, mostra le sue ultime misurazioni."
+      },
+      "mobileair-particules": {
+        "title": "Percorsi MobileAir sempre visibili",
+        "body": "MobileAir misura solo le particelle. Se la mappa mostra un altro inquinante, come l'NO₂, i percorsi appaiono ora in PM₂.₅ invece di scomparire."
+      },
+      "graphiques-clavier": {
+        "title": "Grafici più accessibili",
+        "body": "Con la tastiera, l'elemento selezionato nei menu è ben visibile. Gli screen reader annunciano meglio le impostazioni dei grafici."
+      },
       "nouvelle-interface": {
         "title": "Un'interfaccia completamente ridisegnata",
         "body": "Le impostazioni sono ora nella barra laterale, e una linea temporale in fondo alla mappa permette di tornare indietro nel tempo o di scegliere un periodo. Il tutorial, che puoi rivedere da «Informazioni su OpenAirMap», te la presenta."

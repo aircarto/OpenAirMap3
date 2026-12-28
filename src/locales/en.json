@@ -1092,6 +1092,30 @@
       "fix": "Fix"
     },
     "entries": {
+      "graphiques-reglages": {
+        "title": "Charts that are easier to set up",
+        "body": "Period, values and options now sit together above the curve, with two new periods: the last 3 and 12 months. Click a pollutant's coloured chip to show or hide it."
+      },
+      "graphiques-zoom": {
+        "title": "More convenient chart zoom",
+        "body": "Buttons let you zoom, show everything again and download the data. The mouse wheel now scrolls the panel: to zoom, use Ctrl (⌘ on Mac) + wheel."
+      },
+      "microcapteurs-muets": {
+        "title": "Silent sensors hidden on the map",
+        "body": "AtmoSud microsensors that have not transmitted for more than 30 days are hidden; a checkbox in the “Data sources” menu shows them again. On a grey sensor, the tooltip gives its last transmission."
+      },
+      "graphique-vide": {
+        "title": "Empty charts point you to measurements",
+        "body": "A button expands the period to the last 30 days or, if the microsensor has been silent for longer, shows its latest measurements."
+      },
+      "mobileair-particules": {
+        "title": "MobileAir routes always visible",
+        "body": "MobileAir only measures particulate matter. If the map shows another pollutant, such as NO₂, its routes now appear in PM₂.₅ instead of disappearing."
+      },
+      "graphiques-clavier": {
+        "title": "More accessible charts",
+        "body": "When using the keyboard, the selected item in menus is clearly visible. Screen readers announce chart settings more reliably."
+      },
       "nouvelle-interface": {
         "title": "A completely redesigned interface",
         "body": "Settings now live in the side bar, and a timeline at the bottom of the map lets you go back in time or pick a period. The tutorial, which you can replay from “About OpenAirMap”, walks you through it."
