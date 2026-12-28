@@ -69,6 +69,46 @@ describe("PollutantChips", () => {
     expect(screen.queryByTestId("pollutant-chips-hint")).toBeNull();
   });
 
+  it("multiple : chaque tentative sur le dernier polluant est annoncée de nouveau", async () => {
+    render(
+      <PollutantChips
+        mode="multiple"
+        label="Polluants"
+        pollutantCodes={["pm10", "pm25"]}
+        selected={["pm25"]}
+        onToggle={vi.fn()}
+      />
+    );
+    const status = screen.getByTestId("pollutant-chips-live");
+    expect(status).toHaveAttribute("aria-live", "polite");
+    expect(status).toHaveAttribute("aria-atomic", "true");
+    expect(status).toBeEmptyDOMElement();
+
+    // Un lecteur d'écran n'annonce qu'un contenu inséré dans la zone : on
+    // compte les insertions.
+    let insertions = 0;
+    const observer = new MutationObserver((records) => {
+      records.forEach((record) => (insertions += record.addedNodes.length));
+    });
+    observer.observe(status, { childList: true, subtree: true });
+
+    const last = screen.getByRole("checkbox", { name: "PM₂.₅" });
+    await userEvent.click(last);
+    await userEvent.click(last);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    observer.disconnect();
+
+    expect(insertions).toBe(2);
+    expect(status).toHaveTextContent(i18n.t("chart.pollutants.atLeastOne"));
+    // Le message décrit la puce tant qu'il est affiché.
+    expect(last).toHaveAccessibleDescription(
+      i18n.t("chart.pollutants.atLeastOne")
+    );
+    expect(
+      screen.getByRole("checkbox", { name: "PM₁₀" })
+    ).not.toHaveAttribute("aria-describedby");
+  });
+
   it("single : groupe radio, un seul polluant choisi", async () => {
     const onSelect = vi.fn();
     render(

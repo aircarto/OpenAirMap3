@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "../../../lib/utils";
 import { ToggleGroup, ToggleGroupItem } from "../../ui/button-group";
@@ -70,7 +70,13 @@ const Dot: React.FC<{ color?: string; filled: boolean }> = ({
 const PollutantChips: React.FC<PollutantChipsProps> = (props) => {
   const { pollutantCodes, label, disabled = false, className } = props;
   const { t } = useTranslation();
-  const [showAtLeastOneHint, setShowAtLeastOneHint] = useState(false);
+  // Nombre de tentatives de retirer le dernier polluant (0 : message masqué).
+  // Le message est réinséré à chaque tentative : un lecteur d'écran n'annonce
+  // qu'un changement de contenu, et un message laissé affiché n'était plus lu
+  // dès la deuxième tentative.
+  const [atLeastOneAttempts, setAtLeastOneAttempts] = useState(0);
+  const showAtLeastOneHint = atLeastOneAttempts > 0;
+  const hintId = useId();
 
   const pollutantLabel = (code: string) =>
     t(`pollutants.${code}`, { defaultValue: code });
@@ -137,14 +143,19 @@ const PollutantChips: React.FC<PollutantChipsProps> = (props) => {
                 type="button"
                 role="checkbox"
                 aria-checked={isSelected}
+                // Tant qu'il est affiché, le message décrit la puce : il est
+                // relu quand le focus y revient.
+                aria-describedby={
+                  showAtLeastOneHint && isSelected ? hintId : undefined
+                }
                 data-pollutant={code}
                 disabled={disabled}
                 onClick={() => {
                   if (isSelected && props.selected.length === 1) {
-                    setShowAtLeastOneHint(true);
+                    setAtLeastOneAttempts((attempts) => attempts + 1);
                     return;
                   }
-                  setShowAtLeastOneHint(false);
+                  setAtLeastOneAttempts(0);
                   props.onToggle(code);
                 }}
                 className={cn(
@@ -160,9 +171,19 @@ const PollutantChips: React.FC<PollutantChipsProps> = (props) => {
         </div>
       )}
 
-      <div aria-live="polite">
+      {/* Zone d'annonce toujours présente : seul son contenu change. Pas de
+          role="status" : le statut du panneau reste le voile de chargement. */}
+      <div
+        aria-live="polite"
+        aria-atomic="true"
+        data-testid="pollutant-chips-live"
+      >
         {props.mode === "multiple" && showAtLeastOneHint ? (
           <p
+            // Nouvelle clé à chaque tentative : le paragraphe est remplacé,
+            // donc annoncé de nouveau.
+            key={atLeastOneAttempts}
+            id={hintId}
             className="mt-1 text-[11px] text-[color:var(--fg-muted)] sm:text-xs"
             data-testid="pollutant-chips-hint"
           >
