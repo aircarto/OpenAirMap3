@@ -925,6 +925,7 @@ const StationSidePanel: React.FC<StationSidePanelProps> = ({
               ) : (
                 <PanelChartBlock
                   loading={state.loading}
+                  emptyAction={timeControls.emptyAction}
                   data={state.historicalData}
                   selectedPollutants={state.chartControls.selectedPollutants}
                   source="atmoRef"

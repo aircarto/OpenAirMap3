@@ -44,6 +44,8 @@ const PanelChartBlock: React.FC<PanelChartBlockProps> = ({
       <div className={cn('relative isolate w-full overflow-hidden', heightClassName)}>
         <HistoricalChart
           {...chartProps}
+          // Pas d'action pendant un chargement : elle en lancerait un second.
+          emptyAction={loading ? null : chartProps.emptyAction}
           hideThresholdBackgroundForColorblind={!thresholdBackgroundShown}
         />
         {loading ? <ChartLoadingOverlay /> : null}

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { ChartTimeStepOption } from './ChartTimeControls';
 import {
   getMaxHistoryDays,
+  PRESET_DAYS,
   resolveTimeRangeChoice,
   resolveTimeStepChoice,
   type TimeControlsResolution,
@@ -31,6 +32,15 @@ export interface ChartTimeNotice {
   onUndo: () => void;
   onDismiss: () => void;
 }
+
+/** Action proposée par un graphique vide (voir `HistoricalChart`). */
+export interface ChartEmptyAction {
+  label: string;
+  onClick: () => void;
+}
+
+/** Période proposée quand le graphique est vide. */
+const WIDEN_PRESET = '30d' as const;
 
 /** Précisions transmises telles quelles à `onApply`. */
 export interface ChartTimeApplyOptions {
@@ -216,11 +226,31 @@ export const useChartTimeControls = ({
     ? { message: notice.message, onUndo: undo, onDismiss: dismissNotice }
     : null;
 
+  /**
+   * Graphique vide : proposer les 30 derniers jours, seulement depuis une
+   * période rapide plus courte (3 h, 24 h, 7 jours), où c'est bien un
+   * élargissement. Une période personnalisée a été choisie exprès, et passer
+   * aux 30 derniers jours changerait ses dates. Rien en mode historique : la
+   * frise pilote la période.
+   */
+  const emptyAction: ChartEmptyAction | null =
+    !locked &&
+    timeRange.type === 'preset' &&
+    timeRange.preset !== undefined &&
+    PRESET_DAYS[timeRange.preset] < PRESET_DAYS[WIDEN_PRESET]
+      ? {
+          label: t('chart.widenPeriod'),
+          onClick: () =>
+            onTimeRangeChange({ type: 'preset', preset: WIDEN_PRESET }),
+        }
+      : null;
+
   return {
     timeStepOptions,
     onTimeRangeChange,
     onTimeStepChange,
     switchTimeStep,
     notice: chartTimeNotice,
+    emptyAction,
   };
 };

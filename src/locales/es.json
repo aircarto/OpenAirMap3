@@ -62,6 +62,7 @@
     "n2Suffix": "(corrección nivel 2)",
     "thresholdLegendAria": "Umbrales de calidad ({{unit}})",
     "noData": "No hay mediciones en este período",
+    "widenPeriod": "Ampliar a los últimos 30 días",
     "wheelZoomHint": "{{key}} + rueda para hacer zoom",
     "values": {
       "label": "Valores",
@@ -327,8 +328,7 @@
       "sensorAlt": "Sensor {{model}}",
       "infoCardTitle": "Información",
       "infoCardComingSoon": "Equipa un microsensor y únete a la red de monitorización participativa.",
-      "buttonDiscover": "Descubrir",
-      "noDataForPeriod": "No hay mediciones en el periodo seleccionado. Pruebe con un periodo más largo o compruebe si el sensor ha cambiado de ubicación."
+      "buttonDiscover": "Descubrir"
     },
     "nebuleAirSidePanel": {
       "sourceLabel": "NebuleAir AirCarto",

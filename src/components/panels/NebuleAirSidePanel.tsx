@@ -1020,6 +1020,7 @@ const NebuleAirSidePanel: React.FC<NebuleAirSidePanelProps> = ({
               ) : (
                 <PanelChartBlock
                   loading={state.loading}
+                  emptyAction={timeControls.emptyAction}
                   data={state.historicalData}
                   selectedPollutants={state.chartControls.selectedPollutants}
                   source="nebuleAir"

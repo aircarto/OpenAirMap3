@@ -222,10 +222,6 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
 
         if (isStale()) return;
 
-        const hasData = Object.values(newHistoricalData).some(
-          (dataPoints) => dataPoints && dataPoints.length > 0
-        );
-
         // Charger les données de modélisation si demandé et si on a les coordonnées
         const newModelingData: Record<string, HistoricalDataPoint[]> = {};
         if (shouldLoadModeling && coords && timeStep === "heure") {
@@ -313,9 +309,9 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
           historicalData: newHistoricalData,
           loading: false,
           error: null,
-          infoMessage: hasData
-            ? null
-            : t("panels.microSidePanel.noDataForPeriod"),
+          // Aucune mesure : c'est le graphique qui le dit, avec l'action
+          // « Élargir aux 30 derniers jours » (emptyAction).
+          infoMessage: null,
         }));
       } catch (error) {
         console.error(
@@ -1060,6 +1056,7 @@ const MicroSidePanel: React.FC<MicroSidePanelProps> = ({
               ) : (
                 <PanelChartBlock
                   loading={state.loading}
+                  emptyAction={timeControls.emptyAction}
                   data={state.historicalData}
                   selectedPollutants={state.chartControls.selectedPollutants}
                   source="atmoMicro"

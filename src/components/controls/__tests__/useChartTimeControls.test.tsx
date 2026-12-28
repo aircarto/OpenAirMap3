@@ -257,4 +257,69 @@ describe("useChartTimeControls", () => {
       timeStep: "quartHeure",
     });
   });
+
+  describe("graphique vide : élargir aux 30 derniers jours", () => {
+    it.each(["3h", "24h", "7d"] as const)(
+      "proposé depuis la période rapide %s, et passe aux 30 derniers jours",
+      (preset) => {
+        const { hook, onApply } = setup({
+          timeRange: { type: "preset", preset },
+          timeStep: "heure",
+        });
+        const action = hook.result.current.emptyAction;
+        expect(action?.label).toBe("Élargir aux 30 derniers jours");
+
+        act(() => action!.onClick());
+        expect(onApply).toHaveBeenLastCalledWith({
+          timeRange: { type: "preset", preset: "30d" },
+          timeStep: "heure",
+        });
+        // Déjà sur 30 jours : plus rien à proposer.
+        expect(hook.result.current.emptyAction).toBeNull();
+      }
+    );
+
+    it.each(["30d", "90d", "365d"] as const)(
+      "absent depuis la période rapide %s, déjà assez longue",
+      (preset) => {
+        const { hook } = setup({
+          timeRange: { type: "preset", preset },
+          timeStep: "jour",
+        });
+        expect(hook.result.current.emptyAction).toBeNull();
+      }
+    );
+
+    it("absent pour une période personnalisée, même courte", () => {
+      const { hook } = setup({
+        timeRange: {
+          type: "custom",
+          custom: { startDate: "2026-01-01", endDate: "2026-01-03" },
+        },
+        timeStep: "heure",
+      });
+      expect(hook.result.current.emptyAction).toBeNull();
+    });
+
+    it("absent en mode historique", () => {
+      const { hook } = setup(
+        { timeRange: WEEK, timeStep: "heure" },
+        { locked: true }
+      );
+      expect(hook.result.current.emptyAction).toBeNull();
+    });
+
+    it("depuis Chaque mesure sur 24 h : 30 jours sans changer les valeurs (limite 60 j)", () => {
+      const { hook, onApply } = setup({
+        timeRange: { type: "preset", preset: "24h" },
+        timeStep: "instantane",
+      });
+      act(() => hook.result.current.emptyAction!.onClick());
+      expect(onApply).toHaveBeenLastCalledWith({
+        timeRange: { type: "preset", preset: "30d" },
+        timeStep: "instantane",
+      });
+      expect(hook.result.current.notice).toBeNull();
+    });
+  });
 });
