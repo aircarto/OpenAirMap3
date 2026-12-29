@@ -1093,6 +1093,18 @@
       "fix": "Korrektur"
     },
     "entries": {
+      "sources-fixes-mobilite": {
+        "title": "Übersichtlicheres Menü „Datenquellen“",
+        "body": "Ortsfeste Messungen und Messungen in Bewegung (MobileAir) sind jetzt getrennt. Ein einziges Kontrollkästchen blendet alle Hauptquellen ein oder aus."
+      },
+      "graphiques-longue-periode": {
+        "title": "Schnellere Diagramme für lange Zeiträume",
+        "body": "Ein Monat mit 15-Minuten-Werten erscheint deutlich schneller, vor allem bei mehreren Schadstoffen."
+      },
+      "lien-capteurs-muets": {
+        "title": "Stumme Sensoren bleiben in geteilten Links erhalten",
+        "body": "Wenn Sie Sensoren anzeigen, die seit mehr als 30 Tagen stumm sind, öffnet der geteilte Link die Karte mit diesen Sensoren."
+      },
       "graphiques-reglages": {
         "title": "Diagramme einfacher einstellen",
         "body": "Zeitraum, Werte und Optionen stehen jetzt zusammen über der Kurve, mit zwei neuen Zeiträumen: den letzten 3 und 12 Monaten. Ein Klick auf das farbige Feld eines Schadstoffs blendet ihn ein oder aus."

@@ -1094,6 +1094,18 @@
       "fix": "Correction"
     },
     "entries": {
+      "sources-fixes-mobilite": {
+        "title": "Menu « Sources de données » plus clair",
+        "body": "Les mesures fixes et les mesures en mobilité (MobileAir) sont maintenant séparées. Une seule case affiche ou masque toutes les sources principales."
+      },
+      "graphiques-longue-periode": {
+        "title": "Graphiques longue période plus rapides",
+        "body": "Un mois de mesures au quart d'heure s'affiche nettement plus vite, surtout avec plusieurs polluants."
+      },
+      "lien-capteurs-muets": {
+        "title": "Capteurs muets conservés dans les liens partagés",
+        "body": "Si vous affichez les capteurs muets depuis plus de 30 jours, le lien que vous partagez ouvre la carte avec ces capteurs visibles."
+      },
       "graphiques-reglages": {
         "title": "Des graphiques plus simples à régler",
         "body": "Période, valeurs et options sont réunies au-dessus de la courbe, avec deux nouvelles périodes : les 3 et les 12 derniers mois. Un clic sur la puce colorée d'un polluant l'affiche ou le masque."

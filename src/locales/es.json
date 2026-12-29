@@ -1093,6 +1093,18 @@
       "fix": "Corrección"
     },
     "entries": {
+      "sources-fixes-mobilite": {
+        "title": "Menú «Fuentes de datos» más claro",
+        "body": "Las mediciones fijas y las mediciones en movilidad (MobileAir) están ahora separadas. Una sola casilla muestra u oculta todas las fuentes principales."
+      },
+      "graphiques-longue-periode": {
+        "title": "Gráficos de periodos largos más rápidos",
+        "body": "Un mes de mediciones cada 15 minutos se muestra mucho más rápido, sobre todo con varios contaminantes."
+      },
+      "lien-capteurs-muets": {
+        "title": "Sensores sin emitir conservados en los enlaces compartidos",
+        "body": "Si muestra los sensores que no emiten desde hace más de 30 días, el enlace que comparte abre el mapa con esos sensores visibles."
+      },
       "graphiques-reglages": {
         "title": "Gráficos más fáciles de configurar",
         "body": "Periodo, valores y opciones están reunidos encima de la curva, con dos nuevos periodos: los últimos 3 y 12 meses. Un clic en la etiqueta de color de un contaminante lo muestra u oculta."
