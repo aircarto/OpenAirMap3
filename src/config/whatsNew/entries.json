@@ -2,21 +2,21 @@
   {
     "id": "sources-fixes-mobilite",
     "date": "2026-12-29",
-    "version": null,
+    "version": "4.5.0",
     "important": false,
     "category": "improvement"
   },
   {
     "id": "graphiques-longue-periode",
     "date": "2026-12-29",
-    "version": null,
+    "version": "4.5.0",
     "important": false,
     "category": "improvement"
   },
   {
     "id": "lien-capteurs-muets",
     "date": "2026-12-29",
-    "version": null,
+    "version": "4.5.0",
     "important": false,
     "category": "improvement"
   },

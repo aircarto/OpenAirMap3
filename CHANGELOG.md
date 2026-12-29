@@ -3,6 +3,32 @@
 Toutes les évolutions notables d'OpenAirMap, générées depuis les messages de commit.
 Les nouveautés destinées aux utilisateurs sont présentées dans l'application.
 
+## [4.5.0](https://github.com/aircarto/OpenAirMap3/releases/tag/v4.5.0) — 2026-12-29
+
+### ✨ Nouveautés
+
+- **whatsnew** : Nouveautés de la 4.5.0 annoncées aux usagers ([#100](https://github.com/aircarto/OpenAirMap3/pull/100))
+- **carte** : Affichage des capteurs muets transmis dans l'URL ([#85](https://github.com/aircarto/OpenAirMap3/pull/85))
+- **rail** : Mesures fixes et mesures en mobilité séparées dans le menu Sources ([#84](https://github.com/aircarto/OpenAirMap3/pull/84))
+
+### ⚡ Performance
+
+- **export** : Html2canvas chargé au premier export ([#99](https://github.com/aircarto/OpenAirMap3/pull/99))
+- **i18n** : Messages inutilisés retirés de chaque page ([#98](https://github.com/aircarto/OpenAirMap3/pull/98))
+- **panels** : AmCharts chargé à l'ouverture du premier panneau ([#94](https://github.com/aircarto/OpenAirMap3/pull/94))
+- **carte** : Marqueurs conservés à la sélection d'une station ([#93](https://github.com/aircarto/OpenAirMap3/pull/93))
+- **carte** : Photo NebuleAir réduite de 3,4 Mo à 28 Ko ([#92](https://github.com/aircarto/OpenAirMap3/pull/92))
+- **nebuleair** : Historique réutilisé au changement de polluant ([#91](https://github.com/aircarto/OpenAirMap3/pull/91))
+- **carte** : Icônes des marqueurs partagées au lieu d'être reconstruites ([#90](https://github.com/aircarto/OpenAirMap3/pull/90))
+- **carte** : Actualisation suspendue sur onglet masqué, double chargement supprimé ([#89](https://github.com/aircarto/OpenAirMap3/pull/89))
+- **charts** : Supprime le parcours quadratique des séries longue période ([#87](https://github.com/aircarto/OpenAirMap3/pull/87))
+
+### 🔧 Outillage
+
+- **perf** : Cache ESLint et vérification de types réparée ([#96](https://github.com/aircarto/OpenAirMap3/pull/96))
+- **ci** : Lint et tests non rejoués à la livraison en prod ([#95](https://github.com/aircarto/OpenAirMap3/pull/95))
+- **perf** : Sharp et TypeScript exclus de l'archive de production ([#88](https://github.com/aircarto/OpenAirMap3/pull/88))
+
 ## [4.4.0](https://github.com/aircarto/OpenAirMap3/releases/tag/v4.4.0) — 2026-12-28
 
 ### ✨ Nouveautés
