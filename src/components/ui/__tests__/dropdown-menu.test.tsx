@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import React from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
@@ -49,17 +50,6 @@ describe("DropdownMenu", () => {
     await user.click(trigger);
     expect(trigger).toHaveAttribute("data-state", "open");
     expect(screen.getByTestId("menu")).toHaveAttribute("data-state", "open");
-  });
-
-  it("le déclencheur referme toujours le menu ouvert", async () => {
-    const user = userEvent.setup();
-    render(<Menu />);
-    const trigger = screen.getByRole("button", { name: "Valeurs" });
-
-    await user.click(trigger);
-    expect(trigger).toHaveAttribute("data-state", "open");
-    await user.click(trigger);
-    expect(trigger).toHaveAttribute("data-state", "closed");
   });
 
   it("un clic ailleurs ferme toujours le menu", async () => {

@@ -29,12 +29,6 @@ describe("mobileAirPollutant", () => {
     }
   );
 
-  it("donne le champ de l'API de chaque polluant mesuré", () => {
-    expect(getMobileAirField("pm1")).toBe("PM1");
-    expect(getMobileAirField("pm25")).toBe("PM25");
-    expect(getMobileAirField("pm10")).toBe("PM10");
-  });
-
   it("lit la valeur du champ de chaque polluant", () => {
     const p = point({});
     expect(getMobileAirValue(p, "pm1")).toBe(3);

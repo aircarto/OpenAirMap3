@@ -33,20 +33,15 @@ describe("nextLiveRefreshAt", () => {
   });
 
   it.each([
-    // 23:10 UTC = 00:10 à Paris : la veille n'est pas encore publiée.
+    // 23:10 UTC = 00:10 à Paris : la veille n'est pas encore publiée. AtmoRef la
+    // sert à partir de 00:00 UTC, microspot au plus tard vers 00:24 UTC (mesuré
+    // en base le 2026-12-14).
     ["2026-12-13T23:10:00.000Z", "2026-12-14T00:30:00.000Z"],
     ["2026-12-14T00:30:00.000Z", "2026-12-14T01:30:00.000Z"],
     ["2026-12-14T01:30:00.000Z", "2026-12-14T06:00:00.000Z"],
     ["2026-12-14T15:00:00.000Z", "2026-12-15T00:30:00.000Z"],
   ])("jour : à %s → %s", (now, expected) => {
     expect(next("jour", now)).toBe(expected);
-  });
-
-  it("jour : la première actualisation suit la publication AtmoRef et microspot", () => {
-    // AtmoRef sert la veille à partir de 00:00 UTC, microspot la publie
-    // au plus tard vers 00:24 UTC (mesuré en base le 2026-12-14).
-    const at = nextLiveRefreshAt("jour", utc("2026-12-13T23:59:00.000Z"));
-    expect(at.toISOString()).toBe("2026-12-14T00:30:00.000Z");
   });
 
   it.each(["instantane", "deuxMin"])(

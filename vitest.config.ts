@@ -12,10 +12,13 @@ process.env.TZ = 'Europe/Paris';
 export default defineConfig({
   test: {
     globals: true,
-    environment: 'jsdom',
+    // jsdom coûte près d'une seconde par fichier : seuls les tests qui touchent
+    // au DOM le demandent, par `// @vitest-environment jsdom` en première ligne.
+    environment: 'node',
+    // Chaque fichier reste isolé, mais jsdom n'est plus rechargé à chaque fois.
+    pool: 'vmThreads',
     setupFiles: './src/tests/setupTests.ts',
     include: ['src/**/*.{test,spec}.{ts,tsx}'],
-    css: true,
     restoreMocks: true,
     clearMocks: true,
     coverage: {

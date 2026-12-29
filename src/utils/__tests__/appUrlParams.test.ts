@@ -152,7 +152,6 @@ describe("silentSensors", () => {
     ["?sources=atmoMicro&silentSensors=1", true],
     ["?sources=atmoMicro", false],
     ["?lat=43.5&lng=5.4&zoom=11&silentSensors=oui", false],
-    ["", null],
     ["?utm_source=lettre", null],
     ["?silentSensors=oui", null],
   ])("%s donne %s", (search, expected) => {

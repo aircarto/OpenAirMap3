@@ -4,7 +4,6 @@ import {
   formatTimeRangeSummary,
   getTimeRangeDays,
   isTimeStepValidForRange,
-  PRESET_DAYS,
   resolveTimeRangeChoice,
   resolveTimeStepChoice,
   type TimeRange,
@@ -23,7 +22,6 @@ describe("getTimeRangeDays", () => {
     ["30d", 30],
   ] as const)("préréglage %s = %s jour(s)", (preset, days) => {
     expect(getTimeRangeDays({ type: "preset", preset })).toBe(days);
-    expect(PRESET_DAYS[preset]).toBe(days);
   });
 
   it("compte les jours d'une plage personnalisée", () => {

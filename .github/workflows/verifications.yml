@@ -40,15 +40,24 @@ jobs:
           persist-credentials: false
 
       - name: Installer Node 22
+        id: node
         uses: actions/setup-node@v7
         with:
           node-version: 22
-          # Garde les paquets téléchargés d'une exécution à l'autre.
-          cache: npm
+
+      # node_modules entier, et non le cache de npm : « npm ci » prenait à lui
+      # seul la moitié du job. La clé change avec package-lock.json et Node.
+      - name: Reprendre les dépendances
+        id: deps
+        uses: actions/cache@v6
+        with:
+          path: node_modules
+          key: deps-${{ runner.os }}-${{ steps.node.outputs.node-version }}-${{ hashFiles('package-lock.json') }}
 
       # « ci » installe exactement les versions de package-lock.json.
       - name: Installer les dépendances
-        run: npm ci
+        if: steps.deps.outputs.cache-hit != 'true'
+        run: npm ci --no-audit --no-fund
 
       - name: Lint (ESLint)
         run: npm run lint
@@ -72,13 +81,29 @@ jobs:
           persist-credentials: false
 
       - name: Installer Node 22
+        id: node
         uses: actions/setup-node@v7
         with:
           node-version: 22
-          cache: npm
+
+      - name: Reprendre les dépendances
+        id: deps
+        uses: actions/cache@v6
+        with:
+          path: node_modules
+          key: deps-${{ runner.os }}-${{ steps.node.outputs.node-version }}-${{ hashFiles('package-lock.json') }}
 
       - name: Installer les dépendances
-        run: npm ci
+        if: steps.deps.outputs.cache-hit != 'true'
+        run: npm ci --no-audit --no-fund
+
+      # Compilation précédente : Next ne refait que ce qui a changé.
+      - name: Reprendre le cache de Next.js
+        uses: actions/cache@v6
+        with:
+          path: .next/cache
+          key: next-${{ hashFiles('package-lock.json') }}-${{ github.sha }}
+          restore-keys: next-${{ hashFiles('package-lock.json') }}-
 
       # Même commande qu'au déploiement, mais sans fichier .env : on vérifie que
       # l'app se construit, pas la configuration d'un serveur. Rien n'est publié.
