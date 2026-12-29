@@ -160,23 +160,6 @@ export const isDeviceSelected = (
 };
 
 /**
- * Génère une clé unique pour les marqueurs incluant l'état de sélection
- */
-export const getMarkerKey = (
-  device: MeasurementDevice,
-  comparisonState: ComparisonState,
-  selectedStation: StationInfo | null
-): string => {
-  const isSelected = isDeviceSelected(device, comparisonState, selectedStation);
-  // En mode comparaison, utiliser uniquement les IDs des stations comparées
-  // En mode normal, utiliser l'ID de la station sélectionnée
-  const selectedIds = comparisonState.isComparisonMode
-    ? comparisonState.comparedStations.map((s) => s.id).sort().join(",")
-    : selectedStation?.id || "";
-  return `${device.id}-${isSelected ? "selected" : "unselected"}-${selectedIds}`;
-};
-
-/**
  * Crée un marqueur personnalisé pour un appareil de mesure
  */
 export const createCustomIcon = (
