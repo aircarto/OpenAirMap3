@@ -77,7 +77,6 @@ import {
   createCustomIcon,
   createSignalIcon,
   createWildfireIcon,
-  getMarkerKey,
   sortDevicesByPriority,
   calculateZIndexOffset,
   isValidLatLng,
@@ -729,14 +728,6 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
     );
   };
 
-  const getMarkerKeyWrapper = (device: MeasurementDevice) => {
-    return getMarkerKey(
-      device,
-      sidePanels.comparisonState,
-      sidePanels.selectedStation,
-    );
-  };
-
   // Wrapper : en mode historique les signalements restent cliquables pour ouvrir le détail
   const handleSignalAirMarkerClickWrapper = (report: SignalAirReport) => {
     signalAir.handleSignalAirMarkerClick(report);
@@ -1263,7 +1254,6 @@ const AirQualityMap: React.FC<AirQualityMapProps> = ({
             spiderfyConfig={spiderfyConfig}
             createCustomIconWrapper={createCustomIconWrapper}
             handleMarkerClick={handleMarkerClick}
-            getMarkerKeyWrapper={getMarkerKeyWrapper}
             mapRef={mapView.mapRef}
             calculateZIndexOffset={calculateZIndexOffset}
             isMobileAirVisible={isMobileAirVisible}

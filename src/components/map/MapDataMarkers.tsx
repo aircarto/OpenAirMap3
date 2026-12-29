@@ -14,7 +14,6 @@ interface MapDataMarkersProps {
   spiderfyConfig: { enabled: boolean; autoSpiderfyZoomThreshold: number };
   createCustomIconWrapper: (device: any) => L.Icon | L.DivIcon;
   handleMarkerClick: (device: any) => void;
-  getMarkerKeyWrapper: (device: any) => string;
   mapRef: React.RefObject<L.Map | null>;
   calculateZIndexOffset: (device: any) => number;
   isMobileAirVisible: boolean;
@@ -37,7 +36,6 @@ const MapDataMarkers: React.FC<MapDataMarkersProps> = ({
   spiderfyConfig,
   createCustomIconWrapper,
   handleMarkerClick,
-  getMarkerKeyWrapper,
   mapRef,
   calculateZIndexOffset,
   isMobileAirVisible,
@@ -69,13 +67,12 @@ const MapDataMarkers: React.FC<MapDataMarkersProps> = ({
           enabled={spiderfyConfig.enabled}
           nearbyDistance={10}
           zoomThreshold={spiderfyConfig.autoSpiderfyZoomThreshold}
-          getMarkerKey={getMarkerKeyWrapper}
           mapRef={mapRef}
         />
       ) : (
         devicesWithoutMobileAir.map((device) => (
           <MarkerWithTooltip
-            key={getMarkerKeyWrapper(device)}
+            key={device.id}
             device={device}
             position={[device.latitude, device.longitude]}
             icon={createCustomIconWrapper(device)}

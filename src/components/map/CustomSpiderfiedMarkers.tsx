@@ -17,7 +17,6 @@ interface CustomSpiderfiedMarkersProps {
   enabled: boolean;
   nearbyDistance?: number;
   zoomThreshold?: number;
-  getMarkerKey?: (device: MeasurementDevice) => string;
   sensorMetadataMap?: Map<string, {
     sensorModel?: string;
     sensorBrand?: string;
@@ -33,7 +32,6 @@ const CustomSpiderfiedMarkers: React.FC<CustomSpiderfiedMarkersProps> = ({
   enabled,
   nearbyDistance = 20,
   zoomThreshold = 12,
-  getMarkerKey,
   sensorMetadataMap,
   mapRef,
 }) => {
@@ -106,12 +104,11 @@ const CustomSpiderfiedMarkers: React.FC<CustomSpiderfiedMarkersProps> = ({
 
         const isSpiderfied = isMarkerSpiderfied(device);
         const spiderfiedData = getSpiderfiedData(device);
-        const markerKey = getMarkerKey ? getMarkerKey(device) : device.id;
 
         return (
-          <React.Fragment key={markerKey}>
+          // Clé stable : la sélection change l'icône, elle ne recrée pas le marqueur.
+          <React.Fragment key={device.id}>
             <MarkerWithTooltip
-              key={markerKey}
               device={device}
               position={position}
               icon={createCustomIcon(device)}
