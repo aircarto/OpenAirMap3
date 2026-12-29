@@ -40,11 +40,71 @@ describe("NebuleAirService", () => {
     (NebuleAirService as any).sensorsMetadataCache = null;
     (NebuleAirService as any).lastMetadataFetch = 0;
     (NebuleAirService as any).metadataFetchPromise = null;
+    (NebuleAirService as any).historyCache.clear();
     service = new NebuleAirService();
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  describe("historique partagé entre polluants", () => {
+    const period = {
+      timeStep: "heure",
+      startDate: "2026-12-28T00:00:00Z",
+      endDate: "2026-12-28T23:00:00Z",
+      sensorsMetadata: [buildSensor()] as any,
+    };
+    const history = {
+      "neb-001": [{ time: "2026-12-28T10:00:00Z", PM1: 3, PM25: 8, PM10: 20 }],
+    };
+
+    it("changer de polluant ne retélécharge pas la même période", async () => {
+      const request = vi
+        .spyOn(service as any, "makeRequest")
+        .mockResolvedValue(history);
+
+      const [pm25, pm10] = await Promise.all([
+        service.fetchTemporalData({ ...period, pollutant: "pm25" }),
+        service.fetchTemporalData({ ...period, pollutant: "pm10" }),
+      ]);
+
+      expect(request).toHaveBeenCalledTimes(1);
+      expect(pm25[0].devices[0].value).toBe(8);
+      expect(pm10[0].devices[0].value).toBe(20);
+    });
+
+    it("redemande la période une fois le délai passé", async () => {
+      const now = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
+      const request = vi
+        .spyOn(service as any, "makeRequest")
+        .mockResolvedValue(history);
+
+      await service.fetchTemporalData({ ...period, pollutant: "pm25" });
+      now.mockReturnValue(1_000_000 + 5 * 60 * 1000);
+      await service.fetchTemporalData({ ...period, pollutant: "pm25" });
+
+      expect(request).toHaveBeenCalledTimes(2);
+    });
+
+    it("ne garde pas un échec", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      const request = vi
+        .spyOn(service as any, "makeRequest")
+        .mockRejectedValueOnce(new Error("panne"))
+        .mockResolvedValue(history);
+
+      await service
+        .fetchTemporalData({ ...period, pollutant: "pm25" })
+        .catch(() => []);
+      const points = await service.fetchTemporalData({
+        ...period,
+        pollutant: "pm25",
+      });
+
+      expect(request).toHaveBeenCalledTimes(2);
+      expect(points).toHaveLength(1);
+    });
   });
 
   it("retourne un tableau vide pour un polluant non supporté", async () => {

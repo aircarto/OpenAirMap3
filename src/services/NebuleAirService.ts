@@ -28,6 +28,15 @@ export class NebuleAirService extends BaseDataService {
     super("nebuleair");
   }
 
+  // Historique brut de tous les capteurs, par URL. La réponse contient tous les
+  // polluants : en changer ne doit pas retélécharger plusieurs Mo.
+  private static historyCache = new Map<
+    string,
+    { fetchedAt: number; response: Promise<any> }
+  >();
+  private static readonly HISTORY_CACHE_DURATION = 5 * 60 * 1000;
+  private static readonly HISTORY_CACHE_SIZE = 2;
+
   private getApiBaseUrl(): string {
     // En développement, rewrite Next `/aircarto` → api.aircarto.fr.
     // En production, URL absolue.
@@ -697,7 +706,7 @@ export class NebuleAirService extends BaseDataService {
         start
       )}&end=${encodeURIComponent(end)}&freq=${freq}&format=JSON&gas=true`;
 
-      const response = await this.makeRequest(url);
+      const response = await this.fetchHistory(url);
 
       // L'API retourne un objet avec les capteurs comme clés
       if (!response || typeof response !== "object") {
@@ -850,6 +859,35 @@ export class NebuleAirService extends BaseDataService {
     if (value <= thresholds.mauvais.max) return "mauvais";
     if (value <= thresholds.tresMauvais.max) return "tresMauvais";
     return "extrMauvais";
+  }
+
+  /** Historique brut, partagé entre les appels simultanés puis gardé 5 min. */
+  private fetchHistory(url: string): Promise<any> {
+    const cache = NebuleAirService.historyCache;
+    const now = Date.now();
+    const cached = cache.get(url);
+    if (
+      cached &&
+      now - cached.fetchedAt < NebuleAirService.HISTORY_CACHE_DURATION
+    ) {
+      return cached.response;
+    }
+
+    const response = this.makeRequest(url);
+    cache.delete(url);
+    cache.set(url, { fetchedAt: now, response });
+    // Une Map garde l'ordre d'insertion : la première clé est la plus ancienne.
+    while (cache.size > NebuleAirService.HISTORY_CACHE_SIZE) {
+      cache.delete(cache.keys().next().value as string);
+    }
+    // Un échec ou une réponse vide ne doit pas être resservi.
+    const forget = () => {
+      if (cache.get(url)?.response === response) cache.delete(url);
+    };
+    response.then((data) => {
+      if (!data) forget();
+    }, forget);
+    return response;
   }
 
   // Méthode pour récupérer les métadonnées avec cache STATIQUE partagé et verrou
