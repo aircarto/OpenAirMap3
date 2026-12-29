@@ -641,7 +641,7 @@ export const useAirQualityData = ({
     // sauf si l'effet de chargement ci-dessous va charger dans la foulée : les
     // deux appels doublaient chaque requête.
     if (lastFetchParamsRef.current === fetchParamsKey) {
-      fetchData();
+      fetchDataRef.current?.();
     }
 
     // Actualisations calées sur la fin des créneaux (voir liveRefreshSchedule).
@@ -650,10 +650,13 @@ export const useAirQualityData = ({
     // et l'échéance manquée est rattrapée dès le retour.
     let nextAt = nextLiveRefreshAt(selectedTimeStep, new Date());
     const refreshIfDue = () => {
+      // Onglet masqué : personne ne lit la carte. L'échéance reste due, le
+      // retour sur l'onglet la rattrape aussitôt.
+      if (document.visibilityState === "hidden") return;
       const now = new Date();
       if (now.getTime() < nextAt.getTime()) return;
       nextAt = nextLiveRefreshAt(selectedTimeStep, now);
-      fetchData();
+      fetchDataRef.current?.();
     };
     const onVisibilityChange = () => {
       if (document.visibilityState === "visible") refreshIfDue();
@@ -672,7 +675,8 @@ export const useAirQualityData = ({
     selectedTimeStep,
     selectedSources,
     autoRefreshEnabled,
-    fetchData,
+    // Pas fetchData : recréé à chaque nouveau créneau, il relançait aussitôt
+    // l'actualisation qui venait de partir.
     fetchParamsKey,
     shouldFetchLive,
   ]);

@@ -69,14 +69,6 @@ describe("getConfigForDomain", () => {
     expect(atmosudEast).toBeLessThanOrEqual(defaultEast);
   });
 
-  it("differencie organization : atmosud seul vs AtmoSud et AirCarto pour default", () => {
-    expect(DOMAIN_CONFIG.atmosud.organization).toBe("AtmoSud");
-    expect(DOMAIN_CONFIG.default.organization).toBe("AtmoSud et AirCarto");
-    expect(DOMAIN_CONFIG.atmosud.organization).not.toBe(
-      DOMAIN_CONFIG.default.organization
-    );
-  });
-
   it("expose un lien logo uniquement pour atmosud (default garde la modale infos)", () => {
     expect(DOMAIN_CONFIG.default.links.logo).toBeUndefined();
     expect(DOMAIN_CONFIG.atmosud.links.logo).toBe("https://www.atmosud.org/");

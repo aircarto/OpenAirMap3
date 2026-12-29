@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readSeenWhatsNew, writeSeenWhatsNew } from "../whatsNewStorage";
 import { WHATS_NEW_STORAGE_KEY } from "../types";

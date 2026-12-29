@@ -160,26 +160,9 @@ export const isDeviceSelected = (
 };
 
 /**
- * Génère une clé unique pour les marqueurs incluant l'état de sélection
- */
-export const getMarkerKey = (
-  device: MeasurementDevice,
-  comparisonState: ComparisonState,
-  selectedStation: StationInfo | null
-): string => {
-  const isSelected = isDeviceSelected(device, comparisonState, selectedStation);
-  // En mode comparaison, utiliser uniquement les IDs des stations comparées
-  // En mode normal, utiliser l'ID de la station sélectionnée
-  const selectedIds = comparisonState.isComparisonMode
-    ? comparisonState.comparedStations.map((s) => s.id).sort().join(",")
-    : selectedStation?.id || "";
-  return `${device.id}-${isSelected ? "selected" : "unselected"}-${selectedIds}`;
-};
-
-/**
  * Crée un marqueur personnalisé pour un appareil de mesure
  */
-export const createCustomIcon = (
+const buildCustomIcon = (
   device: MeasurementDevice,
   options: CreateIconOptions = {}
 ): L.DivIcon => {
@@ -357,6 +340,50 @@ export const createCustomIcon = (
     iconSize: [32, 32],
     iconAnchor: [0, 32],
   });
+};
+
+/** Au-delà, on repart de zéro : quelques centaines d'aspects suffisent à une carte. */
+const MAX_CACHED_ICONS = 1000;
+const iconCache = new Map<string, L.DivIcon>();
+
+/**
+ * Icône d'un appareil de mesure. Deux appareils de même aspect partagent la
+ * même instance : react-leaflet ne remplace le DOM du marqueur que si l'icône
+ * change, ce qui arrivait à chaque déplacement de la carte.
+ *
+ * Toute donnée de l'appareil lue par `buildCustomIcon` doit figurer dans la clé.
+ */
+export const createCustomIcon = (
+  device: MeasurementDevice,
+  options: CreateIconOptions = {}
+): L.DivIcon => {
+  const isSelected =
+    options.isSelected ||
+    (options.comparisonState
+      ? isDeviceSelected(
+          device,
+          options.comparisonState,
+          options.selectedStation || null
+        )
+      : false);
+  const hasValue = hasValidValueToDisplay(device);
+  const key = [
+    device.source,
+    device.status === "active",
+    hasValue ? Math.round(Math.max(0, device.value)) : "",
+    hasValue ? device.qualityLevel : "",
+    Boolean(device.has_correction),
+    isSelected,
+    options.loading === true,
+  ].join("|");
+
+  const cached = iconCache.get(key);
+  if (cached) return cached;
+
+  const icon = buildCustomIcon(device, { ...options, isSelected });
+  if (iconCache.size >= MAX_CACHED_ICONS) iconCache.clear();
+  iconCache.set(key, icon);
+  return icon;
 };
 
 /**

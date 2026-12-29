@@ -41,7 +41,7 @@ npm run build
 
 Le dossier `.next/standalone` est autonome. Il contient `server.js`,
 `package.json`, `public/`, `.next/` et les `node_modules` tracés par Next. C'est
-lui qu'on livre, en archive : environ 33 Mo compressée, 90 Mo décompressée.
+lui qu'on livre, en archive : environ 15 Mo compressée, 45 Mo décompressée.
 
 ```bash
 # Vérifier un build : démarre le serveur, teste les pages principales, l'arrête
@@ -123,7 +123,8 @@ Les étapes, dans un seul job :
 3. **Fichier .env du build** : écrit depuis la variable `PREPROD_ENV_FILE` ou
    `PROD_ENV_FILE`. Le workflow refuse `NOINDEX` hors preprod, et
    `MICROSPOT_PROXY_TARGET` partout.
-4. **Dépendances, lint, tests unitaires, build.**
+4. **Dépendances, lint, tests unitaires, build.** Lint et tests sont sautés pour
+   la prod : l'étape 2 a déjà exigé qu'ils soient verts sur le même contenu.
 5. **Archive** du dossier standalone, avec son sha256 et son `BUILD_ID`. Le
    workflow vérifie que la version de `package.json` est bien dans le JavaScript
    construit.

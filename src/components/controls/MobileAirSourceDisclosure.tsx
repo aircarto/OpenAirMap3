@@ -30,7 +30,7 @@ export interface MobileAirSourceDisclosureProps {
 }
 
 /**
- * Sous-groupe MobileAir du menu Sources.
+ * Dépliant MobileAir du menu Sources, section « Mesures en mobilité ».
  *
  * Multi-sélection plafonnée (MAX_MOBILE_AIR_SENSORS) : brouillon local puis
  * « Charger » qui remplace l'ensemble chargé. Décocher un capteur déjà chargé

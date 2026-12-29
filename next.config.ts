@@ -26,12 +26,22 @@ const appVersion = (
 
 const nextConfig: NextConfig = {
   output: 'standalone',
+  // Pas d'optimisation d'images à la volée (next/image n'est pas utilisé), donc
+  // pas besoin de sharp en production. TypeScript ne sert qu'au build. À eux
+  // deux, ils pesaient la moitié de l'archive livrée.
+  images: { unoptimized: true },
+  outputFileTracingExcludes: {
+    '*': [
+      'node_modules/typescript/**',
+      'node_modules/@img/**',
+      'node_modules/sharp/**',
+    ],
+  },
   env: {
     NEXT_PUBLIC_APP_VERSION: appVersion,
   },
   reactStrictMode: true,
-  // Le dépôt historiquement typecheck via scripts/typecheck.sh (erreurs connues).
-  // Next ne doit pas bloquer le build sur ces dettes.
+  // Types vérifiés à part (`npm run typecheck`, et la CI de chaque PR).
   typescript: {
     ignoreBuildErrors: true,
   },

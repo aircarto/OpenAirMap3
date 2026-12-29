@@ -72,11 +72,15 @@ export const sources: Sources = {
   }, // Capteurs SignalAir
 };
 
+/** Codes pilotés par la case « tout cocher » du groupe « Sources principales ». */
+export const MAIN_SOURCE_CODES: string[] = ["atmoRef", "atmoMicro"];
+
 /**
  * Sous-sources communautaires que la case « tout cocher » du groupe NE pilote
  * pas.
  *
- * MobileAir est déclaré ici comme les autres, mais il n'entre jamais dans
+ * MobileAir est déclaré ici comme les autres (le menu le range pourtant à part,
+ * sous « Mesures en mobilité »), mais il n'entre jamais dans
  * `selectedSources` : son activation passe par un booléen propre, parce qu'elle
  * n'affiche rien tant qu'un capteur et une période n'ont pas été choisis puis
  * chargés. Le tout-cocher l'allumerait donc sans rien montrer, et le compte

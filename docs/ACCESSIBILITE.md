@@ -35,7 +35,7 @@ Ce document décrit les mesures d’accessibilité mises en place et la procédu
    - **Escape** : le menu se ferme.
 
 5. **Panneaux flottants**  
-   - Contrôles de lecture historique, sources spéciales, etc. : vérifier qu’ils sont focusables et que Tab/Maj+Tab les inclut dans un ordre cohérent.
+   - Contrôles de lecture historique, menu Sources, etc. : vérifier qu’ils sont focusables et que Tab/Maj+Tab les inclut dans un ordre cohérent.
 
 ## Focus visible
 

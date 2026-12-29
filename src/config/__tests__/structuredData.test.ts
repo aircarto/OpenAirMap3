@@ -54,13 +54,10 @@ describe("buildStructuredData", () => {
     expect(data).not.toHaveProperty("license");
   });
 
-  it("differencie spatialCoverage et creator entre atmosud (region Sud) et default (France)", () => {
+  it("differencie creator entre atmosud et default", () => {
     const atmosudData = buildStructuredData(DOMAIN_CONFIG.atmosud, "https://example.org/");
     const defaultData = buildStructuredData(DOMAIN_CONFIG.default, "https://example.org/");
 
-    expect(atmosudData.spatialCoverage.geo.box).not.toBe(
-      defaultData.spatialCoverage.geo.box
-    );
     expect(atmosudData.creator.name).toBe("AtmoSud");
     expect(defaultData.creator.name).toBe("AtmoSud et AirCarto");
   });

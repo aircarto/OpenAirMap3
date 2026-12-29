@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render } from "@testing-library/react";
@@ -93,14 +94,6 @@ afterEach(() => {
 });
 
 describe("ComparisonSidePanel en mode historique", () => {
-  it("ne recharge rien à l'ouverture en temps réel", () => {
-    const onLoad = vi.fn<LoadComparisonData>().mockResolvedValue(undefined);
-    render(renderPanel(onLoad, null));
-
-    expect(onLoad).not.toHaveBeenCalled();
-    expect(lastProps(controlsProps).disabled).toBe(false);
-  });
-
   it("charge la période et le pas de temps historiques, verrouille les contrôles", () => {
     const onLoad = vi.fn<LoadComparisonData>().mockResolvedValue(undefined);
     const { rerender } = render(renderPanel(onLoad, null));

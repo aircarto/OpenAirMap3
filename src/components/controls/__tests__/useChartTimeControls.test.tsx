@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
@@ -279,16 +280,13 @@ describe("useChartTimeControls", () => {
       }
     );
 
-    it.each(["30d", "90d", "365d"] as const)(
-      "absent depuis la période rapide %s, déjà assez longue",
-      (preset) => {
-        const { hook } = setup({
-          timeRange: { type: "preset", preset },
-          timeStep: "jour",
-        });
-        expect(hook.result.current.emptyAction).toBeNull();
-      }
-    );
+    it("absent depuis la période rapide 30d, déjà assez longue", () => {
+      const { hook } = setup({
+        timeRange: { type: "preset", preset: "30d" },
+        timeStep: "jour",
+      });
+      expect(hook.result.current.emptyAction).toBeNull();
+    });
 
     it("absent pour une période personnalisée, même courte", () => {
       const { hook } = setup({

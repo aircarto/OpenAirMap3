@@ -77,7 +77,9 @@ export default async function LocaleLayout({ children, params }: Props) {
   }
 
   setRequestLocale(locale);
-  const messages = await getMessages();
+  // Seul `common` est lu par next-intl dans le navigateur (LanguageSwitcher), le
+  // reste passe par i18next : tout envoyer ajoutait environ 55 Ko à chaque page.
+  const { common } = await getMessages();
 
   return (
     <html lang={locale} data-locale={locale} suppressHydrationWarning>
@@ -91,7 +93,7 @@ export default async function LocaleLayout({ children, params }: Props) {
         />
       </head>
       <body suppressHydrationWarning>
-        <NextIntlClientProvider messages={messages}>
+        <NextIntlClientProvider messages={{ common }}>
           <I18nLocaleSync>{children}</I18nLocaleSync>
         </NextIntlClientProvider>
       </body>

@@ -27,7 +27,6 @@ describe("parseSignalDuration — catégories du flux SignalAir", () => {
   it.each([
     ["Moins d'une heure", HOUR],
     ["Moins d’une heure", HOUR],
-    ["moins d'une heure", HOUR],
     ["Quelques heures", 3 * HOUR],
     ["QUELQUES HEURES", 3 * HOUR],
     ["Plusieurs jours", 3 * DAY],

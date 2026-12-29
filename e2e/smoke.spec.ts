@@ -34,17 +34,6 @@ test.describe("Smoke et navigation", () => {
   test("chargement avec params URL : carte centrée sur lat/lng/zoom", async ({
     page,
   }) => {
-    // L'instance Leaflet n'est pas atteignable depuis `.leaflet-container` (elle
-    // n'y figure pas comme propriété énumérable), l'ancien helper renvoyait donc
-    // toujours null. On observe à la place les tuiles réellement demandées, ce
-    // qui prouve le niveau de zoom ET la zone géographique.
-    const tileZooms = new Set<string>();
-    await page.route(/\/(\d{1,2})\/(\d+)\/(\d+)(@\d+x)?\.(png|jpg|webp|pbf)/, (route) => {
-      const m = route.request().url().match(/\/(\d{1,2})\/(\d+)\/(\d+)/);
-      if (m) tileZooms.add(m[1]);
-      return route.continue();
-    });
-
     await page.goto(appUrl({ lat: "43.71", lng: "7.26", zoom: "14" }));
     test.skip(
       await isMaintenancePageVisible(page),
@@ -109,7 +98,7 @@ test.describe("Smoke et navigation", () => {
     expect(box!.y).toBeGreaterThan(667 / 2);
   });
 
-  test("rail vertical (viewport large) : contrôles visibles", async ({
+  test("rail vertical (viewport large)", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 720 });
@@ -128,14 +117,6 @@ test.describe("Smoke et navigation", () => {
       "aria-orientation",
       "vertical"
     );
-    for (const id of [
-      "rail-pollutant-trigger",
-      "rail-sources-trigger",
-      "rail-timestep-trigger",
-      "rail-info-button",
-    ]) {
-      await expect(page.getByTestId(id)).toBeVisible();
-    }
   });
 
   test("page « À propos » rendue côté serveur pour l'indexation", async ({

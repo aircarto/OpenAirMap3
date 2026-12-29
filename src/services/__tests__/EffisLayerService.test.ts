@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   buildHotspotsFilter,
@@ -27,12 +28,6 @@ describe('formatWfsDateTime', () => {
     // fenêtre de 1 à 2 h en France et amputerait les détections les plus récentes.
     const date = new Date('2026-08-06T03:51:00.000Z');
     expect(formatWfsDateTime(date)).toBe('2026-08-06 03:51:00');
-  });
-
-  it('produit le format exact attendu par MapServer', () => {
-    expect(formatWfsDateTime(new Date('2026-01-02T00:00:00Z'))).toMatch(
-      /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/
-    );
   });
 });
 

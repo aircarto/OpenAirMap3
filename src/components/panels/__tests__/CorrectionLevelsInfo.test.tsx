@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import React from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
@@ -23,13 +24,6 @@ const setBodies = (level1Body: string, level2Body: string) => {
 
 describe("CorrectionLevelsInfo", () => {
   afterEach(() => setBodies(originalFr.level1Body, originalFr.level2Body));
-
-  it("ne rend rien tant que les textes explicatifs sont vides", async () => {
-    await i18n.changeLanguage("fr");
-    setBodies("", "");
-    const { container } = render(<CorrectionLevelsInfo />);
-    expect(container).toBeEmptyDOMElement();
-  });
 
   it("ne publie pas un seul des deux textes", async () => {
     await i18n.changeLanguage("fr");

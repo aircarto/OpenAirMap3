@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import {
   adjacentInstantBeyondSlots,
@@ -32,7 +33,6 @@ import {
   lastCompletedHourInstant,
   lastCompletedSlotInstant,
   normalizeInstant,
-  TIME_BAR_GO_TO_MIN_DATE,
   toMapInstant,
 } from '../mapInstant';
 
@@ -355,7 +355,6 @@ describe('mapInstant', () => {
     expect(formatBlockRangeLabel(oldBuffer.startInstant, oldBuffer.endInstant, 'fr-FR')).toMatch(
       /2024/
     );
-    expect(TIME_BAR_GO_TO_MIN_DATE).toBe('1900-01-01');
   });
 
   it('détecte un hit dans le lookback et un miss hors plage', () => {

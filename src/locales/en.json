@@ -148,6 +148,8 @@
     "chooseSources": "Choose sources",
     "sourceSelected": "{{count}} source selected",
     "sourcesSelected": "{{count}} sources selected",
+    "fixedMeasurements": "Fixed measurements",
+    "mobileMeasurements": "Mobile measurements",
     "mainSources": "Main sources",
     "sourceAtmoRef": "AtmoSud reference stations",
     "sourceAtmoMicro": "AtmoSud qualified microsensors",
@@ -1092,6 +1094,18 @@
       "fix": "Fix"
     },
     "entries": {
+      "sources-fixes-mobilite": {
+        "title": "A clearer “Data sources” menu",
+        "body": "Fixed measurements and mobile measurements (MobileAir) are now separate. A single checkbox shows or hides all the main sources."
+      },
+      "graphiques-longue-periode": {
+        "title": "Faster charts over long periods",
+        "body": "A month of 15-minute measurements now appears much faster, especially with several pollutants."
+      },
+      "lien-capteurs-muets": {
+        "title": "Silent sensors kept in shared links",
+        "body": "If you show sensors that have been silent for more than 30 days, the link you share opens the map with those sensors visible."
+      },
       "graphiques-reglages": {
         "title": "Charts that are easier to set up",
         "body": "Period, values and options now sit together above the curve, with two new periods: the last 3 and 12 months. Click a pollutant's coloured chip to show or hide it."

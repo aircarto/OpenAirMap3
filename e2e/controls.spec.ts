@@ -79,6 +79,29 @@ test.describe("Contrôles du rail de carte", () => {
     await expect(atmoRef).toHaveAttribute("aria-checked", "true");
   });
 
+  test("menu sources : la case « Sources principales » pilote ses deux sources", async ({
+    page,
+  }) => {
+    await page.getByTestId("rail-sources-trigger").click();
+    const fixed = page.getByTestId("sources-section-fixed");
+    const groupAll = fixed.getByTestId("sources-group-main-all");
+    const atmoRef = fixed.getByTestId("source-atmoRef");
+    const atmoMicro = fixed.getByTestId("source-atmoMicro");
+
+    await expect(groupAll).toHaveAttribute("aria-checked", "true");
+
+    await groupAll.click();
+    await expect(groupAll).toHaveAttribute("aria-checked", "false");
+    await expect(atmoRef).toHaveAttribute("aria-checked", "false");
+    await expect(atmoMicro).toHaveAttribute("aria-checked", "false");
+
+    await groupAll.click();
+    await expect(groupAll).toHaveAttribute("aria-checked", "true");
+
+    await atmoRef.click();
+    await expect(groupAll).toHaveAttribute("aria-checked", "mixed");
+  });
+
   test("menu sources : le groupe communautaire annonce son état mixte", async ({
     page,
   }) => {
@@ -181,9 +204,6 @@ test.describe("Contrôles du rail de carte", () => {
     await page.getByTestId("rail-basemap-trigger").click();
     const panel = page.locator("[data-radix-popper-content-wrapper]");
     await expect(panel).toBeVisible({ timeout: 5000 });
-
-    // La modélisation n'est plus un item du rail : elle vit dans ce panneau.
-    await expect(page.getByTestId("rail-modeling-trigger")).toHaveCount(0);
 
     // Le nombre de dépliants varie : Trafic et Zones n'apparaissent que si leurs
     // couches sont disponibles. On vise donc ceux du scénario par leur testid.

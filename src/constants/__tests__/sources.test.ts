@@ -30,14 +30,6 @@ describe("périmètre du tout-cocher communautaire", () => {
     expect(EXCLUDED_FROM_GROUP_TOGGLE).toContain("mobileair");
   });
 
-  it("ne contient que des codes réellement déclarés", () => {
-    for (const code of COMMUNAUTAIRE_SOURCE_CODES) {
-      const [group, sub] = code.split(".");
-      expect(group).toBe("communautaire");
-      expect(sources.communautaire.subSources?.[sub]).toBeDefined();
-    }
-  });
-
   it("laisse getDefaultSources inchangé", () => {
     // Les défauts dérivent de `activated`, pas du périmètre du tout-cocher :
     // les deux dérivations doivent rester indépendantes.

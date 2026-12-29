@@ -2,7 +2,6 @@
  * Utilitaires pour l'exportation des graphiques et données
  */
 
-import html2canvas from "html2canvas";
 import { saveAs } from "file-saver";
 import { getRootById } from "@amcharts/amcharts5";
 import { pollutants } from "../constants/pollutants";
@@ -127,6 +126,10 @@ export const exportAmChartsAsPNG = async (
   }
 
   try {
+    // Chargé au premier export, et avant toute modification du graphique : un
+    // échec réseau ne laisse ainsi ni légende ni infobulle masquées.
+    const { default: html2canvas } = await import("html2canvas");
+
     // Attendre un peu pour s'assurer que le graphique est complètement rendu
     await new Promise((resolve) => setTimeout(resolve, 300));
     await clearTransientHoverState(container);
