@@ -18,7 +18,7 @@ Ce document décrit chaque scénario testé par la suite Playwright (end-to-end)
   et son overlay intercepte les clics.
 - **Locale** : `en-US` par défaut (`playwright.config.ts`). Une spec qui vérifie des libellés français
   pose `test.use({ locale: "fr-FR" })`. Préférer `data-testid` et rôles aux textes.
-- **Specs dépendantes des marqueurs** (map-and-panels, panel-scroll, rail-width) : timeout de 90 s, et
+- **Specs dépendantes des marqueurs** (panel-scroll, rail-width) : timeout de 90 s, et
   `test.skip` si aucun marqueur n'arrive. Elles dépendent des API live tant que les sources ne sont pas
   simulées.
 - Pas de test sauté inconditionnellement : `errors.spec.ts` et le test « Mode maintenance » (jamais
@@ -54,23 +54,7 @@ Ouverture/fermeture des menus du header (sans dépendre des marqueurs). Viewport
 
 ---
 
-## 3. Carte et side panels (`e2e/map-and-panels.spec.ts`)
-
-Carte et panneaux latéraux ouverts au clic sur un marqueur. **Dépend des données API** : si aucun marqueur ou aucun panel n’apparaît dans le délai, le test est **ignoré** (skip).
-
-| # | Nom du test | Ce qui est vérifié |
-|---|-------------|--------------------|
-| 1 | **Présence de marqueurs : au moins un après chargement** | Après chargement de la page, au moins un élément `.leaflet-marker-icon` est visible (timeout 25 s). Sinon : skip « Aucun marqueur affiché (API vide ou lente) ». |
-| 2 | **Ouverture side panel station au clic sur un marqueur** | Si un marqueur est visible : clic sur le premier marqueur → apparition d’un panel (station / micro / nebuleair / SensorCommunity / PurpleAir) ou d’un titre h2 ou du texte « Chargement / Loading » (timeout 15 s). Sinon : skip. **Raisons possibles de skip :** (1) Aucun marqueur après 25 s ; (2) après le clic, aucun panel reconnu en 15 s (ordre des marqueurs dans le DOM, délai de rendu, ou type de marqueur qui n’ouvre pas un side panel). |
-| 3 | **Fermeture side panel : bouton rabattre** | Si un marqueur est visible : clic marqueur → panel visible ; clic sur le bouton « Rabattre / Collapse / … » → le panel n’est plus visible. Sinon : skip. |
-
-**Pourquoi « Ouverture side panel » peut skip :**  
-(1) **Aucun marqueur** : après 25 s, aucun `.leaflet-marker-icon` n’est visible (APIs vides ou lentes).  
-(2) **Panel non reconnu** : un marqueur est cliqué mais en 15 s le test ne voit aucun panel. Causes possibles : le **premier** marqueur dans le DOM n’est pas celui que vous voyez (plusieurs calques), le clic ouvre un popup au lieu d’un panel, ou le panel met plus de 15 s à s’afficher. Les panels reconnus sont : Station (AtmoRef), Micro (AtmoMicro), NebuleAir, SensorCommunity, PurpleAir (tous ont maintenant un `data-testid`).
-
----
-
-## 4. Flux SignalAir et MobileAir (`e2e/signalair-mobileair.spec.ts`)
+## 3. Flux SignalAir et MobileAir (`e2e/signalair-mobileair.spec.ts`)
 
 Groupe SignalAir (section « Signalements communautaires ») et dépliant MobileAir (section « Mesures en mobilité ») du menu Sources. Viewport : 1280×720, locale `fr-FR`. Aucun skip.
 
@@ -79,12 +63,11 @@ Groupe SignalAir (section « Signalements communautaires ») et dépliant Mobile
 | 1 | **SignalAir : groupe visible d'emblée, source éteinte par défaut** | Case parente et quatre types visibles, tous décochés. |
 | 2 | **SignalAir : la case parente allume tous les types, un décochage la rend mixte** | `aria-checked` passe à `true` partout, puis `mixed` après décochage d'un type, puis `false`. |
 | 3 | **SignalAir : cocher un type sur la source éteinte l'allume avec ce seul type** | Type coché, les autres non, case parente `mixed`. |
-| 4 | **Ouvrir le menu Sources puis déplier MobileAir** | Le corps du dépliant est visible (timeout 20 s). |
-| 5 | **MobileAir : les trois sections sont rendues** | Limite de sélection, période, recherche ; bouton Charger désactivé sans capteur choisi. |
+| 4 | **MobileAir : les trois sections sont rendues** | Limite de sélection, période, recherche ; bouton Charger désactivé sans capteur choisi. |
 
 ---
 
-## 5. Accessibilité (a11y) (`e2e/a11y.spec.ts`)
+## 4. Accessibilité (a11y) (`e2e/a11y.spec.ts`)
 
 Vérification de l’absence de **violations critiques** axe-core (WCAG 2a / 2aa / 2.1 AA) sur les zones ciblées.
 
@@ -97,7 +80,7 @@ Vérification de l’absence de **violations critiques** axe-core (WCAG 2a / 2aa
 
 ---
 
-## 6. Recherche (`e2e/search.spec.ts`)
+## 5. Recherche (`e2e/search.spec.ts`)
 
 Contrôle de recherche (adresse / station). Viewport : 1280×720.
 
@@ -113,11 +96,10 @@ Contrôle de recherche (adresse / station). Viewport : 1280×720.
 |---------|-----------------|---------------------------------|
 | `smoke.spec.ts` | 5 | Non |
 | `controls.spec.ts` | 5 | Non |
-| `map-and-panels.spec.ts` | 3 | Oui (marqueurs, panel) |
-| `signalair-mobileair.spec.ts` | 5 | Catalogue MobileAir (API live), sans skip |
+| `signalair-mobileair.spec.ts` | 4 | Catalogue MobileAir (API live), sans skip |
 | `a11y.spec.ts` | 4 | 1 test dépend des marqueurs |
 | `search.spec.ts` | 1 | Non |
-| **Total** | **24** | 4 skips typiques en environnement sans données |
+| **Total** | **19** | 1 skip typique en environnement sans données |
 
 ---
 

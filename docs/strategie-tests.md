@@ -118,7 +118,6 @@ CI (GitHub Actions/GitLab CI) : jobs parallèles `lint`, `unit`, `e2e`. Utilise
 - `e2e/a11y.spec.ts` – accessibilité (page, modale, side panel station, panel mode historique).
 - `e2e/smoke.spec.ts` – smoke et navigation (chargement, lien d’évitement, menu burger, barre desktop, modale).
 - `e2e/controls.spec.ts` – contrôles header (dropdowns polluant/sources/pas de temps, mode historique, modélisation).
-- `e2e/map-and-panels.spec.ts` – carte et side panels (marqueurs, ouverture/fermeture panel station) ; `test.skip()` si aucun marqueur (API vide/lente).
 - `e2e/signalair-mobileair.spec.ts` – groupe SignalAir et dépliant MobileAir du menu Sources (cases à trois états, dépliage, bouton Charger) ; timeouts longs, assertions souples.
 - `e2e/search.spec.ts` – recherche (ouverture, saisie, champ restant utilisable).
 - *(À écrire)* gestion des erreurs : simulation 500 sur une API, vérification d'un message d'erreur. L'ancien `e2e/errors.spec.ts`, toujours sauté, a été supprimé.
@@ -129,7 +128,8 @@ CI (GitHub Actions/GitLab CI) : jobs parallèles `lint`, `unit`, `e2e`. Utilise
 
 ## 7. Outils & bonnes pratiques
 
-- **Vitest** : config `setupTests.ts` pour `msw`, `@testing-library/jest-dom`.
+- **Vitest** : les tests tournent sous Node ; un fichier qui touche au DOM commence par `// @vitest-environment jsdom`. Tout `fetch` non simulé est rejeté (`setupTests.ts`). `msw` n'est pas installé : simuler `fetch` par `vi.stubGlobal` ou `vi.spyOn`.
+- **Tests de référence** : [TESTS_DE_REFERENCE.md](TESTS_DE_REFERENCE.md) liste ceux qui ont prouvé leur utilité, à ne pas supprimer sans remplaçant.
 - **Testing Library** : privilégier interactions utilisateur (`userEvent`), requêtes par rôle/label.
 - **msw** : handler par service, scénarios succès/erreur.
 - **Playwright** : fixtures de contexte (mock services), screenshots diff (optionnel) pour comparaisons UI.
