@@ -20,6 +20,8 @@ export interface AppUrlParams {
   to: string | null;
   /** Instant courant optionnel (YYYY-MM-DD ou YYYY-MM-DDTHH:mm). */
   at: string | null;
+  /** Microcapteurs muets affichés ; null = l'URL n'en dit rien. */
+  showSilentSensors: boolean | null;
 }
 
 export interface AppUrlDefaults extends AppUrlParams {}
@@ -56,6 +58,7 @@ export const buildAppUrlDefaults = (mapDefaults: {
   from: null,
   to: null,
   at: null,
+  showSilentSensors: null,
 });
 
 const getAllValidSourceCodes = (): string[] => {
@@ -131,6 +134,32 @@ const parseSourcesParam = (value: string | null, fallback: string[]): string[] =
     .filter((source) => source.length > 0 && VALID_SOURCE_CODES.has(source));
 
   return parsedSources.length > 0 ? parsedSources : fallback;
+};
+
+/** Paramètres qui décrivent une configuration de carte, hors `silentSensors`. */
+const CONFIG_PARAM_NAMES = [
+  "lat",
+  "lng",
+  "zoom",
+  "pollutant",
+  "timeStep",
+  "sources",
+  "from",
+  "to",
+  "at",
+];
+
+/**
+ * `silentSensors` n'est écrit que s'il vaut 1. Son absence dans un lien qui
+ * décrit une configuration signifie donc « masqués » : sans cela, la préférence
+ * enregistrée du destinataire changerait la carte partagée. Sur une URL nue (ou
+ * avec des paramètres étrangers, comme `utm_*`), rien n'est imposé.
+ */
+const parseSilentSensorsParam = (params: URLSearchParams): boolean | null => {
+  const value = params.get("silentSensors");
+  if (value === "1") return true;
+  if (value === "0") return false;
+  return CONFIG_PARAM_NAMES.some((name) => params.has(name)) ? false : null;
 };
 
 const resolvePollutantForTimeStep = (
@@ -216,6 +245,7 @@ export const parseAppUrlParams = (
     from: rangeValid ? from : null,
     to: rangeValid ? to : null,
     at: at ?? null,
+    showSilentSensors: parseSilentSensorsParam(params),
   };
 };
 
@@ -259,6 +289,10 @@ export const serializeAppUrlParams = (
     params.set("at", state.at);
   }
 
+  if (state.showSilentSensors) {
+    params.set("silentSensors", "1");
+  }
+
   const query = params.toString();
   return query ? `?${query}` : "";
 };
@@ -275,7 +309,8 @@ export const areAppUrlParamsEqual = (
   arraysEqual(a.sources, b.sources) &&
   a.from === b.from &&
   a.to === b.to &&
-  a.at === b.at;
+  a.at === b.at &&
+  a.showSilentSensors === b.showSilentSensors;
 
 export const buildAppUrl = (
   state: AppUrlParams,

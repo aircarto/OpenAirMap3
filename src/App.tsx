@@ -44,6 +44,10 @@ import {
   parseAppUrlParams,
   AppUrlParams,
 } from "./utils/appUrlParams";
+import {
+  applySilentSensorsFromUrl,
+  useShowSilentSensors,
+} from "./hooks/useShowSilentSensors";
 import { useAppUrlSync } from "./hooks/useAppUrlSync";
 import InformationModal from "./components/modals/InformationModal";
 import WhatsNewModal from "./components/modals/WhatsNewModal";
@@ -119,6 +123,7 @@ const getInitialAppUrlParams = (): AppUrlParams => {
 };
 
 const INITIAL_APP_URL_PARAMS = getInitialAppUrlParams();
+applySilentSensorsFromUrl(INITIAL_APP_URL_PARAMS.showSilentSensors);
 
 const hadMapParamsInInitialUrl = ((): boolean => {
   const params = new URLSearchParams(window.location.search);
@@ -1328,6 +1333,8 @@ const AppContent: React.FC = () => {
     [domainConfig.mapCenter, domainConfig.mapZoom],
   );
 
+  const [showSilentSensors] = useShowSilentSensors();
+
   const appUrlState = useMemo(
     () => ({
       lat: mapCenter[0],
@@ -1344,6 +1351,7 @@ const AppContent: React.FC = () => {
             ? mapInstant.date
             : `${mapInstant.date}T${String(mapInstant.hour).padStart(2, "0")}:${String(mapInstant.minute ?? 0).padStart(2, "0")}`
           : null,
+      showSilentSensors,
     }),
     [
       mapCenter,
@@ -1355,6 +1363,7 @@ const AppContent: React.FC = () => {
       customRange?.end.date,
       isExploration,
       mapInstant,
+      showSilentSensors,
     ],
   );
 
@@ -1364,6 +1373,7 @@ const AppContent: React.FC = () => {
     setSelectedPollutant(params.pollutant);
     setSelectedTimeStep(params.timeStep);
     setSelectedSources(params.sources);
+    applySilentSensorsFromUrl(params.showSilentSensors);
     if (params.from && params.to) {
       const range = clampCustomRange(
         {
