@@ -3,7 +3,10 @@ import { Checkbox } from "../ui/checkbox";
 
 export interface SourceGroupCheckboxProps {
   label: string;
-  /** Codes de sources que la case pilote — voir COMMUNAUTAIRE_SOURCE_CODES */
+  /**
+   * Codes de sources que la case pilote — voir MAIN_SOURCE_CODES et
+   * COMMUNAUTAIRE_SOURCE_CODES
+   */
   scope?: string[];
   selectedSources?: string[];
   /**

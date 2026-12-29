@@ -49,8 +49,9 @@ export const SourceCheckboxRow: React.FC<SourceCheckboxRowProps> = ({
   return (
     <div
       className={cn(
-        "flex w-full items-center gap-3 rounded-md px-2 py-2 transition-colors",
-        indented && "ml-4",
+        "flex items-center gap-3 rounded-md px-2 py-2 transition-colors",
+        // Largeur réduite du retrait : `w-full` ferait défiler le menu en largeur
+        indented ? "ml-4 w-[calc(100%-1rem)]" : "w-full",
         (muted || disabled) && "opacity-50",
         checked && !muted && !disabled
           ? "bg-[#e7eef8]"

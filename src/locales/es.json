@@ -148,6 +148,8 @@
     "chooseSources": "Elegir fuentes",
     "sourceSelected": "{{count}} fuente seleccionada",
     "sourcesSelected": "{{count}} fuentes seleccionadas",
+    "fixedMeasurements": "Mediciones fijas",
+    "mobileMeasurements": "Mediciones en movilidad",
     "mainSources": "Fuentes principales",
     "sourceAtmoRef": "Estaciones de referencia AtmoSud",
     "sourceAtmoMicro": "Microcaptadores cualificados AtmoSud",

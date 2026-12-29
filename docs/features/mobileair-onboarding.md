@@ -1,6 +1,6 @@
 # Capteurs mobiles MobileAir — comment un capteur devient visible
 
-Les capteurs mobiles (parcours « MobileAir » de la source communautaire) sont
+Les capteurs mobiles (« MobileAir », section « Mesures en mobilité » du menu Sources) sont
 listés **dynamiquement**. OpenAirMap ne contient **aucune liste figée** de
 capteurs : rien à coder côté front pour ajouter un capteur.
 

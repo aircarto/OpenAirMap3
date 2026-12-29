@@ -72,14 +72,15 @@ Carte et panneaux latéraux ouverts au clic sur un marqueur. **Dépend des donn�
 
 ## 4. Flux SignalAir et MobileAir (`e2e/signalair-mobileair.spec.ts`)
 
-Activation des sources « spéciales » et ouverture des panels SignalAir et MobileAir. Viewport : 1280×720. **Skip** si le bouton « Sources spéciales » ou le panel attendu n’apparaît pas.
+Groupe SignalAir (section « Signalements communautaires ») et dépliant MobileAir (section « Mesures en mobilité ») du menu Sources. Viewport : 1280×720, locale `fr-FR`. Aucun skip.
 
 | # | Nom du test | Ce qui est vérifié |
 |---|-------------|--------------------|
-| 1 | **Ouvrir menu Sources spéciales puis panel SignalAir** | Clic sur le bouton « Sources spéciales / Special sources / … » → menu ou contenu Radix visible ; clic sur « SignalAir » → panel SignalAir (sélection) ou titre h2 « SignalAir / Sélection » visible (timeout 15 s). Skip si bouton ou panel absent. |
-| 2 | **Panel SignalAir : sélection et bouton Charger visibles** | Après ouverture du panel SignalAir : le bouton « Charger les signalements » (ou équivalent, `data-testid="signalair-load-reports"`) est visible dans le panel (scroll si besoin, timeout 10 s). Skip si panel non affiché. |
-| 3 | **Ouvrir menu Sources spéciales puis panel MobileAir** | Clic sur « Sources spéciales » puis sur « MobileAir » → panel MobileAir (sélection) ou titre h2 « MobileAir / Sélection / Capteur » visible (timeout 20 s). Skip si bouton ou panel absent. |
-| 4 | **Panel MobileAir : contenu réagit (liste ou message)** | Après ouverture du panel MobileAir : le panel (testid ou zone avec h2) reste visible ; le contenu du panel (liste ou message) est présent. Skip si panel non affiché. |
+| 1 | **SignalAir : groupe visible d'emblée, source éteinte par défaut** | Case parente et quatre types visibles, tous décochés. |
+| 2 | **SignalAir : la case parente allume tous les types, un décochage la rend mixte** | `aria-checked` passe à `true` partout, puis `mixed` après décochage d'un type, puis `false`. |
+| 3 | **SignalAir : cocher un type sur la source éteinte l'allume avec ce seul type** | Type coché, les autres non, case parente `mixed`. |
+| 4 | **Ouvrir le menu Sources puis déplier MobileAir** | Le corps du dépliant est visible (timeout 20 s). |
+| 5 | **MobileAir : les trois sections sont rendues** | Limite de sélection, période, recherche ; bouton Charger désactivé sans capteur choisi. |
 
 ---
 
@@ -113,10 +114,10 @@ Contrôle de recherche (adresse / station). Viewport : 1280×720.
 | `smoke.spec.ts` | 5 | Non |
 | `controls.spec.ts` | 5 | Non |
 | `map-and-panels.spec.ts` | 3 | Oui (marqueurs, panel) |
-| `signalair-mobileair.spec.ts` | 4 | Oui (bouton/panel selon layout) |
+| `signalair-mobileair.spec.ts` | 5 | Catalogue MobileAir (API live), sans skip |
 | `a11y.spec.ts` | 4 | 1 test dépend des marqueurs |
 | `search.spec.ts` | 1 | Non |
-| **Total** | **23** | 4 skips typiques en environnement sans données |
+| **Total** | **24** | 4 skips typiques en environnement sans données |
 
 ---
 
@@ -125,8 +126,9 @@ Contrôle de recherche (adresse / station). Viewport : 1280×720.
 - **Lien d’évitement :** `data-testid="skip-link"`, cible `#main-content`
 - **Side panels (carte) :** `data-testid="station-side-panel"`, `micro-side-panel`, `nebuleair-side-panel`
 - **Panel mode historique :** `data-testid="historical-control-panel"`
-- **Panel SignalAir :** `data-testid="signalair-selection-panel"`, bouton Charger `data-testid="signalair-load-reports"`
-- **Panel MobileAir :** `data-testid="mobileair-selection-panel"`
+- **Menu Sources :** `data-testid="sources-flyout"`, sections `sources-section-fixed` et `sources-section-mobile`, cases de groupe `sources-group-main-all` et `sources-group-communautaire-all`
+- **SignalAir :** `data-testid="sources-signalair-body"`, case parente `sources-signalair-enable`
+- **MobileAir :** `data-testid="sources-mobileair-body"`, bouton Charger `sources-mobileair-load`
 - **Carte :** `role="region"` avec nom du type carte/air/quality/map
 - **Modale :** `role="dialog"`
 

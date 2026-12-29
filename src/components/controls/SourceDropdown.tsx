@@ -1,6 +1,9 @@
 import React, { useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { COMMUNAUTAIRE_SOURCE_CODES } from "../../constants/sources";
+import {
+  COMMUNAUTAIRE_SOURCE_CODES,
+  MAIN_SOURCE_CODES,
+} from "../../constants/sources";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 import { DropdownButton } from "./DropdownButton";
 import SourceGroupCheckbox from "./SourceGroupCheckbox";
@@ -17,7 +20,8 @@ import { Toast } from "../ui/toast";
 import AutoRefreshToggle from "./AutoRefreshToggle";
 import { SILENT_MAX_DAYS } from "../../utils/deviceEmission";
 
-const MAIN_SOURCE_CODES = ["atmoRef", "atmoMicro"] as const;
+const SECTION_TITLE_CLASS =
+  "mb-1 px-2 text-xs font-medium uppercase tracking-wide text-gray-500";
 
 interface SourceDropdownProps extends CustomTriggerProps {
   selectedSources: string[];
@@ -45,7 +49,7 @@ interface SourceDropdownProps extends CustomTriggerProps {
   /** Id du trigger pour association avec un <label htmlFor> (accessibilité) */
   triggerId?: string;
   /**
-   * Dépliant MobileAir, rangé dans le groupe des capteurs communautaires.
+   * Dépliant MobileAir, qui forme la section « Mesures en mobilité ».
    *
    * Injecté par l'appelant plutôt que construit ici, sur le motif du
    * `modelingSlot` de `BaseLayerControl` : ce composant vit dans `controls/` et
@@ -101,7 +105,8 @@ const SourceDropdown: React.FC<SourceDropdownProps> = ({
 }) => {
   const { t } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
-  const mainLabelId = useId();
+  const fixedLabelId = useId();
+  const mobileLabelId = useId();
 
   const slotApi = useMemo<SourceSlotApi>(
     () => ({ close: () => setIsOpen(false) }),
@@ -111,25 +116,6 @@ const SourceDropdown: React.FC<SourceDropdownProps> = ({
   useEffect(() => {
     if (controlsLocked) setIsOpen(false);
   }, [controlsLocked]);
-
-  const communautaireSubSources = useMemo(
-    () =>
-      COMMUNAUTAIRE_SOURCE_CODES.map((code) => ({
-        code,
-        label: getSourceDisplayName(code, t),
-      })),
-    [t]
-  );
-
-  const communautaireSelectedCount = useMemo(
-    () =>
-      COMMUNAUTAIRE_SOURCE_CODES.filter((source) =>
-        selectedSources.includes(source)
-      ).length,
-    [selectedSources]
-  );
-  const allCommunautaireSelected =
-    communautaireSelectedCount === COMMUNAUTAIRE_SOURCE_CODES.length;
 
   const handleSourceToggle = (sourceCode: string) => {
     if (isMobileAirMobilityMode && onExitMobilityModeViaSource) {
@@ -188,35 +174,63 @@ const SourceDropdown: React.FC<SourceDropdownProps> = ({
   };
 
   /**
-   * Tout cocher / tout décocher le groupe communautaire.
+   * Tout cocher / tout décocher un groupe (principal ou communautaire).
    *
-   * Sémantique inchangée, y compris le fait que ce chemin **contourne** la garde
-   * de compatibilité pas de temps appliquée aux cases individuelles : cocher le
-   * groupe peut donc sélectionner une source que le pas de temps courant ne sait
-   * pas servir. C'est une incohérence préexistante, laissée telle quelle ici
-   * pour ne pas mêler un changement de comportement à un portage de primitive.
+   * Ce chemin **contourne** la garde de compatibilité pas de temps appliquée aux
+   * cases individuelles : cocher un groupe peut donc sélectionner une source que
+   * le pas de temps courant ne sait pas servir (ex. AtmoRef à 2 min). Limite
+   * connue, identique pour les deux groupes.
    */
-  const handleCommunautaireGroupToggle = () => {
+  const handleGroupToggle = (codes: string[]) => {
     if (isMobileAirMobilityMode && onExitMobilityModeViaSource) {
-      onExitMobilityModeViaSource([...COMMUNAUTAIRE_SOURCE_CODES]);
+      onExitMobilityModeViaSource([...codes]);
       return;
     }
 
-    if (allCommunautaireSelected) {
-      onSourceChange(
-        selectedSources.filter(
-          (source) => !COMMUNAUTAIRE_SOURCE_CODES.includes(source)
-        )
-      );
+    if (codes.every((code) => selectedSources.includes(code))) {
+      onSourceChange(selectedSources.filter((code) => !codes.includes(code)));
       return;
     }
 
-    const newSources = [...selectedSources];
-    COMMUNAUTAIRE_SOURCE_CODES.forEach((source) => {
-      if (!newSources.includes(source)) newSources.push(source);
-    });
-    onSourceChange(newSources);
+    onSourceChange([
+      ...selectedSources,
+      ...codes.filter((code) => !selectedSources.includes(code)),
+    ]);
   };
+
+  /** Case parente à trois états, puis une ligne en retrait par source. */
+  const renderSourceGroup = (
+    testId: string,
+    label: string,
+    codes: string[]
+  ) => (
+    <>
+      <SourceGroupCheckbox
+        testId={testId}
+        label={label}
+        scope={codes}
+        selectedSources={selectedSources}
+        onToggle={() => handleGroupToggle(codes)}
+        muted={isMobileAirMobilityMode}
+        hint={t("controls.sourceGroupCount", {
+          selected: codes.filter((code) => selectedSources.includes(code))
+            .length,
+          total: codes.length,
+        })}
+      />
+      {codes.map((code) => (
+        <SourceCheckboxRow
+          key={code}
+          code={code}
+          label={getSourceDisplayName(code, t)}
+          checked={selectedSources.includes(code)}
+          onToggle={() => handleSourceToggle(code)}
+          indented
+          muted={isMobileAirMobilityMode}
+        />
+      ))}
+    </>
+  );
 
   const getDisplayText = () => {
     if (selectedSources.length === 0) {
@@ -281,87 +295,69 @@ const SourceDropdown: React.FC<SourceDropdownProps> = ({
               {t("controls.mobilityModeHint")}
             </p>
           )}
-          {/* Sources principales */}
-          <div role="group" aria-labelledby={mainLabelId}>
-            <div
-              id={mainLabelId}
-              className="mb-1 px-2 text-xs font-medium uppercase tracking-wide text-gray-500"
-            >
-              {t("controls.mainSources")}
-            </div>
-            {MAIN_SOURCE_CODES.map((code) => (
-              <SourceCheckboxRow
-                key={code}
-                code={code}
-                label={getSourceDisplayName(code, t)}
-                checked={selectedSources.includes(code)}
-                onToggle={() => handleSourceToggle(code)}
-                muted={isMobileAirMobilityMode}
-              />
-            ))}
-            {onShowSilentSensorsChange &&
-              !isMobileAirMobilityMode &&
-              selectedSources.includes("atmoMicro") && (
-                <div className="pl-4">
-                  <SourceCheckboxRow
-                    code="silent-sensors"
-                    testId="show-silent-sensors"
-                    label={t("controls.showSilentSensors", {
-                      days: SILENT_MAX_DAYS,
-                    })}
-                    checked={showSilentSensors}
-                    onToggle={() =>
-                      onShowSilentSensorsChange(!showSilentSensors)
-                    }
-                  />
-                </div>
-              )}
-          </div>
-
+          {/* Mesures fixes : sources principales et capteurs communautaires */}
           <div
-            role="separator"
-            className="my-1.5 border-t border-black/[0.06]"
-          />
+            role="group"
+            aria-labelledby={fixedLabelId}
+            data-testid="sources-section-fixed"
+          >
+            <div id={fixedLabelId} className={SECTION_TITLE_CLASS}>
+              {t("controls.fixedMeasurements")}
+            </div>
 
-          {/* Groupe communautaire */}
-          <div role="group" aria-label={t("controls.sourceCommunautaire")}>
-            <SourceGroupCheckbox
-              testId="sources-group-communautaire-all"
-              label={t("controls.sourceCommunautaire")}
-              scope={COMMUNAUTAIRE_SOURCE_CODES}
-              selectedSources={selectedSources}
-              onToggle={handleCommunautaireGroupToggle}
-              muted={isMobileAirMobilityMode}
-              hint={t("controls.sourceGroupCount", {
-                selected: communautaireSelectedCount,
-                total: COMMUNAUTAIRE_SOURCE_CODES.length,
-              })}
-            />
-            {communautaireSubSources.map(({ code, label }) => (
-              <SourceCheckboxRow
-                key={code}
-                code={code}
-                label={label}
-                checked={selectedSources.includes(code)}
-                onToggle={() => handleSourceToggle(code)}
-                indented
-                muted={isMobileAirMobilityMode}
-              />
-            ))}
+            <div role="group" aria-label={t("controls.mainSources")}>
+              {renderSourceGroup(
+                "sources-group-main-all",
+                t("controls.mainSources"),
+                MAIN_SOURCE_CODES
+              )}
+              {/* Réglage d'affichage et non source : hors du compte du groupe */}
+              {onShowSilentSensorsChange &&
+                !isMobileAirMobilityMode &&
+                selectedSources.includes("atmoMicro") && (
+                  <div className="pl-8">
+                    <SourceCheckboxRow
+                      code="silent-sensors"
+                      testId="show-silent-sensors"
+                      label={t("controls.showSilentSensors", {
+                        days: SILENT_MAX_DAYS,
+                      })}
+                      checked={showSilentSensors}
+                      onToggle={() =>
+                        onShowSilentSensorsChange(!showSilentSensors)
+                      }
+                    />
+                  </div>
+                )}
+            </div>
 
-            {mobileAirSlot && (
-              <>
-                {/* Filet fin : MobileAir est du groupe, mais hors du
-                    tout-cocher — sans cette césure, voir « tout coché » alors
-                    qu'il est éteint se lirait comme un bug. */}
-                <div
-                  aria-hidden="true"
-                  className="mx-2 my-1.5 border-t border-dashed border-black/[0.08]"
-                />
-                <div className="ml-4">{mobileAirSlot(slotApi)}</div>
-              </>
-            )}
+            <div role="group" aria-label={t("controls.sourceCommunautaire")}>
+              {renderSourceGroup(
+                "sources-group-communautaire-all",
+                t("controls.sourceCommunautaire"),
+                COMMUNAUTAIRE_SOURCE_CODES
+              )}
+            </div>
           </div>
+
+          {mobileAirSlot && (
+            <>
+              <div
+                role="separator"
+                className="my-1.5 border-t border-black/[0.06]"
+              />
+              <div
+                role="group"
+                aria-labelledby={mobileLabelId}
+                data-testid="sources-section-mobile"
+              >
+                <div id={mobileLabelId} className={SECTION_TITLE_CLASS}>
+                  {t("controls.mobileMeasurements")}
+                </div>
+                {mobileAirSlot(slotApi)}
+              </div>
+            </>
+          )}
 
           {signalAirSlot && (
             <>
@@ -374,7 +370,7 @@ const SourceDropdown: React.FC<SourceDropdownProps> = ({
                 aria-label={t("controls.sourceSignalements")}
                 data-testid="sources-group-signalements"
               >
-                <div className="mb-1 px-2 text-xs font-medium uppercase tracking-wide text-gray-500">
+                <div className={SECTION_TITLE_CLASS}>
                   {t("controls.sourceSignalements")}
                 </div>
                 {signalAirSlot(slotApi)}

@@ -111,7 +111,8 @@ export interface MapControlsHistorical {
  * `selectedSources`).
  *
  * Nommé « community » et non « special » : c'est ce qu'elles sont — des données
- * remontées par le public, à côté des capteurs communautaires du même menu.
+ * remontées par le public. Dans le menu Sources, chacune a sa propre section :
+ * « Mesures en mobilité » et « Signalements communautaires ».
  */
 export interface MapControlsCommunitySources {
   isSignalAirEnabled: boolean;

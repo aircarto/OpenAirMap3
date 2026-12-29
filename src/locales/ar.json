@@ -148,6 +148,8 @@
     "chooseSources": "اختر المصادر",
     "sourceSelected": "{{count}} مصدر محدد",
     "sourcesSelected": "{{count}} مصادر محددة",
+    "fixedMeasurements": "قياسات ثابتة",
+    "mobileMeasurements": "قياسات أثناء التنقل",
     "mainSources": "المصادر الرئيسية",
     "sourceAtmoRef": "محطات مرجعية AtmoSud",
     "sourceAtmoMicro": "مقاييس AtmoSud المؤهلة",

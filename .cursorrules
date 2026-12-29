@@ -48,10 +48,10 @@
 - Rendre l'interface responsive pour différents écrans
 
 ## �� Sources de Données - Implémentation
-- Maintenir l'ordre des sources : AtmoRef, AtmoMicro, Capteurs communautaires, SignalAir
+- Maintenir l'ordre des sources : AtmoRef, AtmoMicro, Capteurs communautaires, MobileAir, SignalAir
 - Implémenter des services spécifiques pour chaque source (AtmoRefService, AtmoMicroService, etc.)
 - Gérer les formats de données différents entre les sources
-- Permettre la sélection/désélection en masse des groupes communautaires
+- Permettre la sélection/désélection en masse des groupes (sources principales, capteurs communautaires)
 - Adapter les requêtes selon les spécificités de chaque API
 - Maintenir la cohérence des noms et codes entre l'interface et les services
 
@@ -95,7 +95,7 @@
 - Utiliser des noms scientifiques corrects pour les polluants (PM₂.₅, PM₁₀, O₃, NO₂, SO₂)
 - Maintenir la cohérence des codes et noms entre les constantes et l'interface
 - Configurer les valeurs par défaut via le champ "activated"
-- Organiser les sources en groupes logiques (principales, communautaires)
+- Organiser les sources en groupes logiques (mesures fixes : principales et communautaires ; mesures en mobilité : MobileAir ; signalements : SignalAir)
 - Maintenir la cohérence des pas de temps (Scan, ≤2min, 15min, Heure, Jour)
 
 ### 🔧 Configuration des APIs
