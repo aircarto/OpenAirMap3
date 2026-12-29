@@ -514,6 +514,48 @@ describe("useAirQualityData — actualisation automatique calée sur les crénea
     await waitFor(() => expect(service.fetchData).toHaveBeenCalledTimes(3));
   });
 
+  it("onglet masqué : aucune requête, puis une seule au retour", async () => {
+    const visibility = vi
+      .spyOn(document, "visibilityState", "get")
+      .mockReturnValue("visible");
+    const { service } = setup("heure");
+    await waitFor(() => expect(service.fetchData).toHaveBeenCalledTimes(1));
+
+    visibility.mockReturnValue("hidden");
+    await advance(2 * 60 * MINUTE);
+    expect(service.fetchData).toHaveBeenCalledTimes(1);
+
+    visibility.mockReturnValue("visible");
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await waitFor(() => expect(service.fetchData).toHaveBeenCalledTimes(2));
+  });
+
+  it("nouvelle période SignalAir de même contenu : pas de second chargement", async () => {
+    const service = {
+      fetchData: vi.fn().mockResolvedValue([]),
+      isMeasuresUnavailableIncident: vi.fn().mockReturnValue(false),
+    };
+    vi.mocked(DataServiceFactory.getServices).mockReturnValue([service as any]);
+    const { rerender } = renderHook(() =>
+      useAirQualityData({
+        selectedPollutant: "pm25",
+        selectedSources: ATMOREF_ONLY,
+        selectedTimeStep: "heure",
+        // Objet recréé à chaque rendu, comme au changement de créneau.
+        signalAirPeriod: { startDate: "2026-12-14", endDate: "2026-12-14" },
+        selectedMobileAirSensors: NO_SENSORS,
+        mobileAirPartialRefetchSensors: NO_SENSORS,
+        mobileAirSensorPeriods: NO_PERIODS,
+        autoRefreshEnabled: true,
+      })
+    );
+    await waitFor(() => expect(service.fetchData).toHaveBeenCalledTimes(1));
+    await act(async () => rerender());
+    expect(service.fetchData).toHaveBeenCalledTimes(1);
+  });
+
   it("désactivée : aucun rechargement périodique", async () => {
     const service = {
       fetchData: vi.fn().mockResolvedValue([]),
