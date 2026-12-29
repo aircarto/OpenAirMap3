@@ -1,4 +1,4 @@
-import React, { Suspense, lazy } from "react";
+import React, { Suspense, lazy, useRef } from "react";
 import {
   MeasurementDevice,
   StationInfo,
@@ -7,16 +7,19 @@ import {
   MobileAirDataPoint,
   CenterLocationRequest,
 } from "../../types";
-import StationSidePanel from "../panels/StationSidePanel";
-import MicroSidePanel from "../panels/MicroSidePanel";
-import NebuleAirSidePanel from "../panels/NebuleAirSidePanel";
-import SensorCommunitySidePanel from "../panels/SensorCommunitySidePanel";
-import PurpleAirSidePanel from "../panels/PurpleAirSidePanel";
-import ComparisonSidePanel from "../panels/ComparisonSidePanel";
-import MobileAirDetailPanel from "../panels/MobileAirDetailPanel";
 import SignalAirDetailPanel from "../panels/SignalAirDetailPanel";
 import type { TimeRange } from "../../utils/historicalTimeRange";
 import { slotDataIsoFromLocalIso } from "../../utils/mapInstant";
+
+// Panneaux à graphique : amCharts n'est téléchargé et analysé qu'à la première
+// ouverture d'un panneau, pas à l'arrivée sur la carte.
+const StationSidePanel = lazy(() => import("../panels/StationSidePanel"));
+const MicroSidePanel = lazy(() => import("../panels/MicroSidePanel"));
+const NebuleAirSidePanel = lazy(() => import("../panels/NebuleAirSidePanel"));
+const SensorCommunitySidePanel = lazy(() => import("../panels/SensorCommunitySidePanel"));
+const PurpleAirSidePanel = lazy(() => import("../panels/PurpleAirSidePanel"));
+const ComparisonSidePanel = lazy(() => import("../panels/ComparisonSidePanel"));
+const MobileAirDetailPanel = lazy(() => import("../panels/MobileAirDetailPanel"));
 
 // Chargés à la demande : absents du téléchargement initial sur les déploiements
 // qui n'activent pas ces fonctionnalités.
@@ -128,119 +131,127 @@ const MapPanelsContainer: React.FC<MapPanelsContainerProps> = ({
         }
       : null;
 
+  // Monté à la première ouverture, puis gardé : il conserve ses réglages.
+  const mobileAirPanelUsedRef = useRef(false);
+  if (mobileAir.isMobileAirDetailPanelOpen) {
+    mobileAirPanelUsedRef.current = true;
+  }
+
   return (
     <>
-      {sidePanels.comparisonState.isComparisonMode &&
-        sidePanels.comparisonState.comparedStations.length > 0 &&
-        sidePanels.panelSize !== "hidden" && (
-          <ComparisonSidePanel
-            isOpen={true}
-            comparisonState={sidePanels.comparisonState}
-            onClose={sidePanels.handleCloseSidePanel}
-            onHidden={() => sidePanels.handleSidePanelSizeChange("hidden")}
-            onSizeChange={sidePanels.handleSidePanelSizeChange}
-            panelSize={sidePanels.panelSize}
-            onRemoveStation={handleRemoveStationFromComparison}
-            onComparisonModeToggle={sidePanels.handleComparisonModeToggle}
-            onLoadComparisonData={handleLoadComparisonData}
-            onCenterLocation={onCenterLocation}
-            historicalMode={historicalMode}
-            onHistoricalGoLive={onHistoricalGoLive}
-          />
-        )}
+      <Suspense fallback={null}>
+        {sidePanels.comparisonState.isComparisonMode &&
+          sidePanels.comparisonState.comparedStations.length > 0 &&
+          sidePanels.panelSize !== "hidden" && (
+            <ComparisonSidePanel
+              isOpen={true}
+              comparisonState={sidePanels.comparisonState}
+              onClose={sidePanels.handleCloseSidePanel}
+              onHidden={() => sidePanels.handleSidePanelSizeChange("hidden")}
+              onSizeChange={sidePanels.handleSidePanelSizeChange}
+              panelSize={sidePanels.panelSize}
+              onRemoveStation={handleRemoveStationFromComparison}
+              onComparisonModeToggle={sidePanels.handleComparisonModeToggle}
+              onLoadComparisonData={handleLoadComparisonData}
+              onCenterLocation={onCenterLocation}
+              historicalMode={historicalMode}
+              onHistoricalGoLive={onHistoricalGoLive}
+            />
+          )}
 
-      {!sidePanels.comparisonState.isComparisonMode &&
-        sidePanels.selectedStation?.source === "atmoRef" &&
-        sidePanels.panelSize !== "hidden" && (
-          <StationSidePanel
-            isOpen={sidePanels.isSidePanelOpen}
-            selectedStation={sidePanels.selectedStation as StationInfo}
-            onClose={sidePanels.handleCloseSidePanel}
-            onHidden={() => sidePanels.handleSidePanelSizeChange("hidden")}
-            onSizeChange={sidePanels.handleSidePanelSizeChange}
-            panelSize={sidePanels.panelSize}
-            initialPollutant={selectedPollutant}
-            onComparisonModeToggle={sidePanels.handleComparisonModeToggle}
-            isComparisonMode={sidePanels.comparisonState.isComparisonMode}
-            historicalMode={historicalMode}
-            onHistoricalGoLive={onHistoricalGoLive}
-          />
-        )}
+        {!sidePanels.comparisonState.isComparisonMode &&
+          sidePanels.selectedStation?.source === "atmoRef" &&
+          sidePanels.panelSize !== "hidden" && (
+            <StationSidePanel
+              isOpen={sidePanels.isSidePanelOpen}
+              selectedStation={sidePanels.selectedStation as StationInfo}
+              onClose={sidePanels.handleCloseSidePanel}
+              onHidden={() => sidePanels.handleSidePanelSizeChange("hidden")}
+              onSizeChange={sidePanels.handleSidePanelSizeChange}
+              panelSize={sidePanels.panelSize}
+              initialPollutant={selectedPollutant}
+              onComparisonModeToggle={sidePanels.handleComparisonModeToggle}
+              isComparisonMode={sidePanels.comparisonState.isComparisonMode}
+              historicalMode={historicalMode}
+              onHistoricalGoLive={onHistoricalGoLive}
+            />
+          )}
 
-      {!sidePanels.comparisonState.isComparisonMode &&
-        sidePanels.selectedStation?.source === "atmoMicro" &&
-        sidePanels.panelSize !== "hidden" && (
-          <MicroSidePanel
-            mapDevice={devices.find(
-              (device) =>
-                device.source === "atmoMicro" &&
-                device.id === sidePanels.selectedStation.id
-            )}
-            isOpen={sidePanels.isSidePanelOpen}
-            selectedStation={sidePanels.selectedStation as StationInfo}
-            onClose={sidePanels.handleCloseSidePanel}
-            onHidden={() => sidePanels.handleSidePanelSizeChange("hidden")}
-            onSizeChange={sidePanels.handleSidePanelSizeChange}
-            panelSize={sidePanels.panelSize}
-            initialPollutant={selectedPollutant}
-            onComparisonModeToggle={sidePanels.handleComparisonModeToggle}
-            isComparisonMode={sidePanels.comparisonState.isComparisonMode}
-            historicalMode={historicalMode}
-            onHistoricalGoLive={onHistoricalGoLive}
-            onCenterLocation={onCenterLocation}
-          />
-        )}
+        {!sidePanels.comparisonState.isComparisonMode &&
+          sidePanels.selectedStation?.source === "atmoMicro" &&
+          sidePanels.panelSize !== "hidden" && (
+            <MicroSidePanel
+              mapDevice={devices.find(
+                (device) =>
+                  device.source === "atmoMicro" &&
+                  device.id === sidePanels.selectedStation.id
+              )}
+              isOpen={sidePanels.isSidePanelOpen}
+              selectedStation={sidePanels.selectedStation as StationInfo}
+              onClose={sidePanels.handleCloseSidePanel}
+              onHidden={() => sidePanels.handleSidePanelSizeChange("hidden")}
+              onSizeChange={sidePanels.handleSidePanelSizeChange}
+              panelSize={sidePanels.panelSize}
+              initialPollutant={selectedPollutant}
+              onComparisonModeToggle={sidePanels.handleComparisonModeToggle}
+              isComparisonMode={sidePanels.comparisonState.isComparisonMode}
+              historicalMode={historicalMode}
+              onHistoricalGoLive={onHistoricalGoLive}
+              onCenterLocation={onCenterLocation}
+            />
+          )}
 
-      {!sidePanels.comparisonState.isComparisonMode &&
-        sidePanels.selectedStation?.source === "nebuleair" &&
-        sidePanels.panelSize !== "hidden" && (
-          <NebuleAirSidePanel
-            isOpen={sidePanels.isSidePanelOpen}
-            selectedStation={sidePanels.selectedStation as StationInfo}
-            onClose={sidePanels.handleCloseSidePanel}
-            onHidden={() => sidePanels.handleSidePanelSizeChange("hidden")}
-            onSizeChange={sidePanels.handleSidePanelSizeChange}
-            panelSize={sidePanels.panelSize}
-            initialPollutant={selectedPollutant}
-            onComparisonModeToggle={sidePanels.handleComparisonModeToggle}
-            isComparisonMode={sidePanels.comparisonState.isComparisonMode}
-            historicalMode={historicalMode}
-            onHistoricalGoLive={onHistoricalGoLive}
-          />
-        )}
+        {!sidePanels.comparisonState.isComparisonMode &&
+          sidePanels.selectedStation?.source === "nebuleair" &&
+          sidePanels.panelSize !== "hidden" && (
+            <NebuleAirSidePanel
+              isOpen={sidePanels.isSidePanelOpen}
+              selectedStation={sidePanels.selectedStation as StationInfo}
+              onClose={sidePanels.handleCloseSidePanel}
+              onHidden={() => sidePanels.handleSidePanelSizeChange("hidden")}
+              onSizeChange={sidePanels.handleSidePanelSizeChange}
+              panelSize={sidePanels.panelSize}
+              initialPollutant={selectedPollutant}
+              onComparisonModeToggle={sidePanels.handleComparisonModeToggle}
+              isComparisonMode={sidePanels.comparisonState.isComparisonMode}
+              historicalMode={historicalMode}
+              onHistoricalGoLive={onHistoricalGoLive}
+            />
+          )}
 
-      {!sidePanels.comparisonState.isComparisonMode &&
-        sidePanels.selectedStation?.source === "sensorCommunity" &&
-        sidePanels.panelSize !== "hidden" && (
-          <SensorCommunitySidePanel
-            isOpen={sidePanels.isSidePanelOpen}
-            selectedStation={sidePanels.selectedStation as StationInfo}
-            onClose={sidePanels.handleCloseSidePanel}
-            onHidden={() => sidePanels.handleSidePanelSizeChange("hidden")}
-            onSizeChange={sidePanels.handleSidePanelSizeChange}
-            panelSize={sidePanels.panelSize}
-            initialPollutant={selectedPollutant}
-          />
-        )}
+        {!sidePanels.comparisonState.isComparisonMode &&
+          sidePanels.selectedStation?.source === "sensorCommunity" &&
+          sidePanels.panelSize !== "hidden" && (
+            <SensorCommunitySidePanel
+              isOpen={sidePanels.isSidePanelOpen}
+              selectedStation={sidePanels.selectedStation as StationInfo}
+              onClose={sidePanels.handleCloseSidePanel}
+              onHidden={() => sidePanels.handleSidePanelSizeChange("hidden")}
+              onSizeChange={sidePanels.handleSidePanelSizeChange}
+              panelSize={sidePanels.panelSize}
+              initialPollutant={selectedPollutant}
+            />
+          )}
 
-      {!sidePanels.comparisonState.isComparisonMode &&
-        sidePanels.selectedStation?.source === "purpleair" &&
-        sidePanels.panelSize !== "hidden" && (
-          <PurpleAirSidePanel
-            isOpen={sidePanels.isSidePanelOpen}
-            selectedStation={sidePanels.selectedStation as StationInfo}
-            deviceData={
-              sidePanels.selectedStation
-                ? purpleAirDeviceData[sidePanels.selectedStation.id]
-                : undefined
-            }
-            onClose={sidePanels.handleCloseSidePanel}
-            onHidden={() => sidePanels.handleSidePanelSizeChange("hidden")}
-            onSizeChange={sidePanels.handleSidePanelSizeChange}
-            panelSize={sidePanels.panelSize}
-            initialPollutant={selectedPollutant}
-          />
-        )}
+        {!sidePanels.comparisonState.isComparisonMode &&
+          sidePanels.selectedStation?.source === "purpleair" &&
+          sidePanels.panelSize !== "hidden" && (
+            <PurpleAirSidePanel
+              isOpen={sidePanels.isSidePanelOpen}
+              selectedStation={sidePanels.selectedStation as StationInfo}
+              deviceData={
+                sidePanels.selectedStation
+                  ? purpleAirDeviceData[sidePanels.selectedStation.id]
+                  : undefined
+              }
+              onClose={sidePanels.handleCloseSidePanel}
+              onHidden={() => sidePanels.handleSidePanelSizeChange("hidden")}
+              onSizeChange={sidePanels.handleSidePanelSizeChange}
+              panelSize={sidePanels.panelSize}
+              initialPollutant={selectedPollutant}
+            />
+          )}
+      </Suspense>
 
       <SignalAirDetailPanel
         isOpen={signalAir.isSignalAirDetailPanelOpen}
@@ -284,39 +295,43 @@ const MapPanelsContainer: React.FC<MapPanelsContainerProps> = ({
         )}
       </Suspense>
 
-      <MobileAirDetailPanel
-        isOpen={mobileAir.isMobileAirDetailPanelOpen}
-        selectedRoute={mobileAir.selectedMobileAirRoute as MobileAirRoute | null}
-        activeRoute={mobileAir.activeMobileAirRoute as MobileAirRoute | null}
-        allRoutes={mobileAir.mobileAirRoutes as MobileAirRoute[]}
-        initialPollutant={selectedPollutant}
-        highlightedPoint={mobileAir.highlightedMobileAirPoint as MobileAirDataPoint | null}
-        onClose={mobileAir.handleCloseMobileAirDetailPanel}
-        onHidden={() => mobileAir.handleMobileAirDetailPanelSizeChange("hidden")}
-        onSizeChange={mobileAir.handleMobileAirDetailPanelSizeChange}
-        panelSize={mobileAir.mobileAirDetailPanelSize}
-        onPointHover={mobileAir.handleMobileAirPointHover}
-        onPointHighlight={mobileAir.handleMobileAirPointHighlight}
-        onRouteSelect={mobileAir.showRouteInChart}
-        onRoutePreview={mobileAir.handleMobileAirRoutePreview}
-        loadedSensorIds={selectedMobileAirSensors}
-        sensorVisibility={mobileAirSensorVisibility}
-        sensorStatus={
-          mobileAirSensorStatus as Record<
-            string,
-            import("../../constants/mobileAir").MobileAirSensorStatus
-          >
-        }
-        sensorPeriods={mobileAirSensorPeriods}
-        defaultPeriod={mobileAirDefaultPeriod}
-        isSessionOnMap={mobileAir.isSessionOnMap}
-        onSensorVisibilityChange={onMobileAirSensorVisibilityChange}
-        onSensorRemove={onMobileAirSensorRemove}
-        onSensorPeriodChange={onMobileAirSensorPeriodChange}
-        onToggleSessionOnMap={mobileAir.toggleSessionOnMap}
-        onSetSensorSessionsVisible={mobileAir.setSensorSessionsVisible}
-        matchedReports={mobileAir.matchedReports ?? []}
-      />
+      {mobileAirPanelUsedRef.current && (
+        <Suspense fallback={null}>
+          <MobileAirDetailPanel
+            isOpen={mobileAir.isMobileAirDetailPanelOpen}
+            selectedRoute={mobileAir.selectedMobileAirRoute as MobileAirRoute | null}
+            activeRoute={mobileAir.activeMobileAirRoute as MobileAirRoute | null}
+            allRoutes={mobileAir.mobileAirRoutes as MobileAirRoute[]}
+            initialPollutant={selectedPollutant}
+            highlightedPoint={mobileAir.highlightedMobileAirPoint as MobileAirDataPoint | null}
+            onClose={mobileAir.handleCloseMobileAirDetailPanel}
+            onHidden={() => mobileAir.handleMobileAirDetailPanelSizeChange("hidden")}
+            onSizeChange={mobileAir.handleMobileAirDetailPanelSizeChange}
+            panelSize={mobileAir.mobileAirDetailPanelSize}
+            onPointHover={mobileAir.handleMobileAirPointHover}
+            onPointHighlight={mobileAir.handleMobileAirPointHighlight}
+            onRouteSelect={mobileAir.showRouteInChart}
+            onRoutePreview={mobileAir.handleMobileAirRoutePreview}
+            loadedSensorIds={selectedMobileAirSensors}
+            sensorVisibility={mobileAirSensorVisibility}
+            sensorStatus={
+              mobileAirSensorStatus as Record<
+                string,
+                import("../../constants/mobileAir").MobileAirSensorStatus
+              >
+            }
+            sensorPeriods={mobileAirSensorPeriods}
+            defaultPeriod={mobileAirDefaultPeriod}
+            isSessionOnMap={mobileAir.isSessionOnMap}
+            onSensorVisibilityChange={onMobileAirSensorVisibilityChange}
+            onSensorRemove={onMobileAirSensorRemove}
+            onSensorPeriodChange={onMobileAirSensorPeriodChange}
+            onToggleSessionOnMap={mobileAir.toggleSessionOnMap}
+            onSetSensorSessionsVisible={mobileAir.setSensorSessionsVisible}
+            matchedReports={mobileAir.matchedReports ?? []}
+          />
+        </Suspense>
+      )}
     </>
   );
 };
