@@ -1093,6 +1093,18 @@
       "fix": "Correzione"
     },
     "entries": {
+      "sources-fixes-mobilite": {
+        "title": "Menu «Fonti dati» più chiaro",
+        "body": "Le misure fisse e le misure in mobilità (MobileAir) sono ora separate. Una sola casella mostra o nasconde tutte le fonti principali."
+      },
+      "graphiques-longue-periode": {
+        "title": "Grafici su lunghi periodi più veloci",
+        "body": "Un mese di misure ogni 15 minuti appare molto più velocemente, soprattutto con più inquinanti."
+      },
+      "lien-capteurs-muets": {
+        "title": "Sensori silenziosi conservati nei link condivisi",
+        "body": "Se mostri i sensori che non trasmettono da più di 30 giorni, il link che condividi apre la mappa con quei sensori visibili."
+      },
       "graphiques-reglages": {
         "title": "Grafici più semplici da impostare",
         "body": "Periodo, valori e opzioni sono riuniti sopra la curva, con due nuovi periodi: gli ultimi 3 e 12 mesi. Un clic sull'etichetta colorata di un inquinante lo mostra o lo nasconde."
