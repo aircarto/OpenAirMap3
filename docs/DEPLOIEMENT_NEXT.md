@@ -41,7 +41,7 @@ npm run build
 
 Le dossier `.next/standalone` est autonome. Il contient `server.js`,
 `package.json`, `public/`, `.next/` et les `node_modules` tracés par Next. C'est
-lui qu'on livre, en archive : environ 33 Mo compressée, 90 Mo décompressée.
+lui qu'on livre, en archive : environ 15 Mo compressée, 45 Mo décompressée.
 
 ```bash
 # Vérifier un build : démarre le serveur, teste les pages principales, l'arrête
