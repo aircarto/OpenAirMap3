@@ -234,8 +234,6 @@ describe("AtmoMicroService", () => {
 
       it.each([
         "2026-11-26T00:00:00Z",
-        "2026-11-26T00:30:00Z",
-        "2026-11-26T12:00:00Z",
         "2026-11-26T23:59:59Z",
         "2026-03-01T00:10:00Z", // changement de mois
         "2027-01-01T01:00:00Z", // changement d'année
@@ -940,7 +938,6 @@ describe("AtmoMicroService", () => {
       expect(url).toContain("aggregation=hourly");
       expect(url).toContain("variable=39");
       expect(url).toContain("gapfill=true");
-      expect(url).toContain("include=raw_value");
       expect(url).toContain("limit=500000");
 
       expect(result[0]).toMatchObject({

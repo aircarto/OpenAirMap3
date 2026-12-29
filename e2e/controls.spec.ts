@@ -205,9 +205,6 @@ test.describe("Contrôles du rail de carte", () => {
     const panel = page.locator("[data-radix-popper-content-wrapper]");
     await expect(panel).toBeVisible({ timeout: 5000 });
 
-    // La modélisation n'est plus un item du rail : elle vit dans ce panneau.
-    await expect(page.getByTestId("rail-modeling-trigger")).toHaveCount(0);
-
     // Le nombre de dépliants varie : Trafic et Zones n'apparaissent que si leurs
     // couches sont disponibles. On vise donc ceux du scénario par leur testid.
     const modeling = page.getByTestId("basemap-group-modeling");

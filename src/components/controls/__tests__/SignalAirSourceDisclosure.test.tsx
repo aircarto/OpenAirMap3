@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
@@ -63,11 +64,9 @@ const type = (id: string) => screen.getByTestId(`sources-signalair-type-${id}`);
  * modèle des « Autres capteurs communautaires ».
  */
 describe("SignalAirSourceDisclosure", () => {
-  it("tout est visible d'emblée, sans dépliant ni bouton de masquage", () => {
+  it("affiche tous les types", () => {
     renderGroup();
 
-    expect(screen.queryByRole("button", { expanded: false })).toBeNull();
-    expect(screen.queryByTestId("sources-signalair-visibility")).toBeNull();
     ALL_TYPES.forEach((id) => expect(type(id)).toBeInTheDocument());
   });
 

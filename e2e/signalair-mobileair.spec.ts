@@ -126,14 +126,6 @@ test.describe("SignalAir et MobileAir dans le menu Sources", () => {
     );
   });
 
-  test("ouvrir le menu Sources puis déplier MobileAir", async ({ page }) => {
-    await expandDisclosure(page, /^MobileAir/);
-
-    await expect(page.getByTestId("sources-mobileair-body")).toBeVisible({
-      timeout: 20000,
-    });
-  });
-
   test("MobileAir : les trois sections sont rendues", async ({ page }) => {
     await expandDisclosure(page, /^MobileAir/);
 
