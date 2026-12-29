@@ -1,6 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import type { HistoricalDataPoint } from '../../../../types';
-import { transformNormalData } from '../historicalChartDataTransformers';
+import {
+  formatTimestamp,
+  transformComparisonData,
+  transformNormalData,
+} from '../historicalChartDataTransformers';
 
 const measured: HistoricalDataPoint = {
   timestamp: '2026-12-08T13:00:00+00:00',
@@ -84,5 +88,62 @@ describe('transformNormalData — AtmoMicro', () => {
     );
 
     expect(point.pm25_raw).toBe(18.4);
+  });
+});
+
+describe('recherche des points par date', () => {
+  const at = (timestamp: string, value: number | null, extra = {}) =>
+    ({ timestamp, value, unit: 'µg/m3', ...extra }) as HistoricalDataPoint;
+
+  it('préfère le point renseigné au doublon vide du même créneau, quel que soit l’ordre', () => {
+    const empty = at('2026-12-08T13:00:00Z', null);
+    const filled = at('2026-12-08T13:00:00Z', 7);
+    for (const series of [[empty, filled], [filled, empty]]) {
+      const [point] = transformNormalData(
+        { pm25: series }, ['pm25'], 'atmoRef', false, 'heure'
+      );
+      expect(point.pm25).toBe(7);
+    }
+  });
+
+  it('exclut un point situé exactement à la tolérance', () => {
+    const points = transformNormalData(
+      {
+        pm25: [at('2026-12-08T13:00:00Z', 7)],
+        pm25_modeling: [at('2026-12-08T13:30:00Z', 9)],
+      },
+      ['pm25'], 'atmoRef', false
+    );
+    expect(points[0]).toMatchObject({ pm25: 7, pm25_modeling: null });
+  });
+
+  it('retient la modélisation la plus proche, série non triée comprise', () => {
+    const [point] = transformNormalData(
+      {
+        pm25: [at('2026-12-08T13:00:00Z', 7)],
+        pm25_modeling: [
+          at('2026-12-08T13:20:00Z', 20),
+          at('2026-12-08T12:55:00Z', 5),
+        ],
+      },
+      ['pm25'], 'atmoRef', false
+    ).filter((p) => p.pm25 !== undefined);
+    expect(point.pm25_modeling).toBe(5);
+  });
+
+  it('comparaison : garde le premier point d’une même date, fuseaux différents compris', () => {
+    const [point] = transformComparisonData(
+      {
+        a: [at('2026-12-08T13:00:00Z', 1), at('2026-12-08T13:00:00Z', 2)],
+        b: [at('2026-12-08T14:00:00+01:00', 3)],
+      },
+      [{ id: 'a', source: 'atmoRef' }, { id: 'b', source: 'atmoRef' }],
+      ['pm25'], false
+    );
+    expect(point).toMatchObject({ a: 1, b: 3 });
+  });
+
+  it('une date invalide ne fait pas échouer l’affichage', () => {
+    expect(formatTimestamp('pas une date', false)).toBe('Invalid Date');
   });
 });
