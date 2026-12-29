@@ -32,6 +32,7 @@ describe("parseAppUrlParams", () => {
       from: null,
       to: null,
       at: null,
+      showSilentSensors: false,
     });
   });
 
@@ -144,7 +145,51 @@ describe("serializeAppUrlParams", () => {
   });
 });
 
+describe("silentSensors", () => {
+  it.each([
+    ["?silentSensors=1", true],
+    ["?silentSensors=0", false],
+    ["?sources=atmoMicro&silentSensors=1", true],
+    ["?sources=atmoMicro", false],
+    ["?lat=43.5&lng=5.4&zoom=11&silentSensors=oui", false],
+    ["", null],
+    ["?utm_source=lettre", null],
+    ["?silentSensors=oui", null],
+  ])("%s donne %s", (search, expected) => {
+    expect(parseAppUrlParams(search, defaults).showSilentSensors).toBe(
+      expected
+    );
+  });
+
+  it("n'est écrit que si les capteurs muets sont affichés", () => {
+    const serialize = (showSilentSensors: boolean | null) =>
+      serializeAppUrlParams({ ...defaults, showSilentSensors }, { defaults });
+
+    expect(serialize(true)).toBe("?silentSensors=1");
+    expect(serialize(false)).toBe("");
+    expect(serialize(null)).toBe("");
+  });
+
+  it.each([true, false])("un lien partagé restitue %s", (showSilentSensors) => {
+    const state = { ...defaults, showSilentSensors };
+    const query = serializeAppUrlParams(state, {
+      defaults,
+      includeMapView: true,
+    });
+    expect(parseAppUrlParams(query, defaults)).toEqual(state);
+  });
+});
+
 describe("areAppUrlParamsEqual", () => {
+  it("détecte un changement d'affichage des capteurs muets", () => {
+    expect(
+      areAppUrlParamsEqual(
+        { ...defaults, showSilentSensors: false },
+        { ...defaults, showSilentSensors: true }
+      )
+    ).toBe(false);
+  });
+
   it("compare les coordonnées avec tolérance", () => {
     expect(
       areAppUrlParamsEqual(
