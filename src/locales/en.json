@@ -148,6 +148,8 @@
     "chooseSources": "Choose sources",
     "sourceSelected": "{{count}} source selected",
     "sourcesSelected": "{{count}} sources selected",
+    "fixedMeasurements": "Fixed measurements",
+    "mobileMeasurements": "Mobile measurements",
     "mainSources": "Main sources",
     "sourceAtmoRef": "AtmoSud reference stations",
     "sourceAtmoMicro": "AtmoSud qualified microsensors",

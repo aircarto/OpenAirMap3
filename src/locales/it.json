@@ -148,6 +148,8 @@
     "chooseSources": "Scegli fonti",
     "sourceSelected": "{{count}} fonte selezionata",
     "sourcesSelected": "{{count}} fonti selezionate",
+    "fixedMeasurements": "Misure fisse",
+    "mobileMeasurements": "Misure in mobilità",
     "mainSources": "Fonti principali",
     "sourceAtmoRef": "Stazioni di riferimento AtmoSud",
     "sourceAtmoMicro": "Microsensori qualificati AtmoSud",
