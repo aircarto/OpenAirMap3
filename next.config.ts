@@ -30,8 +30,7 @@ const nextConfig: NextConfig = {
     NEXT_PUBLIC_APP_VERSION: appVersion,
   },
   reactStrictMode: true,
-  // Le dépôt historiquement typecheck via scripts/typecheck.sh (erreurs connues).
-  // Next ne doit pas bloquer le build sur ces dettes.
+  // Types vérifiés à part (`npm run typecheck`, et la CI de chaque PR).
   typescript: {
     ignoreBuildErrors: true,
   },

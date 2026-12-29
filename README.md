@@ -234,7 +234,7 @@ npm run dev         # serveur de dev (http://localhost:3000)
 npm run build       # build production standalone (+ copie assets)
 npm run start       # serveur Node standalone, toutes interfaces (HOSTNAME=0.0.0.0)
 npm run lint        # vérification ESLint
-npm run typecheck   # contrôle TypeScript (script dédié)
+npm run typecheck   # contrôle TypeScript
 npm run test:run    # tests unitaires Vitest
 npm run test:e2e    # tests Playwright
 npm run knip        # détection de code mort
@@ -266,7 +266,7 @@ src/
   i18n/                    # next-intl + sync i18next
   locales/                 # fichiers de traduction
 deploy/                    # unité systemd + exemple Nginx
-scripts/                   # prepare-standalone, typecheck, release, etc.
+scripts/                   # prepare-standalone, release, etc.
 e2e/                       # tests Playwright
 ```
 
