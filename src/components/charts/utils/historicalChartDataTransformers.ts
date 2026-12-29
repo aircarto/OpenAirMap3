@@ -27,6 +27,15 @@ export const normalizeTimestamp = (ts: string | number): number => {
   return new Date(ts).getTime();
 };
 
+// Un seul formateur : en construire un par point coûte plus cher que le reste
+// de la transformation sur une longue période.
+const desktopDateFormat = new Intl.DateTimeFormat("fr-FR", {
+  month: "short",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
 /**
  * Formate un timestamp pour l'affichage
  */
@@ -44,14 +53,53 @@ export const formatTimestamp = (
 
   const date = new Date(dateMs);
   // Format plus court sur mobile uniquement
-  return isMobile
-    ? `${date.getDate()}/${date.getMonth() + 1} ${date.getHours()}h`
-    : date.toLocaleString("fr-FR", {
-        month: "short",
-        day: "2-digit",
-        hour: "2-digit",
-        minute: "2-digit",
-      });
+  if (isMobile) {
+    return `${date.getDate()}/${date.getMonth() + 1} ${date.getHours()}h`;
+  }
+  // `format` lève une erreur sur une date invalide, `toLocaleString` non.
+  return Number.isNaN(date.getTime())
+    ? String(date)
+    : desktopDateFormat.format(date);
+};
+
+interface IndexedPoint {
+  point: HistoricalDataPoint;
+  /** Rang dans la série d'origine : départage les points du même créneau. */
+  order: number;
+  ms: number;
+}
+
+/** Série triée par date, chaque date n'étant analysée qu'une fois. */
+const indexByTime = (series: HistoricalDataPoint[]): IndexedPoint[] =>
+  series
+    .map((point, order) => ({
+      point,
+      order,
+      ms: normalizeTimestamp(point.timestamp),
+    }))
+    .filter(({ ms }) => !Number.isNaN(ms))
+    .sort((a, b) => a.ms - b.ms || a.order - b.order);
+
+/**
+ * Points à moins de `tolerance` ms de `ms`, dans l'ordre de la série d'origine.
+ * Recherche dichotomique : parcourir toute la série pour chaque date figeait
+ * l'interface plusieurs secondes sur 30 jours au quart d'heure.
+ */
+const findPointsNear = (
+  index: IndexedPoint[],
+  ms: number,
+  tolerance: number
+): IndexedPoint[] => {
+  let low = 0;
+  let high = index.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (index[middle].ms > ms - tolerance) high = middle;
+    else low = middle + 1;
+  }
+  let end = low;
+  while (end < index.length && index[end].ms < ms + tolerance) end++;
+  return index.slice(low, end).sort((a, b) => a.order - b.order);
 };
 
 /**
@@ -273,6 +321,18 @@ export const transformComparisonData = (
     }
   });
 
+  // Premier point de chaque station à une date donnée
+  const pointsByStation = new Map<string, Map<number, HistoricalDataPoint>>();
+  stations.forEach((station) => {
+    if (!data[station.id]) return;
+    const byTime = new Map<number, HistoricalDataPoint>();
+    data[station.id].forEach((point) => {
+      const ms = normalizeTimestamp(point.timestamp);
+      if (!Number.isNaN(ms) && !byTime.has(ms)) byTime.set(ms, point);
+    });
+    pointsByStation.set(station.id, byTime);
+  });
+
   // Trier les timestamps numériques
   const sortedTimestamps = Array.from(allTimestamps.entries()).sort(
     (a, b) => a[0] - b[0]
@@ -292,9 +352,7 @@ export const transformComparisonData = (
       // Ajouter les valeurs pour chaque station
       stations.forEach((station) => {
         if (data[station.id]) {
-          const dataPoint = data[station.id].find(
-            (p) => normalizeTimestamp(p.timestamp) === timestampMs
-          );
+          const dataPoint = pointsByStation.get(station.id)?.get(timestampMs);
           if (dataPoint) {
             // Pour les stations atmoMicro, gérer les données corrigées et brutes
             if (station.source === "atmoMicro") {
@@ -369,6 +427,13 @@ export const transformNormalData = (
     }
   });
 
+  const indexes = new Map<string, IndexedPoint[]>();
+  selectedPollutants.forEach((pollutant) => {
+    [pollutant, `${pollutant}_modeling`].forEach((key) => {
+      if (data[key]) indexes.set(key, indexByTime(data[key]));
+    });
+  });
+
   // Trier les timestamps en les convertissant en dates pour un tri correct
   const sortedTimestamps = Array.from(allTimestamps).sort((a, b) => {
     return normalizeTimestamp(a) - normalizeTimestamp(b);
@@ -407,13 +472,11 @@ export const transformNormalData = (
       // premier (souvent un null de gapfill) — sinon connect:false isole les
       // points et la courbe disparaît sur les longues périodes.
       if (data[pollutant]) {
-        const dataPoint = data[pollutant].reduce<
-          (typeof data)[string][number] | undefined
-        >((best, p) => {
-          const pTimestampMs = normalizeTimestamp(p.timestamp);
-          if (Math.abs(pTimestampMs - timestampMs) >= tolerance) {
-            return best;
-          }
+        const dataPoint = findPointsNear(
+          indexes.get(pollutant) ?? [],
+          timestampMs,
+          tolerance
+        ).reduce<HistoricalDataPoint | undefined>((best, { point: p }) => {
           if (!best) {
             return p;
           }
@@ -495,24 +558,19 @@ export const transformNormalData = (
       const modelingKey = `${pollutant}_modeling`;
       if (data[modelingKey]) {
         // Chercher le point de modélisation le plus proche (tolérance de 30 minutes pour les données horaires)
-        const modelingPoint = data[modelingKey].reduce(
-          (closest: any, p: any) => {
-            const pTimestampMs = normalizeTimestamp(p.timestamp);
-            const diff = Math.abs(pTimestampMs - timestampMs);
-            // Tolérance de 30 minutes (1800000 ms) pour les données horaires
-            if (diff < 1800000) {
-              if (
-                !closest ||
-                diff <
-                  Math.abs(normalizeTimestamp(closest.timestamp) - timestampMs)
-              ) {
-                return p;
-              }
-            }
-            return closest;
-          },
+        const modelingPoint = findPointsNear(
+          indexes.get(modelingKey) ?? [],
+          timestampMs,
+          1800000
+        ).reduce<IndexedPoint | null>(
+          (closest, candidate) =>
+            !closest ||
+            Math.abs(candidate.ms - timestampMs) <
+              Math.abs(closest.ms - timestampMs)
+              ? candidate
+              : closest,
           null
-        );
+        )?.point;
 
         if (modelingPoint) {
           // Valeurs aberrantes (null, -9999) : afficher un gap, pas 0
