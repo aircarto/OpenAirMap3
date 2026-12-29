@@ -16,7 +16,7 @@ export const promotedSensors: PromotedSensor[] = [
     id: "nebuleair",
     nameKey: "promo.sensor.sensors.nebuleair",
     altKey: "promo.sensor.sensors.nebuleairAlt",
-    imageUrl: "/capteurs/NebuleAir.png",
+    imageUrl: "/capteurs/NebuleAir.webp",
   },
   {
     id: "nebuleair-pro",
